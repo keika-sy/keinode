@@ -4,7 +4,7 @@
 
 **Mini-server pribadi untuk HP Android — ubah ponselmu jadi personal cloud kecil, langsung dari Termux.**
 
-[![Version](https://img.shields.io/badge/version-0.12.0-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
+[![Version](https://img.shields.io/badge/version-0.12.1-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
 [![License](https://img.shields.io/badge/license-MIT-FF90E8?style=for-the-badge&labelColor=17140f)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-built--in_only-339933?style=for-the-badge&labelColor=17140f&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-00C2A8?style=for-the-badge&labelColor=17140f)](package.json)
@@ -29,8 +29,18 @@ Server yang bisa menjalankan perintah, membaca file, dan membuka akses jaringan 
 ## 📜 Changelog
 
 <details>
-<summary><b>Riwayat versi lengkap (v0.1.0 – v0.12.0)</b> — klik untuk membuka</summary>
+<summary><b>Riwayat versi lengkap (v0.1.0 – v0.12.1)</b> — klik untuk membuka</summary>
 
+
+### v0.12.1
+
+Hosting dirapikan + dikembangkan atas masukan pemilik (v0.12.0 phone-approved, situs jalan di port 8100):
+
+- **Kartu situs rapi** — blok URL (Lokal & LAN) kini kompak: satu baris label + URL monospace, lalu grid 2 kolom **[Buka] [Salin]** tepat di bawahnya (sebelumnya tombol Salin jatuh yatim ke baris sendiri). Aksi kartu jadi grid seragam pola kontrol terminal: **[Start] [Stop]**, **[Autostart] [Hapus]**, **[Log] [Kelola File]** — lebar & tinggi konsisten, state disabled tetap jujur.
+- **Tombol Log & Kelola File** — Log melompat ke tab Processes dan membuka log proses `hosting-<id>` (mekanisme `openProcessLog` yang sama dengan kartu proses); Kelola File melompat ke tab Files langsung di folder root situs.
+- **Port kustom (opsional)** — formulir Situs Baru menerima port pilihan pemilik: bilangan bulat 1024–65535, bukan port cadangan layanan KeiNode (8080 KeiNode, 8081 Nextcloud, 8082 Filebrowser, 8384 Syncthing, 20128 9Router), tidak dipakai situs lain / proses terdaftar — selain itu ditolak 400 dengan pesan jelas. Kosong = otomatis seperti sebelumnya.
+- **Dock 7 item lebih lega** — label dock di layar ≤480px diperkecil (9px → 8.5px) supaya label seperti "Processes"/"Hosting" tidak menyentuh tepi pill aktif; terverifikasi headless 390px tanpa overflow.
+- Smoke test: 203 pemeriksaan (195 lama + 8 baru: port kustom & konflik/cadangan/tidak valid, port otomatis tetap default, markup grid URL/aksi + input port, wiring Log/Kelola File).
 
 ### v0.12.0
 

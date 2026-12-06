@@ -188,17 +188,31 @@ pre{background:#16130e;color:#d6ffd6;padding:var(--sp-3);overflow:auto;max-heigh
 [data-theme="dark"] .fnav.active{box-shadow:inset 0 0 0 2px #16130e}
 /* Dock kini 7 item (Hosting ditambahkan v0.12.0) — di layar sempit
    padding/ikon/label diperkecil supaya ketujuhnya muat di 390px tanpa
-   overflow (terverifikasi di smoke test: lebar total dihitung dari CSS). */
+   overflow. v0.12.1: label diperkecil lagi sedikit (9px -> 8.5px) —
+   di HP pemilik label aktif "Hosting" menyentuh tepi pill-nya;
+   sekarang ada ruang napas di dalam pill (terverifikasi headless). */
 @media (max-width:480px){
   .floating-nav{gap:0;padding:5px}
-  .fnav{padding:6px 5px}
+  .fnav{padding:6px 4px}
   .fnav .ic{width:19px;height:19px}
-  .fnav .flabel{font-size:9px}
+  .fnav .flabel{font-size:8.5px}
 }
 
-/* --- v0.12.0: Hosting (cPanel mini) — baris URL situs di kartu --- */
-.site-url{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin:6px 0}
-.site-url code{overflow-wrap:anywhere;font-size:var(--fs-sm)}
+/* --- Hosting (cPanel mini) — kartu situs ---
+   v0.12.0: baris URL .site-url (flex wrap — tombol Salin jatuh yatim
+   ke baris sendiri di HP). v0.12.1 (rapihkan): blok URL kompak —
+   baris label+URL lalu grid 2 kolom [Buka][Salin]; aksi kartu jadi
+   grid seragam mengikuti pola .term-controls-main/-sub (v0.8.2):
+   [Start][Stop], lalu [Autostart][Hapus], lalu [Log][Kelola File]. */
+.site-urlblock{margin:8px 0}
+.site-url-line{display:flex;gap:var(--sp-2);align-items:baseline}
+.site-url-line code{font-family:ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;font-size:var(--fs-sm)}
+.site-url-actions{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin-top:var(--sp-1)}
+.site-url-actions .btn{width:100%;justify-content:center}
+.site-actions-main{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin-top:10px}
+.site-actions-main .btn{width:100%;justify-content:center}
+.site-actions-sub{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin-top:var(--sp-2)}
+.site-actions-sub .btn{width:100%;justify-content:center}
 
 /* --- v0.6.0: grafik riwayat, galeri, upload progress, papan tempel, jadwal --- */
 select{width:100%;padding:9px;border:2px solid var(--ink);background:var(--input-bg);color:var(--ink);font-family:inherit;margin-top:var(--sp-1);transition:background-color .25s ease}

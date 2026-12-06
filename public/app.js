@@ -506,6 +506,15 @@ $('viewGalleryBtn').onclick = () => {
 };
 
 // ---------- Processes ----------
+// Buka panel log untuk satu proses (dipakai tombol Logs di kartu proses
+// DAN tombol Log di kartu situs Hosting — mekanisme yang sama persis).
+async function openProcessLog(name) {
+  const d = await api('/api/processes/logs?name=' + encodeURIComponent(name));
+  $('logTitle').textContent = 'Logs: ' + name;
+  $('logText').textContent = (d.logs || []).join('\n') || '(kosong — proses belum jalan / sudah berhenti)';
+  $('logCard').classList.remove('hidden');
+  $('logCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
 let lastProcList = [];
 async function loadProcesses() {
   const list = await api('/api/processes');
@@ -525,7 +534,7 @@ async function loadProcesses() {
   $('procList').querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
     const name = b.dataset.name;
     try {
-      if (b.dataset.act === 'logs') { const d = await api('/api/processes/logs?name=' + encodeURIComponent(name)); $('logTitle').textContent = 'Logs: ' + name; $('logText').textContent = d.logs.join('\n') || '(kosong — proses belum jalan / sudah berhenti)'; $('logCard').classList.remove('hidden'); }
+      if (b.dataset.act === 'logs') { await openProcessLog(name); }
       else if (b.dataset.act === 'del') { await api('/api/processes', { method: 'DELETE', body: JSON.stringify({ name }) }); }
       else if (b.dataset.act === 'autostart') { await api('/api/processes', { method: 'PUT', body: JSON.stringify({ name, autostart: !b.dataset.on }) }); }
       else if (b.dataset.act === 'watchdog') { await api('/api/processes', { method: 'PUT', body: JSON.stringify({ name, watchdog: !b.dataset.on }) }); }
@@ -1044,11 +1053,18 @@ async function loadApps() {
 $('appsRefresh').onclick = () => loadApps();
 
 // ---------- Hosting (cPanel mini situs statis) ----------
-function siteUrlRow(label, url) {
+// Blok URL kompak (v0.12.1): satu baris label + URL (monospace, boleh
+// patah), lalu grid 2 kolom [Buka] [Salin] tepat di bawahnya — struktur
+// yang sama persis untuk Lokal & LAN, tidak ada tombol yatim lagi.
+function siteUrlBlock(label, url) {
   if (!url) return '';
-  return `<div class="site-url"><span class="muted">${esc(label)}:</span> <code>${esc(url)}</code>
-    <a class="btn small yellow" href="${esc(url)}" target="_blank" rel="noopener">${faIcon('globe', 'ic ic-inline')} Buka</a>
-    <button class="btn small" data-sitecopy="${esc(url)}">${faIcon('copy', 'ic ic-inline')} Salin</button></div>`;
+  return `<div class="site-urlblock">
+    <div class="site-url-line"><span class="muted">${esc(label)}:</span> <code>${esc(url)}</code></div>
+    <div class="site-url-actions">
+      <a class="btn small yellow" href="${esc(url)}" target="_blank" rel="noopener">${faIcon('globe', 'ic ic-inline')} Buka</a>
+      <button class="btn small" data-sitecopy="${esc(url)}">${faIcon('copy', 'ic ic-inline')} Salin</button>
+    </div>
+  </div>`;
 }
 async function loadSites() {
   try {
@@ -1057,13 +1073,19 @@ async function loadSites() {
     <div class="card"><h3>${esc(s.name)}</h3>
     <span class="badge ${s.status === 'running' ? 'running' : 'stopped'}">${s.status === 'running' ? 'Berjalan' : 'Berhenti'}</span> <span class="muted">port ${s.port}${s.pid ? ' · pid ' + s.pid : ''}</span>
     <p class="muted proc-meta">${faIcon('folder', 'ic ic-inline')} /${esc(s.root)}</p>
-    ${siteUrlRow('Lokal', s.urls && s.urls.local)}
-    ${siteUrlRow('LAN', s.urls && s.urls.lan)}
-    <div class="row">
+    ${siteUrlBlock('Lokal', s.urls && s.urls.local)}
+    ${siteUrlBlock('LAN', s.urls && s.urls.lan)}
+    <div class="site-actions-main">
       <button class="btn small yellow" data-siteact="start" data-id="${esc(s.id)}" ${s.status === 'running' ? 'disabled' : ''}>${faIcon('play', 'ic ic-inline')} Start</button>
       <button class="btn small pink" data-siteact="stop" data-id="${esc(s.id)}" ${s.status === 'running' ? '' : 'disabled'}>${faIcon('stop', 'ic ic-inline')} Stop</button>
+    </div>
+    <div class="site-actions-sub">
       <button class="btn small" data-siteact="autostart" data-id="${esc(s.id)}" data-on="${s.autostart ? '1' : ''}">${s.autostart ? 'Autostart: ON' : 'Autostart: OFF'}</button>
       <button class="btn small pink" data-siteact="del" data-id="${esc(s.id)}" data-name="${esc(s.name)}">${faIcon('trash', 'ic ic-inline')} Hapus</button>
+    </div>
+    <div class="site-actions-sub">
+      <button class="btn small" data-sitelog="${esc(s.processName)}">${faIcon('file-lines', 'ic ic-inline')} Log</button>
+      <button class="btn small" data-sitefiles="${esc(s.root)}">${faIcon('folder', 'ic ic-inline')} Kelola File</button>
     </div></div>`).join('') || '<div class="card">' + emptyState('server', 'Belum ada situs. Buat situs pertama lewat formulir Situs Baru di atas — siapkan dulu folder berisi index.html lewat tab Files.') + '</div>';
     $('siteList').querySelectorAll('[data-siteact]').forEach((b) => b.onclick = async () => {
       const id = b.dataset.id;
@@ -1086,6 +1108,21 @@ async function loadSites() {
       catch { await copyTextFallback(b.dataset.sitecopy); }
       toast('Alamat situs tersalin', 'success');
     });
+    // Log: pindah ke tab Processes, lalu buka log proses hosting-<id>
+    // lewat openProcessLog — mekanisme log yang sama dengan kartu proses.
+    $('siteList').querySelectorAll('[data-sitelog]').forEach((b) => b.onclick = async () => {
+      document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x.dataset.tab === 'processes'));
+      showView('processes');
+      try { await openProcessLog(b.dataset.sitelog); }
+      catch (e) { toast(e.message, 'error'); }
+    });
+    // Kelola File: pindah ke tab Files, langsung navigasi ke folder
+    // root situs ini lewat loadFiles (fungsi navigasi Files yang ada).
+    $('siteList').querySelectorAll('[data-sitefiles]').forEach((b) => b.onclick = () => {
+      document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x.dataset.tab === 'files'));
+      showView('files');
+      loadFiles(b.dataset.sitefiles);
+    });
     loadSiteFolderHints();
   } catch { /* sesi habis dsb — abaikan */ }
 }
@@ -1102,10 +1139,17 @@ $('siteAdd').onclick = async () => {
   const path = $('sitePath').value.trim();
   if (!name) { toast('Nama situs wajib diisi', 'error'); return; }
   if (!path) { toast('Folder situs wajib diisi', 'error'); return; }
+  const payload = { name, path };
+  const portRaw = $('sitePort').value.trim();
+  if (portRaw) {
+    const port = Number(portRaw);
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) { toast('Port harus bilangan bulat 1024–65535 — atau kosongkan untuk otomatis', 'error'); return; }
+    payload.port = port;
+  }
   try {
-    const s = await api('/api/sites', { method: 'POST', body: JSON.stringify({ name, path }) });
+    const s = await api('/api/sites', { method: 'POST', body: JSON.stringify(payload) });
     toast(`Situs "${s.name}" dibuat — port ${s.port}. Tekan Start di kartunya untuk menyalakan.`, 'success');
-    $('siteName').value = ''; $('sitePath').value = '';
+    $('siteName').value = ''; $('sitePath').value = ''; $('sitePort').value = '';
     loadSites();
   } catch (e) { toast(e.message, 'error'); }
 };

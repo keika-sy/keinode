@@ -932,6 +932,49 @@ async function main() {
       check('sites: daftar kosong sesudah semua dihapus', r.status === 200 && Array.isArray(r.data) && r.data.length === 0, JSON.stringify(r).slice(0, 120));
     }
 
+    // --- v0.12.1: Hosting — port kustom + markup kartu rapi + wiring ---
+    {
+      fs.mkdirSync(path.join(rootDir, 'situs-c'), { recursive: true });
+      fs.writeFileSync(path.join(rootDir, 'situs-c', 'index.html'), '<h1>Situs C</h1>');
+      fs.mkdirSync(path.join(rootDir, 'situs-d'), { recursive: true });
+      fs.writeFileSync(path.join(rootDir, 'situs-d', 'index.html'), '<h1>Situs D</h1>');
+
+      r = await req('POST', '/api/sites', { name: 'Situs C', path: 'situs-c', port: 8234 });
+      check('sites v0.12.1: port kustom 8234 -> 201 + port dipakai', r.status === 201 && r.data.port === 8234, JSON.stringify(r).slice(0, 200));
+      const siteC = r.data;
+      r = await req('POST', '/api/sites', { name: 'Situs D', path: 'situs-d', port: 8234 });
+      check('sites v0.12.1: port kustom konflik (dipakai situs lain) -> 400', r.status === 400 && /sudah dipakai situs/.test(r.data.error || ''), 'status=' + r.status + ' err=' + (r.data.error || ''));
+      r = await req('POST', '/api/sites', { name: 'Situs D', path: 'situs-d', port: 8082 });
+      const r8080 = await req('POST', '/api/sites', { name: 'Situs D', path: 'situs-d', port: 8080 });
+      check('sites v0.12.1: port cadangan layanan (8082 & 8080) -> 400', r.status === 400 && r8080.status === 400 && /dicadangkan/.test(r.data.error || ''), 'status=' + r.status + '/' + r8080.status + ' err=' + (r.data.error || ''));
+      r = await req('POST', '/api/sites', { name: 'Situs D', path: 'situs-d', port: 80 });
+      const rBig = await req('POST', '/api/sites', { name: 'Situs D', path: 'situs-d', port: 70000 });
+      const rStr = await req('POST', '/api/sites', { name: 'Situs D', path: 'situs-d', port: 'delapan' });
+      check('sites v0.12.1: port tidak valid (80 / 70000 / teks) -> 400', r.status === 400 && rBig.status === 400 && rStr.status === 400, 'status=' + r.status + '/' + rBig.status + '/' + rStr.status);
+      r = await req('POST', '/api/sites', { name: 'Situs D', path: 'situs-d' });
+      check('sites v0.12.1: tanpa port -> tetap otomatis 8100-8199 (bukan 8234)', r.status === 201 && r.data.port >= 8100 && r.data.port <= 8199 && r.data.port !== 8234, JSON.stringify(r).slice(0, 200));
+      const siteD = r.data;
+
+      // Markup & wiring frontend (statis — pola cek CSS/app.js yang ada).
+      const cssRes2 = await fetch(BASE + '/style.css');
+      const css2 = await cssRes2.text();
+      check('hosting v0.12.1: style.css memuat blok URL + grid aksi situs', css2.includes('.site-urlblock') && css2.includes('.site-url-actions') && css2.includes('.site-actions-main') && css2.includes('.site-actions-sub') && css2.includes('grid-template-columns:1fr 1fr'));
+      const appRes2 = await fetch(BASE + '/app.js');
+      const appJs2 = await appRes2.text();
+      check('hosting v0.12.1: app.js memuat siteUrlBlock + grid aksi + payload port opsional', appJs2.includes('function siteUrlBlock(') && appJs2.includes('site-actions-main') && appJs2.includes('site-actions-sub') && appJs2.includes('sitePort'));
+      check('hosting v0.12.1: app.js memuat wiring Log (openProcessLog) + Kelola File', appJs2.includes('async function openProcessLog(') && appJs2.includes('data-sitelog') && appJs2.includes('data-sitefiles') && appJs2.includes("showView('processes')") && appJs2.includes("showView('files')"));
+      const htmlRes2 = await fetch(BASE + '/');
+      const html2 = await htmlRes2.text();
+      check('hosting v0.12.1: index.html memuat input port opsional situs', html2.includes('id="sitePort"'));
+
+      r = await req('DELETE', `/api/sites/${siteC.id}`);
+      check('sites v0.12.1: hapus situs C (cleanup) -> 200', r.status === 200 && r.data.ok === true, JSON.stringify(r).slice(0, 120));
+      r = await req('DELETE', `/api/sites/${siteD.id}`);
+      check('sites v0.12.1: hapus situs D (cleanup) -> 200', r.status === 200 && r.data.ok === true, JSON.stringify(r).slice(0, 120));
+      r = await req('GET', '/api/sites');
+      check('sites v0.12.1: daftar kosong sesudah cleanup', r.status === 200 && Array.isArray(r.data) && r.data.length === 0, JSON.stringify(r).slice(0, 120));
+    }
+
     // --- v0.11.4 (audit N1a): shutdown rapi menghentikan proses managed ---
     // Instans server KEDUA di port lain: daftarkan + jalankan proses
     // anak, lalu kirim SIGTERM ke servernya. Server harus keluar DAN

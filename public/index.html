@@ -297,7 +297,8 @@
         <input id="sitePath" placeholder="contoh: sites/blogku" list="siteFolderList" autocomplete="off">
         <datalist id="siteFolderList"></datalist>
       </label>
-      <p class="muted">Folder harus sudah ada dan berisi <code>index.html</code> (buat &amp; isi dulu lewat tab Files). Port dipilih <strong>otomatis</strong> (rentang 8100–8199) dan ditampilkan di kartu situs setelah dibuat.</p>
+      <label>Port (opsional) <input id="sitePort" type="number" min="1024" max="65535" step="1" placeholder="kosongkan = otomatis" inputmode="numeric" autocomplete="off"></label>
+      <p class="muted">Folder harus sudah ada dan berisi <code>index.html</code> (buat &amp; isi dulu lewat tab Files). Port dipilih <strong>otomatis</strong> (rentang 8100–8199) bila kolom Port dikosongkan; bila diisi sendiri, port harus 1024–65535, bebas, dan bukan port layanan KeiNode (8080, 8081, 8082, 8384, 20128). Port tampil di kartu situs setelah dibuat.</p>
       <button id="siteAdd" class="btn yellow"><i data-fa="plus" class="ic ic-inline"></i> Buat Situs</button>
     </div>
     <div id="siteList" class="grid"></div>
