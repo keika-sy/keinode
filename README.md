@@ -4,7 +4,7 @@
 
 **Mini-server pribadi untuk HP Android — ubah ponselmu jadi personal cloud kecil, langsung dari Termux.**
 
-[![Version](https://img.shields.io/badge/version-0.11.3-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
+[![Version](https://img.shields.io/badge/version-0.11.4-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
 [![License](https://img.shields.io/badge/license-MIT-FF90E8?style=for-the-badge&labelColor=17140f)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-built--in_only-339933?style=for-the-badge&labelColor=17140f&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-00C2A8?style=for-the-badge&labelColor=17140f)](package.json)
@@ -29,8 +29,19 @@ Server yang bisa menjalankan perintah, membaca file, dan membuka akses jaringan 
 ## 📜 Changelog
 
 <details>
-<summary><b>Riwayat versi lengkap (v0.1.0 – v0.11.3)</b> — klik untuk membuka</summary>
+<summary><b>Riwayat versi lengkap (v0.1.0 – v0.11.4)</b> — klik untuk membuka</summary>
 
+
+### v0.11.4
+
+Hardening ronde 2: lima sisa temuan audit susulan v0.11.3 (`docs/audit-v0.11.3.md`) dibereskan — N1, N2, N3, dan temuan lama #6 + #7. Tidak ada fitur baru yang menghadap pengguna.
+
+- **Proses yatim saat server berhenti/restart (N1, SEDANG)** — dua lapis. (a) *Shutdown rapi:* handler SIGTERM/SIGINT dan rute Restart Server kini memakai rutin yang sama — hentikan SEMUA proses managed lewat `stop()` yang ada, dibatasi total ~6 detik (`Promise.race`) supaya shutdown tidak menggantung; pada restart, proses pengganti di-spawn **sesudah** proses managed berhenti. (b) *Rekonsiliasi boot:* pid proses yang jalan kini dicatat di registry (`lastPid` di `data/processes.json`, dibersihkan saat proses exit). Saat modul proses dibuat, tiap `lastPid` diperiksa: pid mati → catatan dibersihkan; pid hidup + argv di `/proc/<pid>/cmdline` cocok dengan command registry → proses **diadopsi** sebagai running (terlacak lagi, bisa di-stop, ditandai `adopted` di API; log sesi lamanya memang tidak bisa diambil dan dikatakan apa adanya); pid hidup tapi identitas beda (pid dipakai ulang proses lain) → **tidak disentuh**, catatan saja dibersihkan. Di platform tanpa `/proc`, adopsi jatuh ke pemeriksaan keberadaan pid saja. Autostart melewati proses adopsi (sudah `running`) — tidak ada lagi spawn ganda berebut port.
+- **Security header (temuan lama #6)** — semua respons server kini membawa `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, dan `Referrer-Policy: no-referrer` (dipasang sekali di awal handler, jadi ikut di API, file statis, unduhan, dan halaman error). **CSP sengaja ditunda**: xterm.js memakai inline style dan CSP ketat berisiko merusak terminal — keputusan sadar, dicatat di komentar kode.
+- **Cek Origin (temuan lama #7)** — lapisan defense-in-depth anti-CSRF di atas SameSite=Lax: semua permintaan `/api/*` yang mengubah state (POST/PUT/DELETE, termasuk setup/login/logout) dan upgrade WebSocket terminal kini memeriksa header `Origin` bila ada — host (host:port) harus sama persis dengan header `Host`, selain itu ditolak 403. Permintaan **tanpa** Origin (curl, klien native) tetap lolos; ini lapisan khusus browser, bukan pengganti autentikasi.
+- **Race uninstall (N3, RENDAH)** — `uninstall()` di `lib/installer.js` kini async dan **menunggu `stop()` selesai sebelum folder app dihapus**, untuk semua app installable (sebelumnya hanya Nextcloud yang punya mitigasi khusus, dan itu pun sesudah stop fire-and-forget). Rantai route server → `apps.uninstallApp` → installer kini async ujung ke ujung.
+- **Bucket lockout lewat tunnel (N2, RENDAH)** — kunci rate-limit login kini dihitung `clientKey()` di server.js: peer loopback (posisi cloudflared) + header `X-Forwarded-For` → kunci memakai entri **pertama** XFF, jadi tiap pengunjung tunnel punya bucket sendiri dan tidak bisa mengunci pemilik; peer non-loopback mengabaikan XFF sepenuhnya (dari LAN header itu bisa dipalsukan), dan loopback tanpa XFF tidak berubah.
+- Smoke test: 171 pemeriksaan (153 lama + 18 baru: header keamanan di API + statis, gerbang Origin HTTP (403 / lolos / tanpa Origin) + upgrade WS (403 / 101), rekonsiliasi boot (adopsi / pid mati / pid dipakai-ulang / stop hasil adopsi), urutan uninstall-menunggu-stop dengan processes palsu, shutdown SIGTERM instans kedua membunuh proses managed-nya, dan pemisahan bucket lockout per XFF — ditaruh paling akhir suite seperti cek lockout sebelumnya).
 
 ### v0.11.3
 
@@ -332,10 +343,10 @@ Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lal
 - [x] **v0.11** — Installer aplikasi sungguhan: Filebrowser & Syncthing one-click, Nextcloud terpandu 3 tahap (PostgreSQL socket-only)
 - [x] **v0.11.1** — Hardening audit Top-5: rate limit login + scrypt async, sesi kedaluwarsa 7 hari, plafon zip-bomb, eskalasi SIGKILL stop proses (lihat `docs/audit-v0.11.0.md`)
 - [x] **v0.11.3** — Terminal 68dvh + panel Bantuan lipat; audit susulan: Top-5 terverifikasi fixed (lihat `docs/audit-v0.11.3.md`)
+- [x] **v0.11.4** — Hardening ronde 2: rekonsiliasi proses yatim + shutdown rapi (N1), security headers (temuan lama #6), cek Origin HTTP & WebSocket (#7), uninstall menunggu stop (N3), bucket lockout per X-Forwarded-For lewat tunnel (N2)
 
 ### Berikutnya
 
-- [ ] **Hardening ronde 2** (dari audit v0.11.3): rekonsiliasi proses yatim saat server restart (N1), security headers (`nosniff`/`X-Frame-Options`), cek Origin untuk WebSocket & endpoint sensitif, perbaikan race `uninstall()` (N3)
 - [ ] **Vaultwarden** sebagai installer eksperimental terpandu (riset: RISKY — tidak ada binary resmi & tidak ada di repo Termux; jangan one-click)
 
 ### Diputuskan tidak

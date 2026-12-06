@@ -37,7 +37,7 @@ async function req(method, p, body) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // --- Klien WebSocket mini (builtins saja) buat tes terminal ---
-function wsConnect(withAuth) {
+function wsConnect(withAuth, origin) {
   return new Promise((resolve) => {
     const headers = {
       Connection: 'Upgrade', Upgrade: 'websocket',
@@ -45,6 +45,7 @@ function wsConnect(withAuth) {
       'Sec-WebSocket-Version': '13',
     };
     if (withAuth && cookie) headers.Cookie = cookie;
+    if (origin) headers.Origin = origin;
     const rq = http.request({ host: '127.0.0.1', port: PORT, path: '/ws/terminal', headers });
     rq.on('upgrade', (res, socket) => resolve({ status: 101, socket }));
     rq.on('response', (res) => { res.resume(); resolve({ status: res.statusCode, socket: null }); });
@@ -119,6 +120,38 @@ async function main() {
     r = await req('GET', '/api/status');
     check('/api/status 200 + fields inti', r.status === 200 && !!r.data.hostname && !!r.data.memory && !!r.data.cpu && !!r.data.nodeVersion, JSON.stringify(r.data).slice(0, 200));
 
+    // --- v0.11.4 (audit #6): security header di semua respons ---
+    {
+      const resApi = await fetch(BASE + '/api/status', { headers: { Cookie: cookie } });
+      await resApi.text();
+      check('headers: nosniff + DENY + no-referrer di respons API',
+        resApi.headers.get('x-content-type-options') === 'nosniff' && resApi.headers.get('x-frame-options') === 'DENY' && resApi.headers.get('referrer-policy') === 'no-referrer',
+        JSON.stringify([...resApi.headers].filter(([k]) => k.startsWith('x-') || k === 'referrer-policy')));
+      const resStatic = await fetch(BASE + '/');
+      await resStatic.text();
+      check('headers: header keamanan juga di file statis',
+        resStatic.headers.get('x-content-type-options') === 'nosniff' && resStatic.headers.get('x-frame-options') === 'DENY' && resStatic.headers.get('referrer-policy') === 'no-referrer');
+    }
+
+    // --- v0.11.4 (audit #7): gerbang Origin untuk POST/PUT/DELETE /api/* ---
+    // Target uji: POST /api/system/wakelock dengan action tidak valid —
+    // LOLOS gerbang Origin berarti sampai ke handler dan ditolak 400 oleh
+    // validasi action; TERBLOKIR gerbang berarti 403 sebelum handler.
+    // Tanpa efek samping state apa pun.
+    {
+      const post = (origin) => fetch(BASE + '/api/system/wakelock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie, ...(origin ? { Origin: origin } : {}) },
+        body: JSON.stringify({ action: 'ngawur' }),
+      });
+      const bad = await post('http://situs-jahat.example'); await bad.text();
+      check('origin: POST Origin beda host ditolak 403 di gerbang', bad.status === 403, 'status=' + bad.status);
+      const good = await post(`http://127.0.0.1:${PORT}`); await good.text();
+      check('origin: POST Origin == Host lolos gerbang (400 validasi handler, bukan 403)', good.status === 400, 'status=' + good.status);
+      const none = await post(null); await none.text();
+      check('origin: POST tanpa Origin (klien non-browser) lolos gerbang', none.status === 400, 'status=' + none.status);
+    }
+
     r = await req('GET', '/api/files?path=');
     check('/api/files list root + hello.txt', r.status === 200 && r.data.entries.some((e) => e.name === 'hello.txt'), JSON.stringify(r.data).slice(0, 200));
 
@@ -175,6 +208,51 @@ async function main() {
     const bandelEntry = (Array.isArray(gbandel.data) ? gbandel.data : []).find((x) => x.name === 'bandel');
     check('stop-escalation: pid benar-benar mati + status stopped', !pidAlive && !!bandelEntry && bandelEntry.status === 'stopped', `alive=${pidAlive} entry=${JSON.stringify(bandelEntry || {})}`);
     await req('DELETE', '/api/processes', { name: 'bandel' });
+
+    // --- v0.11.4 (audit N1): rekonsiliasi boot proses warisan ---
+    // Registry ditulis tangan dengan lastPid dari tiga skenario, lalu
+    // createProcesses() (yang menjalankan reconcile di konstruktor)
+    // harus: mengadopsi yang hidup+identitas cocok, membersihkan yang
+    // mati, dan TIDAK menyentuh pid yang sudah dipakai proses lain.
+    {
+      const { createProcesses } = require('../lib/processes');
+      const recDir = fs.mkdtempSync(path.join(tmp, 'reconcile-'));
+      const code = 'setTimeout(()=>{},30000)';
+      const sleeper = spawn(process.execPath, ['-e', code], { detached: true, stdio: 'ignore' });
+      sleeper.unref();
+      const deadChild = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' });
+      await new Promise((res) => deadChild.on('exit', res));
+      const foreign = spawn(process.execPath, ['-e', 'setTimeout(()=>{},31000)'], { detached: true, stdio: 'ignore' });
+      foreign.unref();
+      fs.writeFileSync(path.join(recDir, 'processes.json'), JSON.stringify([
+        { name: 'warisan', command: [process.execPath, '-e', code], cwd: recDir, autostart: false, watchdog: false, lastPid: sleeper.pid },
+        { name: 'sudah-mati', command: [process.execPath, '-e', code], cwd: recDir, autostart: false, watchdog: false, lastPid: deadChild.pid },
+        { name: 'pid-orang', command: [process.execPath, '-e', 'kode-yang-sama-sekali-lain'], cwd: recDir, autostart: false, watchdog: false, lastPid: foreign.pid },
+      ], null, 2));
+      const rp = createProcesses(recDir, recDir);
+      const lst = rp.list();
+      const warisan = lst.find((x) => x.name === 'warisan');
+      check('reconcile: pid hidup + identitas cocok DIADOPSI (running, pid sama, adopted)',
+        !!warisan && warisan.status === 'running' && warisan.pid === sleeper.pid && warisan.adopted === true, JSON.stringify(warisan || {}));
+      const storedDefs = JSON.parse(fs.readFileSync(path.join(recDir, 'processes.json'), 'utf8'));
+      const mati = lst.find((x) => x.name === 'sudah-mati');
+      check('reconcile: pid mati -> status stopped + lastPid dibersihkan dari registry',
+        !!mati && mati.status === 'stopped' && !storedDefs.find((d) => d.name === 'sudah-mati').lastPid, JSON.stringify(mati || {}));
+      // Skenario pid-pakai-ulang hanya bermakna bila /proc bisa dibaca di env ini.
+      if (fs.existsSync(`/proc/${foreign.pid}/cmdline`)) {
+        const orang = lst.find((x) => x.name === 'pid-orang');
+        let foreignAlive = false;
+        try { process.kill(foreign.pid, 0); foreignAlive = true; } catch { /* sudah mati */ }
+        check('reconcile: pid dipakai-ulang proses lain TIDAK diadopsi, TIDAK disentuh, lastPid dibersihkan',
+          !!orang && orang.status === 'stopped' && foreignAlive && !storedDefs.find((d) => d.name === 'pid-orang').lastPid,
+          `orang=${JSON.stringify(orang || {})} foreignAlive=${foreignAlive}`);
+      }
+      await rp.stop('warisan');
+      let sleeperAlive = false;
+      try { process.kill(sleeper.pid, 0); sleeperAlive = true; } catch { /* sudah mati */ }
+      check('reconcile: proses hasil adopsi bisa di-stop beneran (pid mati)', !sleeperAlive);
+      try { process.kill(foreign.pid, 'SIGKILL'); } catch { /* abaikan */ }
+    }
 
     // --- Tunnel Cloudflare (v0.3.0) — hasil start bergantung environment, tes harus jujur dua-duanya ---
     {
@@ -273,6 +351,32 @@ async function main() {
 
     r = await req('POST', '/api/apps/install', { id: '9router' });
     check('installer: app detected (9router) tidak bisa diinstal -> 400', r.status === 400, JSON.stringify(r).slice(0, 160));
+
+    {
+      // --- v0.11.4 (audit N3): uninstall MENUNGGU stop sebelum hapus folder ---
+      // Installer diuji unit dengan processes PALSU yang stop()-nya
+      // lambat (300ms): unregister (yang berjalan tepat sebelum rmSync)
+      // harus sudah melihat stop tuntas, dan folder harus hilang
+      // sesudahnya. Urutan inilah yang dulu rusak (stop fire-and-forget).
+      const { createInstaller } = require('../lib/installer');
+      const instData = fs.mkdtempSync(path.join(tmp, 'installer-unit-'));
+      const appFolder = path.join(instData, 'apps', 'filebrowser');
+      fs.mkdirSync(appFolder, { recursive: true });
+      fs.writeFileSync(path.join(appFolder, 'dummy.txt'), 'x');
+      let stopResolved = false;
+      let unregisterSawStopped = null;
+      const fakeProcesses = {
+        stop: async () => { await sleep(300); stopResolved = true; return true; },
+        unregister: () => { unregisterSawStopped = stopResolved; },
+      };
+      const inst = createInstaller({ dataDir: instData, catalogFile: path.join(__dirname, '..', 'apps', 'catalog.json'), processes: fakeProcesses, filesRoot: rootDir });
+      const ret = inst.uninstall('filebrowser');
+      check('uninstall: async (mengembalikan Promise) sejak v0.11.4', !!ret && typeof ret.then === 'function');
+      await ret;
+      check('uninstall: folder dihapus SETELAH stop selesai (unregister melihat stop tuntas)',
+        stopResolved === true && unregisterSawStopped === true && !fs.existsSync(appFolder),
+        `stopResolved=${stopResolved} unregisterSawStopped=${unregisterSawStopped} folderAda=${fs.existsSync(appFolder)}`);
+    }
 
     {
       // Unit lib/zipread.extractZip (dipakai tahap 3 Nextcloud): strip
@@ -690,6 +794,14 @@ async function main() {
     check('WS tanpa auth ditolak 401', noAuth.status === 401, 'status=' + noAuth.status);
     if (noAuth.socket) noAuth.socket.destroy();
 
+    // --- v0.11.4 (audit #7): gerbang Origin di upgrade WebSocket ---
+    const badOriginWs = await wsConnect(true, 'http://situs-jahat.example');
+    check('WS: upgrade dengan Origin beda host ditolak 403', badOriginWs.status === 403, 'status=' + badOriginWs.status);
+    if (badOriginWs.socket) badOriginWs.socket.destroy();
+    const goodOriginWs = await wsConnect(true, `http://127.0.0.1:${PORT}`);
+    check('WS: upgrade dengan Origin == Host tersambung (101)', goodOriginWs.status === 101 && !!goodOriginWs.socket, 'status=' + goodOriginWs.status);
+    if (goodOriginWs.socket) goodOriginWs.socket.destroy();
+
     const authed = await wsConnect(true);
     check('WS dengan auth tersambung (101)', authed.status === 101 && !!authed.socket, 'status=' + authed.status);
     if (authed.socket) {
@@ -715,6 +827,57 @@ async function main() {
       authed.socket.destroy();
     } else {
       check('WS terminal: echo KEINODE-WS-OK kembali', false, 'tidak ada socket');
+    }
+
+    // --- v0.11.4 (audit N1a): shutdown rapi menghentikan proses managed ---
+    // Instans server KEDUA di port lain: daftarkan + jalankan proses
+    // anak, lalu kirim SIGTERM ke servernya. Server harus keluar DAN
+    // proses anaknya harus ikut mati — bukan jadi yatim detached.
+    {
+      const PORT2 = 18101;
+      const BASE2 = `http://127.0.0.1:${PORT2}`;
+      const dir2 = fs.mkdtempSync(path.join(tmp, 'inst2-'));
+      fs.mkdirSync(path.join(dir2, 'root'), { recursive: true });
+      fs.mkdirSync(path.join(dir2, 'config'), { recursive: true });
+      fs.mkdirSync(path.join(dir2, 'data'), { recursive: true });
+      const srv2 = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+        env: {
+          ...process.env, PORT: String(PORT2),
+          KEINODE_ROOT: path.join(dir2, 'root'), KEINODE_CONFIG_DIR: path.join(dir2, 'config'), KEINODE_DATA_DIR: path.join(dir2, 'data'),
+        },
+        stdio: 'pipe',
+      });
+      let cookie2 = '';
+      const req2 = async (method, p, body) => {
+        const res = await fetch(BASE2 + p, {
+          method, headers: { 'Content-Type': 'application/json', ...(cookie2 ? { Cookie: cookie2 } : {}) },
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        const sc = res.headers.get('set-cookie');
+        if (sc && sc.includes('keinode_session=')) cookie2 = sc.split(';')[0];
+        return { status: res.status, data: await res.json().catch(() => ({})) };
+      };
+      try {
+        let ready2 = false;
+        for (let i = 0; i < 50 && !ready2; i++) {
+          try { ready2 = (await req2('GET', '/api/setup/status')).status === 200; } catch { await sleep(200); }
+        }
+        await req2('POST', '/api/setup', { username: 'inst2', password: 'password-inst2-kuat' });
+        await req2('POST', '/api/processes', { name: 'anak', command: ['node', '-e', 'setTimeout(()=>{},60000)'] });
+        const started = await req2('POST', '/api/processes/start', { name: 'anak' });
+        const anakPid = started.data.pid;
+        check('shutdown: instans kedua + proses anak jalan', ready2 && started.status === 200 && !!anakPid, JSON.stringify(started.data).slice(0, 160));
+        const exited = new Promise((res) => { srv2.on('exit', () => res(true)); setTimeout(() => res(false), 15000); });
+        srv2.kill('SIGTERM');
+        const srvExited = await exited;
+        await sleep(300);
+        let anakAlive = false;
+        try { process.kill(anakPid, 0); anakAlive = true; } catch { /* sudah mati */ }
+        check('shutdown: SIGTERM -> server keluar DAN proses managed ikut mati (tidak yatim)', srvExited && !anakAlive, `srvExited=${srvExited} anakAlive=${anakAlive}`);
+      } finally {
+        try { srv2.kill('SIGKILL'); } catch { /* sudah mati */ }
+        fs.rmSync(dir2, { recursive: true, force: true });
+      }
     }
 
     // --- v0.7.0: logout semua sesi (paling akhir — memutus sesi tes) ---
@@ -767,6 +930,29 @@ async function main() {
       check('auth: lockout — 4 gagal pertama 400, kegagalan ke-5 -> 429 + retryAfterSeconds', okLogin.status === 200 && s4 === 400 && fifth.status === 429 && typeof fifth.data.retryAfterSeconds === 'number' && fifth.data.retryAfterSeconds >= 1, `s4=${s4} fifth=${fifth.status} ${JSON.stringify(fifth.data)}`);
       const during = await req('POST', '/api/login', { username: 'keika', password: 'password-baru-kuat' });
       check('auth: password BENAR selama lockout tetap ditolak 429', during.status === 429, 'status=' + during.status);
+    }
+
+    // --- v0.11.4 (audit N2): bucket lockout dipisah per X-Forwarded-For ---
+    // Peer tes adalah loopback (127.0.0.1) — persis posisi cloudflared.
+    // Kegagalan dari XFF "A" harus mengunci bucket A saja; XFF "B" yang
+    // berbeda tetap dapat jatah percobaan penuh. SENGAJA paling akhir:
+    // login sukses dari bucket B di bawah tidak mengganggu cek lain.
+    {
+      const loginH = async (xff, password) => {
+        const res = await fetch(BASE + '/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': xff },
+          body: JSON.stringify({ username: 'keika', password }),
+        });
+        return { status: res.status, data: await res.json().catch(() => ({})) };
+      };
+      let lastXff = 0;
+      for (let i = 0; i < 5; i++) lastXff = (await loginH('203.0.113.7', 'salah-xff-' + i)).status;
+      check('xff: 5 gagal dari XFF A -> kegagalan ke-5 mengunci bucket A (429)', lastXff === 429, 'last=' + lastXff);
+      const lockedA = await loginH('203.0.113.7', 'password-baru-kuat');
+      check('xff: password BENAR dari XFF A tetap 429 (bucket A terkunci)', lockedA.status === 429, 'status=' + lockedA.status);
+      const freshB = await loginH('203.0.113.9', 'password-baru-kuat');
+      check('xff: XFF B berbeda TIDAK ikut terkunci — login benar 200', freshB.status === 200, 'status=' + freshB.status);
     }
   } finally {
     server.kill('SIGTERM');

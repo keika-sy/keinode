@@ -127,6 +127,48 @@ function runWakeLock(cmd) {
   });
 }
 
+// --- Hardening v0.11.4 (audit v0.11.3: #6, #7, N2) ---
+// Security header untuk SEMUA respons (dipasang via res.setHeader di
+// awal handler, jadi ikut juga di respons file/stream/error). CSP
+// sengaja TIDAK dipasang ronde ini: xterm.js memakai inline style dan
+// CSP ketat berisiko merusak terminal — ditunda sebagai keputusan sadar.
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+};
+// Cek Origin (defense-in-depth di atas SameSite=Lax): bila header Origin
+// ADA (browser selalu mengirimnya untuk POST lintas/sama-situs), host-nya
+// (host:port) harus sama persis dengan header Host. Permintaan TANPA
+// Origin (curl, klien native, sesama proses) lolos — ini lapisan anti-
+// CSRF khusus browser, bukan pengganti autentikasi.
+function originAllowed(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try { return new URL(origin).host === req.headers.host; }
+  catch { return false; }
+}
+// Kunci klien untuk rate-limit login (N2): lewat Cloudflare Tunnel,
+// cloudflared selalu menyambung dari loopback dan meneruskan IP asli
+// klien di X-Forwarded-For — tanpa ini SEMUA percobaan login (penyerang
+// maupun pemilik) berbagi satu bucket 127.0.0.1 dan penyerang bisa
+// mengunci pemilik dari akunnya sendiri. Jadi: peer loopback + XFF ada
+// -> kunci = entri PERTAMA XFF. Peer NON-loopback mengabaikan XFF
+// sepenuhnya (dari LAN, header itu bisa dipalsukan siapa pun), dan
+// loopback tanpa XFF tetap memakai IP socket apa adanya.
+function clientKey(req) {
+  const ip = req.socket.remoteAddress || '';
+  const loopback = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+  if (loopback) {
+    const xff = req.headers['x-forwarded-for'];
+    if (xff) {
+      const first = String(xff).split(',')[0].trim();
+      if (first) return first;
+    }
+  }
+  return ip;
+}
+
 function sendJson(res, code, obj, headers = {}) {
   const body = JSON.stringify(obj);
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', ...headers });
@@ -242,7 +284,17 @@ function getLogLines(source, linesParam) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const p = url.pathname;
+  // Security header di semua respons (audit #6) — writeHead di rute
+  // mana pun mewarisi header yang di-set di sini.
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
   try {
+    // Gerbang Origin (audit #7): semua permintaan /api/* yang mengubah
+    // state (POST/PUT/DELETE) — termasuk setup/login/logout publik —
+    // ditolak 403 bila Origin-nya tidak cocok dengan Host. GET dan
+    // rute publik /s/* tidak disentuh (tidak mengubah state).
+    if (p.startsWith('/api/') && (req.method === 'POST' || req.method === 'PUT' || req.method === 'DELETE') && !originAllowed(req)) {
+      return sendJson(res, 403, { error: 'Origin tidak cocok dengan Host — permintaan ditolak' });
+    }
     // --- Public API (tanpa login): status setup, setup, login ---
     if (p === '/api/setup/status' && req.method === 'GET') {
       const s = auth.getSession(req);
@@ -251,13 +303,13 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/setup' && req.method === 'POST') {
       const b = await readJson(req);
       auth.setup(b.username, b.password);
-      const token = await auth.login(b.username, b.password, req.socket.remoteAddress);
+      const token = await auth.login(b.username, b.password, clientKey(req));
       return sendJson(res, 200, { ok: true }, { 'Set-Cookie': auth.cookieHeader(token) });
     }
     if (p === '/api/login' && req.method === 'POST') {
       const b = await readJson(req);
       try {
-        const token = await auth.login(b.username, b.password, req.socket.remoteAddress);
+        const token = await auth.login(b.username, b.password, clientKey(req));
         return sendJson(res, 200, { ok: true }, { 'Set-Cookie': auth.cookieHeader(token) });
       } catch (e) {
         // Lockout rate-limit (v0.11.1) menjawab 429 + retryAfterSeconds;
@@ -412,11 +464,14 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/tunnel/start' && req.method === 'POST') return sendJson(res, 200, tunnel.start());
       if (p === '/api/tunnel/stop' && req.method === 'POST') return sendJson(res, 200, tunnel.stop());
 
-      // Restart server (Quick Actions dashboard): balas dulu, lalu spawn
-      // proses server baru (detached) dan proses ini keluar.
+      // Restart server (Quick Actions dashboard): balas dulu, lalu
+      // hentikan semua proses managed (rutin shutdown yang sama, N1),
+      // BARU spawn proses server pengganti dan proses ini keluar —
+      // pengganti tidak pernah berebut port dengan anak-anak proses ini.
       if (p === '/api/system/restart' && req.method === 'POST') {
         sendJson(res, 200, { ok: true });
-        setTimeout(() => {
+        setTimeout(async () => {
+          await stopAllManaged();
           try { tunnel.stop(); } catch { /* best-effort */ }
           try {
             const logFd = fs.openSync(path.join(DATA_DIR, 'keinode.log'), 'a');
@@ -544,15 +599,36 @@ const server = http.createServer(async (req, res) => {
 // Terminal interaktif via WebSocket di /ws/terminal (auth cookie wajib, cek di lib/terminal.js).
 attachTerminal(server, { auth, rootDir: files.root });
 
-// Saat server berhenti, matikan juga proses tunnel (best-effort) supaya
-// tidak ada cloudflared yatim yang tetap membuka akses publik.
+// --- Shutdown rapi (v0.11.4, audit N1) ---
+// Hentikan SEMUA proses managed yang sedang jalan lewat stop() yang
+// sudah ada (SIGTERM -> SIGKILL grup), dibatasi total ~6 detik
+// (Promise.race) supaya shutdown tidak bisa menggantung selamanya oleh
+// satu proses bandel. Dipakai handler sinyal DAN rute restart.
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+async function stopAllManaged() {
+  const runningDefs = processes.list().filter((d) => d.status === 'running');
+  if (!runningDefs.length) return;
+  console.log(`[shutdown] menghentikan ${runningDefs.length} proses managed…`);
+  await Promise.race([
+    Promise.all(runningDefs.map((d) => processes.stop(d.name).catch(() => {}))),
+    sleepMs(6000),
+  ]);
+}
+
+let shuttingDown = false;
+async function shutdownServer() {
+  if (shuttingDown) return; // sinyal kedua tidak menumpuk shutdown
+  shuttingDown = true;
+  // Matikan juga proses tunnel (best-effort) supaya tidak ada
+  // cloudflared yatim yang tetap membuka akses publik.
+  try { tunnel.stop(); } catch { /* abaikan */ }
+  try { history.stop(); scheduler.stop(); clearInterval(autoBackupTimer); clearTimeout(autoBackupFirst); } catch { /* abaikan */ }
+  await stopAllManaged();
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 2000).unref();
+}
 for (const sig of ['SIGINT', 'SIGTERM']) {
-  process.on(sig, () => {
-    try { tunnel.stop(); } catch { /* abaikan */ }
-    try { history.stop(); scheduler.stop(); clearInterval(autoBackupTimer); } catch { /* abaikan */ }
-    server.close(() => process.exit(0));
-    setTimeout(() => process.exit(0), 1500).unref();
-  });
+  process.on(sig, () => { shutdownServer(); });
 }
 
 let listenHandled = false;
