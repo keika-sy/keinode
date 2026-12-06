@@ -288,6 +288,22 @@
     <p class="muted">Immich tidak dapat dijalankan di Termux (butuh Docker + ekstensi database khusus) — detailnya di docs/app-installer-research.md.</p>
   </section>
 
+  <section id="tab-hosting" class="tabpage hidden">
+    <div class="card">
+      <h3><i data-fa="plus" class="ic ic-inline"></i> Situs Baru</h3>
+      <p class="muted">Hosting <strong>situs statis</strong> (HTML/CSS/JS/aset) dari folder mana pun di file manager. Tiap situs berjalan di port-nya sendiri dan dikelola seperti cPanel: buat, nyalakan, matikan, buka, hapus. PHP / server-side lain tidak didukung.</p>
+      <label>Nama situs <input id="siteName" placeholder="contoh: Blogku" maxlength="60"></label>
+      <label>Folder situs (relatif terhadap root file manager)
+        <input id="sitePath" placeholder="contoh: sites/blogku" list="siteFolderList" autocomplete="off">
+        <datalist id="siteFolderList"></datalist>
+      </label>
+      <p class="muted">Folder harus sudah ada dan berisi <code>index.html</code> (buat &amp; isi dulu lewat tab Files). Port dipilih <strong>otomatis</strong> (rentang 8100–8199) dan ditampilkan di kartu situs setelah dibuat.</p>
+      <button id="siteAdd" class="btn yellow"><i data-fa="plus" class="ic ic-inline"></i> Buat Situs</button>
+    </div>
+    <div id="siteList" class="grid"></div>
+    <p class="muted">Menghapus situs menghentikan servernya dan mencabut pendaftarannya — <strong>folder &amp; isi situs tidak ikut terhapus</strong>. Situs hanya bisa dijangkau dari perangkat lain bila Mode LAN aktif (situs yang di-start saat Mode LAN mati hanya mendengarkan di 127.0.0.1).</p>
+  </section>
+
   <section id="tab-log" class="tabpage hidden">
     <div class="card">
       <h3><i data-fa="file-lines" class="ic ic-inline"></i> Log</h3>
@@ -404,6 +420,10 @@
     <button data-tab="apps" class="tab fnav">
       <i data-fa="table-cells-large" class="ic"></i>
       <span class="flabel">Apps</span>
+    </button>
+    <button data-tab="hosting" class="tab fnav">
+      <i data-fa="server" class="ic"></i>
+      <span class="flabel">Hosting</span>
     </button>
     <button data-tab="tunnel" class="tab fnav">
       <i data-fa="globe" class="ic"></i>

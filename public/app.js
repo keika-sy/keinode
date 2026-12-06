@@ -62,7 +62,7 @@ async function checkAuth() {
   currentUsername = s.username || '';
   $('userName').textContent = s.username;
   if (!statusLoadedOnce) renderStatusSkeleton();
-  loadStatus(); loadFiles(''); loadProcesses(); loadApps();
+  loadStatus(); loadFiles(''); loadProcesses(); loadApps(); loadSites();
   loadHistory(); loadNotes(); loadWakelock(); loadLan(); loadShares();
   clearInterval(statusTimer); statusTimer = setInterval(loadStatus, 5000);
   // Riwayat cukup diambil tiap 30 detik (sesuai irama sampler di server).
@@ -80,7 +80,7 @@ $('themeToggle').onclick = () => {
 };
 
 // ---------- Tabs & views ----------
-// Navbar bawah = 6 tab utama. Log & Pengaturan adalah VIEW tambahan yang
+// Navbar bawah = 7 tab utama. Log & Pengaturan adalah VIEW tambahan yang
 // dibuka dari tombol ikon di header — saat keduanya aktif, tidak ada tab
 // navbar yang menyala; klik tab navbar mana pun kembali seperti biasa.
 function showView(name) {
@@ -88,6 +88,7 @@ function showView(name) {
   $('tab-' + name).classList.remove('hidden');
   if (name === 'tunnel') loadTunnel();
   if (name === 'apps') loadApps();
+  if (name === 'hosting') loadSites();
   if (name === 'files') loadShares();
   if (name === 'processes') loadProcesses();
   if (name === 'log') loadLogs();
@@ -1041,6 +1042,73 @@ async function loadApps() {
   apps.forEach((a) => { if (a.status === 'installing') startInstallPoll(a.id); });
 }
 $('appsRefresh').onclick = () => loadApps();
+
+// ---------- Hosting (cPanel mini situs statis) ----------
+function siteUrlRow(label, url) {
+  if (!url) return '';
+  return `<div class="site-url"><span class="muted">${esc(label)}:</span> <code>${esc(url)}</code>
+    <a class="btn small yellow" href="${esc(url)}" target="_blank" rel="noopener">${faIcon('globe', 'ic ic-inline')} Buka</a>
+    <button class="btn small" data-sitecopy="${esc(url)}">${faIcon('copy', 'ic ic-inline')} Salin</button></div>`;
+}
+async function loadSites() {
+  try {
+    const sites = await api('/api/sites');
+    $('siteList').innerHTML = sites.map((s) => `
+    <div class="card"><h3>${esc(s.name)}</h3>
+    <span class="badge ${s.status === 'running' ? 'running' : 'stopped'}">${s.status === 'running' ? 'Berjalan' : 'Berhenti'}</span> <span class="muted">port ${s.port}${s.pid ? ' · pid ' + s.pid : ''}</span>
+    <p class="muted proc-meta">${faIcon('folder', 'ic ic-inline')} /${esc(s.root)}</p>
+    ${siteUrlRow('Lokal', s.urls && s.urls.local)}
+    ${siteUrlRow('LAN', s.urls && s.urls.lan)}
+    <div class="row">
+      <button class="btn small yellow" data-siteact="start" data-id="${esc(s.id)}" ${s.status === 'running' ? 'disabled' : ''}>${faIcon('play', 'ic ic-inline')} Start</button>
+      <button class="btn small pink" data-siteact="stop" data-id="${esc(s.id)}" ${s.status === 'running' ? '' : 'disabled'}>${faIcon('stop', 'ic ic-inline')} Stop</button>
+      <button class="btn small" data-siteact="autostart" data-id="${esc(s.id)}" data-on="${s.autostart ? '1' : ''}">${s.autostart ? 'Autostart: ON' : 'Autostart: OFF'}</button>
+      <button class="btn small pink" data-siteact="del" data-id="${esc(s.id)}" data-name="${esc(s.name)}">${faIcon('trash', 'ic ic-inline')} Hapus</button>
+    </div></div>`).join('') || '<div class="card">' + emptyState('server', 'Belum ada situs. Buat situs pertama lewat formulir Situs Baru di atas — siapkan dulu folder berisi index.html lewat tab Files.') + '</div>';
+    $('siteList').querySelectorAll('[data-siteact]').forEach((b) => b.onclick = async () => {
+      const id = b.dataset.id;
+      try {
+        if (b.dataset.siteact === 'del') {
+          if (!confirm(`Hapus situs "${b.dataset.name}"? Servernya dihentikan dan pendaftarannya dihapus — folder & isi situs TIDAK ikut terhapus.`)) return;
+          await api('/api/sites/' + encodeURIComponent(id), { method: 'DELETE' });
+          toast('Situs dihapus (foldernya tetap utuh)', 'success');
+        } else if (b.dataset.siteact === 'autostart') {
+          await api('/api/sites/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify({ autostart: !b.dataset.on }) });
+        } else {
+          await api(`/api/sites/${encodeURIComponent(id)}/${b.dataset.siteact}`, { method: 'POST' });
+          toast(b.dataset.siteact === 'start' ? 'Situs dinyalakan' : 'Situs dihentikan', 'success');
+        }
+      } catch (e) { toast(e.message, 'error'); }
+      loadSites();
+    });
+    $('siteList').querySelectorAll('[data-sitecopy]').forEach((b) => b.onclick = async () => {
+      try { await navigator.clipboard.writeText(b.dataset.sitecopy); }
+      catch { await copyTextFallback(b.dataset.sitecopy); }
+      toast('Alamat situs tersalin', 'success');
+    });
+    loadSiteFolderHints();
+  } catch { /* sesi habis dsb — abaikan */ }
+}
+// Datalist folder untuk kolom path: folder tingkat atas root file manager
+// (sekadar bantuan ketik — validasi sesungguhnya tetap di server).
+async function loadSiteFolderHints() {
+  try {
+    const d = await api('/api/files?path=');
+    $('siteFolderList').innerHTML = (d.entries || []).filter((e) => e.type === 'dir').map((e) => `<option value="${esc(e.path)}">`).join('');
+  } catch { /* abaikan */ }
+}
+$('siteAdd').onclick = async () => {
+  const name = $('siteName').value.trim();
+  const path = $('sitePath').value.trim();
+  if (!name) { toast('Nama situs wajib diisi', 'error'); return; }
+  if (!path) { toast('Folder situs wajib diisi', 'error'); return; }
+  try {
+    const s = await api('/api/sites', { method: 'POST', body: JSON.stringify({ name, path }) });
+    toast(`Situs "${s.name}" dibuat — port ${s.port}. Tekan Start di kartunya untuk menyalakan.`, 'success');
+    $('siteName').value = ''; $('sitePath').value = '';
+    loadSites();
+  } catch (e) { toast(e.message, 'error'); }
+};
 
 // ---------- Log (view dari header) ----------
 let logSource = 'server';

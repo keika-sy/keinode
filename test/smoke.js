@@ -829,6 +829,109 @@ async function main() {
       check('WS terminal: echo KEINODE-WS-OK kembali', false, 'tidak ada socket');
     }
 
+    // --- v0.12.0: Hosting (cPanel mini situs statis) ---
+    {
+      // Permintaan HTTP mentah (path dikirim apa adanya, tanpa normalisasi
+      // URL oleh fetch) — untuk uji traversal terenkode ke site-server.
+      const rawHttp = (port, p, method = 'GET') => new Promise((resolve) => {
+        const rq = http.request({ host: '127.0.0.1', port, path: p, method }, (res) => {
+          let body = '';
+          res.on('data', (d) => { body += d; });
+          res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
+        });
+        rq.on('error', () => resolve({ status: 0, headers: {}, body: '' }));
+        rq.end();
+      });
+
+      const noAuthSites = await fetch(BASE + '/api/sites');
+      await noAuthSites.text();
+      check('sites: API tanpa login ditolak 401', noAuthSites.status === 401, 'status=' + noAuthSites.status);
+
+      // Siapkan dua folder situs di dalam jail + satu symlink kabur.
+      fs.mkdirSync(path.join(rootDir, 'situs-a'), { recursive: true });
+      fs.writeFileSync(path.join(rootDir, 'situs-a', 'index.html'), '<h1>Halo Situs A</h1>');
+      fs.writeFileSync(path.join(rootDir, 'situs-a', 'gaya.css'), 'body{color:red}');
+      try { fs.symlinkSync(path.join(rootDir, 'hello.txt'), path.join(rootDir, 'situs-a', 'tautan.txt')); } catch { /* platform tanpa symlink — cek terkait dilewati */ }
+      fs.mkdirSync(path.join(rootDir, 'situs-b'), { recursive: true });
+      fs.writeFileSync(path.join(rootDir, 'situs-b', 'index.html'), '<h1>Situs B</h1>');
+
+      r = await req('POST', '/api/sites', { name: 'Situs A', path: 'situs-a' });
+      check('sites: buat situs A -> 201 + port 8100-8199 + status stopped', r.status === 201 && r.data.port >= 8100 && r.data.port <= 8199 && r.data.status === 'stopped' && r.data.root === 'situs-a', JSON.stringify(r).slice(0, 220));
+      const siteA = r.data;
+      r = await req('POST', '/api/sites', { name: 'situs a', path: 'situs-b' });
+      check('sites: nama duplikat (beda kapital) ditolak 400', r.status === 400, 'status=' + r.status);
+      r = await req('POST', '/api/sites', { name: 'Kabur', path: '../' });
+      check('sites: folder di luar jail ditolak 400', r.status === 400, 'status=' + r.status);
+      r = await req('POST', '/api/sites', { name: 'Berkas', path: 'hello.txt' });
+      check('sites: root berupa file ditolak 400', r.status === 400, 'status=' + r.status);
+      r = await req('POST', '/api/sites', { name: 'Hantu', path: 'folder-tidak-ada' });
+      check('sites: folder tidak ada ditolak 400', r.status === 400, 'status=' + r.status);
+      r = await req('POST', '/api/sites', { name: 'Situs B', path: 'situs-b' });
+      check('sites: buat situs B -> port unik (beda dari A)', r.status === 201 && r.data.port !== siteA.port, JSON.stringify(r).slice(0, 200));
+      const siteB = r.data;
+
+      // Start situs A, lalu uji server statisnya langsung di port-nya.
+      r = await req('POST', `/api/sites/${siteA.id}/start`);
+      check('sites: start situs A -> running + pid + proses hosting-* terdaftar', r.status === 200 && r.data.status === 'running' && !!r.data.pid && r.data.processName === 'hosting-' + siteA.id, JSON.stringify(r.data).slice(0, 220));
+      const SB = `http://127.0.0.1:${siteA.port}`;
+      let idxBody = '';
+      let idxCache = '';
+      for (let i = 0; i < 25 && !idxBody; i++) {
+        try {
+          const rr = await fetch(SB + '/');
+          if (rr.status === 200) { idxBody = await rr.text(); idxCache = rr.headers.get('cache-control') || ''; }
+          else await sleep(200);
+        } catch { await sleep(200); }
+      }
+      check('site-server: GET / melayani index.html + Cache-Control no-cache', idxBody.includes('Halo Situs A') && idxCache.includes('no-cache'), idxBody.slice(0, 80) + ' | ' + idxCache);
+      const cssRes = await fetch(SB + '/gaya.css');
+      const cssType = cssRes.headers.get('content-type') || '';
+      const cssCache = cssRes.headers.get('cache-control') || '';
+      await cssRes.text();
+      check('site-server: MIME .css text/css + cache aset 1 jam', cssRes.status === 200 && cssType.includes('text/css') && cssCache.includes('max-age=3600'), cssType + ' | ' + cssCache);
+      const trav = await rawHttp(siteA.port, '/..%2fhello.txt');
+      check('site-server: traversal terenkode ke luar root situs -> 404', trav.status === 404, 'status=' + trav.status + ' body=' + trav.body.slice(0, 60));
+      const sym = await rawHttp(siteA.port, '/tautan.txt');
+      check('site-server: symlink kabur dari root situs -> 404', sym.status === 404, 'status=' + sym.status);
+      const missing = await fetch(SB + '/tidak-ada.html');
+      await missing.text();
+      check('site-server: file tidak ada -> 404', missing.status === 404, 'status=' + missing.status);
+      const postRes = await fetch(SB + '/', { method: 'POST' });
+      await postRes.text();
+      check('site-server: POST -> 405', postRes.status === 405, 'status=' + postRes.status);
+      const headRes = await fetch(SB + '/', { method: 'HEAD' });
+      const headBody = await headRes.text();
+      check('site-server: HEAD -> 200 + Content-Length benar + body kosong', headRes.status === 200 && Number(headRes.headers.get('content-length')) === '<h1>Halo Situs A</h1>'.length && headBody === '', 'status=' + headRes.status + ' len=' + headRes.headers.get('content-length'));
+
+      // Autostart: tersimpan di store DAN sinkron ke definisi proses.
+      r = await req('PUT', `/api/sites/${siteA.id}`, { autostart: true });
+      check('sites: PUT autostart=true -> 200 + flag terbaca', r.status === 200 && r.data.autostart === true, JSON.stringify(r).slice(0, 160));
+      const sitesRaw = JSON.parse(fs.readFileSync(path.join(dataDir, 'sites.json'), 'utf8'));
+      r = await req('GET', '/api/processes');
+      const hostProc = r.data.find((x) => x.name === 'hosting-' + siteA.id);
+      check('sites: autostart persisten di sites.json + sinkron ke proses', sitesRaw.sites.some((s) => s.id === siteA.id && s.autostart === true) && !!hostProc && hostProc.autostart === true, JSON.stringify(hostProc || {}).slice(0, 160));
+
+      // Stop: status berhenti dan port benar-benar tutup.
+      r = await req('POST', `/api/sites/${siteA.id}/stop`);
+      check('sites: stop situs A -> status stopped', r.status === 200 && r.data.status === 'stopped', JSON.stringify(r.data).slice(0, 160));
+      let aDown = false;
+      for (let i = 0; i < 10 && !aDown; i++) {
+        try { await fetch(SB + '/'); await sleep(200); } catch { aDown = true; }
+      }
+      check('sites: port situs A tutup sesudah stop', aDown);
+
+      // Hapus: proses dicabut dari registry, folder TIDAK ikut terhapus.
+      r = await req('DELETE', `/api/sites/${siteA.id}`);
+      check('sites: hapus situs A -> 200 ok', r.status === 200 && r.data.ok === true, JSON.stringify(r).slice(0, 120));
+      r = await req('GET', '/api/processes');
+      check('sites: proses hosting-A tercabut dari registry sesudah hapus', !r.data.some((x) => x.name === 'hosting-' + siteA.id));
+      check('sites: folder situs TIDAK ikut terhapus', fs.existsSync(path.join(rootDir, 'situs-a', 'index.html')));
+      r = await req('DELETE', `/api/sites/${siteB.id}`);
+      check('sites: hapus situs B (cleanup) -> 200', r.status === 200 && r.data.ok === true, JSON.stringify(r).slice(0, 120));
+      r = await req('GET', '/api/sites');
+      check('sites: daftar kosong sesudah semua dihapus', r.status === 200 && Array.isArray(r.data) && r.data.length === 0, JSON.stringify(r).slice(0, 120));
+    }
+
     // --- v0.11.4 (audit N1a): shutdown rapi menghentikan proses managed ---
     // Instans server KEDUA di port lain: daftarkan + jalankan proses
     // anak, lalu kirim SIGTERM ke servernya. Server harus keluar DAN

@@ -186,11 +186,19 @@ pre{background:#16130e;color:#d6ffd6;padding:var(--sp-3);overflow:auto;max-heigh
 .fnav .flabel{font-size:10.5px;line-height:1.15;white-space:nowrap}
 .fnav.active{background:var(--pink);color:#16130e;box-shadow:inset 0 0 0 2px var(--ink)}
 [data-theme="dark"] .fnav.active{box-shadow:inset 0 0 0 2px #16130e}
-@media (max-width:400px){
-  .fnav{padding:6px 6px}
-  .fnav .ic{width:20px;height:20px}
-  .fnav .flabel{font-size:9.5px}
+/* Dock kini 7 item (Hosting ditambahkan v0.12.0) — di layar sempit
+   padding/ikon/label diperkecil supaya ketujuhnya muat di 390px tanpa
+   overflow (terverifikasi di smoke test: lebar total dihitung dari CSS). */
+@media (max-width:480px){
+  .floating-nav{gap:0;padding:5px}
+  .fnav{padding:6px 5px}
+  .fnav .ic{width:19px;height:19px}
+  .fnav .flabel{font-size:9px}
 }
+
+/* --- v0.12.0: Hosting (cPanel mini) — baris URL situs di kartu --- */
+.site-url{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin:6px 0}
+.site-url code{overflow-wrap:anywhere;font-size:var(--fs-sm)}
 
 /* --- v0.6.0: grafik riwayat, galeri, upload progress, papan tempel, jadwal --- */
 select{width:100%;padding:9px;border:2px solid var(--ink);background:var(--input-bg);color:var(--ink);font-family:inherit;margin-top:var(--sp-1);transition:background-color .25s ease}

@@ -20,6 +20,7 @@ const { createSettings } = require('./lib/settings');
 const { createBackup, fileStamp } = require('./lib/backup');
 const { createShares } = require('./lib/shares');
 const { createInstaller } = require('./lib/installer');
+const { createSites } = require('./lib/sites');
 const { spawn, execFile } = require('child_process');
 const PKG = require('./package.json');
 
@@ -27,20 +28,26 @@ const PORT = parseInt(process.env.PORT || '8080', 10);
 
 // Alamat LAN buat perangkat lain (WiFi sama) — cuma bermakna saat server
 // benar-benar bind 0.0.0.0. Prioritas: interface wlan*, lalu IPv4
-// non-internal pertama yang bukan tunnel VPN (tun*).
-function computeLanUrl() {
+// non-internal pertama yang bukan tunnel VPN (tun*). computeLanIp()
+// dipisah dari computeLanUrl() (v0.12.0) supaya fitur Hosting bisa
+// merakit URL LAN per port situs dari IP yang sama.
+function computeLanIp() {
   if (HOST !== '0.0.0.0') return null;
   const ifaces = require('os').networkInterfaces() || {};
   let fallback = null;
   for (const [name, addrs] of Object.entries(ifaces)) {
     for (const a of addrs || []) {
       if ((a.family === 'IPv4' || a.family === 4) && !a.internal) {
-        if (name.startsWith('wlan')) return `http://${a.address}:${PORT}`;
+        if (name.startsWith('wlan')) return a.address;
         if (!fallback && !name.startsWith('tun')) fallback = a.address;
       }
     }
   }
-  return fallback ? `http://${fallback}:${PORT}` : null;
+  return fallback;
+}
+function computeLanUrl() {
+  const ip = computeLanIp();
+  return ip ? `http://${ip}:${PORT}` : null;
 }
 const ROOT_DIR = process.env.KEINODE_ROOT || process.env.HOME || process.cwd();
 const CONFIG_DIR = process.env.KEINODE_CONFIG_DIR || path.join(__dirname, 'config');
@@ -79,6 +86,15 @@ scheduler.start();
 // Backup lengkap/restore (v0.10.0) + link berbagi per file.
 const backupSvc = createBackup({ configDir: CONFIG_DIR, dataDir: DATA_DIR, version: PKG.version });
 const shares = createShares(DATA_DIR, files);
+
+// Hosting — cPanel mini situs statis (v0.12.0, lib/sites.js). Host
+// listen per situs mengikuti pengaturan Mode LAN; URL LAN per situs
+// dirakit dari IP yang sama dengan URL LAN dashboard.
+const sites = createSites(DATA_DIR, {
+  files, processes,
+  getLanMode: () => settings.get().lanMode,
+  getLanIp: computeLanIp,
+});
 
 // Backup otomatis: cek berkala (tiap jam + sekali tak lama setelah boot).
 // Jadwal dari Pengaturan (settings.backupSchedule: off|daily|weekly);
@@ -458,6 +474,15 @@ const server = http.createServer(async (req, res) => {
         const fn = appAct[2] === 'start' ? apps.startApp : appAct[2] === 'stop' ? apps.stopApp : apps.uninstallApp;
         return sendJson(res, 200, await fn(appAct[1]));
       }
+
+      // --- Hosting: cPanel mini situs statis (v0.12.0, lib/sites.js) ---
+      if (p === '/api/sites' && req.method === 'GET') return sendJson(res, 200, sites.list());
+      if (p === '/api/sites' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 201, sites.create(b)); }
+      const siteCmd = p.match(/^\/api\/sites\/([0-9a-f]+)\/(start|stop)$/);
+      if (siteCmd && req.method === 'POST') return sendJson(res, 200, await sites[siteCmd[2]](siteCmd[1]));
+      const siteOne = p.match(/^\/api\/sites\/([0-9a-f]+)$/);
+      if (siteOne && req.method === 'PUT') { const b = await readJson(req); return sendJson(res, 200, sites.setAutostart(siteOne[1], b.autostart)); }
+      if (siteOne && req.method === 'DELETE') return sendJson(res, 200, await sites.remove(siteOne[1]));
 
       // Tunnel Cloudflare — opt-in, tidak pernah menyala sendiri (lihat lib/tunnel.js).
       if (p === '/api/tunnel' && req.method === 'GET') return sendJson(res, 200, tunnel.getStatus());

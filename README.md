@@ -4,7 +4,7 @@
 
 **Mini-server pribadi untuk HP Android — ubah ponselmu jadi personal cloud kecil, langsung dari Termux.**
 
-[![Version](https://img.shields.io/badge/version-0.11.4-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
+[![Version](https://img.shields.io/badge/version-0.12.0-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
 [![License](https://img.shields.io/badge/license-MIT-FF90E8?style=for-the-badge&labelColor=17140f)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-built--in_only-339933?style=for-the-badge&labelColor=17140f&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-00C2A8?style=for-the-badge&labelColor=17140f)](package.json)
@@ -29,8 +29,18 @@ Server yang bisa menjalankan perintah, membaca file, dan membuka akses jaringan 
 ## 📜 Changelog
 
 <details>
-<summary><b>Riwayat versi lengkap (v0.1.0 – v0.11.4)</b> — klik untuk membuka</summary>
+<summary><b>Riwayat versi lengkap (v0.1.0 – v0.12.0)</b> — klik untuk membuka</summary>
 
+
+### v0.12.0
+
+Fitur baru: **Hosting — cPanel mini untuk situs statis** (tab baru di dock). Pemilik membuat situs dari folder mana pun di file manager; tiap situs dilayani server statisnya sendiri di port-nya sendiri dan dikelola seperti cPanel (buat / start / stop / buka / hapus).
+
+- **Server statis mandiri** (`lib/site-server.js`) — proses terpisah per situs (dijalankan registry proses sebagai `hosting-<id>`): hanya GET & HEAD (selain itu 405), folder melayani `index.html`-nya (tanpa daftar isi folder), file hilang 404. Jail ketat: root di-realpath sekali saat start, lalu tiap request divalidasi `resolveSafe()` dari `lib/files.js` — disiplin yang sama persis dengan file manager; `..`, path terenkode, dan symlink kabur semuanya 404. MIME untuk tipe web umum, `Cache-Control: no-cache` untuk HTML dan 1 jam untuk aset, satu baris log per request (tertangkap log proses), SIGTERM ditangani rapi. **Hanya situs statis** — PHP/server-side di luar cakupan dan label UI mengatakannya apa adanya.
+- **Manajer situs** (`lib/sites.js`, store `data/sites.json`, penulisan atomik) — validasi: nama wajib & unik (case-insensitive), folder harus ada + berupa folder + di dalam jail. Port dialokasikan otomatis dari rentang **8100–8199** (pertama yang bebas; ikut memeriksa port yang muncul di command proses terdaftar). Host listen mengikuti Mode LAN saat situs di-start (definisi proses diselaraskan tiap start). Toggle **Autostart** per situs tersimpan di store dan disinkronkan ke flag autostart prosesnya. Hapus situs: proses dihentikan dulu (await) lalu dicabut dari registry — **folder & isi situs tidak ikut terhapus**.
+- **API** (di balik login + gerbang Origin yang sama): `GET/POST /api/sites`, `POST /api/sites/:id/start|stop`, `PUT /api/sites/:id` (autostart), `DELETE /api/sites/:id`. Status situs menggabungkan state proses (berjalan/berhenti + pid) dan URL efektif (lokal, plus LAN bila Mode LAN benar-benar aktif).
+- **UI** — tab **Hosting** di dock (kini 7 tab; ukuran dock diperkecil di layar sempit supaya muat 390px): formulir Situs Baru (nama + folder dengan datalist bantuan, port otomatis), kartu situs bergaya cPanel (badge status, folder, port, URL lokal/LAN dengan tombol Buka + Salin, Start/Stop, toggle Autostart, Hapus dengan konfirmasi yang menegaskan folder tidak ikut terhapus), keadaan kosong dengan arahan. Semua umpan balik lewat toast.
+- Smoke test: 195 pemeriksaan (171 lama + 24 baru: API situs tanpa login 401; CRUD situs (buat/duplikat/di luar jail/berupa file/tidak ada), port unik dua situs; server statis langsung (index, MIME + cache aset, traversal terenkode 404, symlink kabur 404, file hilang 404, POST 405, HEAD); autostart persisten + sinkron ke proses; stop menutup port; hapus mencabut proses tapi folder tetap utuh; daftar kosong sesudah cleanup).
 
 ### v0.11.4
 
@@ -215,6 +225,7 @@ Delapan fitur baru sekaligus (semua zero-dependency, semua state baru di `data/`
 | 💻 **Terminal** | xterm.js sungguhan (PTY + resize asli), bar tombol mobile (Esc/Tab/Ctrl sticky/panah/simbol), Layar Penuh, zoom font, Salin/Tempel, sesi tanpa batas waktu |
 | ⚙️ **Proses** | Register/start/stop/restart (SIGTERM → SIGKILL grup), autostart, **watchdog** (backoff + catatan insiden), Jadwal Tugas (harian/interval), log per proses |
 | 🧩 **App Center** | 9Router *terdeteksi* otomatis · Python File Server *terkelola* · **Filebrowser** & **Syncthing** one-click · **Nextcloud** installer terpandu 3 tahap — semua dengan verifikasi checksum |
+| 🌐 **Hosting** | cPanel mini situs statis: buat situs dari folder mana pun, tiap situs server sendiri di port 8100–8199 (otomatis), Start/Stop/Autostart/Hapus ala cPanel — folder tidak ikut terhapus saat situs dihapus |
 | 🌐 **Tunnel** | Cloudflare Tunnel **opt-in** (tidak pernah menyala sendiri), URL publik acak per sesi, log live |
 | 💾 **Backup & Restore** | Backup ZIP lengkap (config + data) sekali klik, restore dengan snapshot pra-restore, jadwal otomatis harian/mingguan (retensi 7) |
 | 🔗 **Link Berbagi** | Link publik per file `/s/<token>` dengan masa berlaku & batas unduh, bisa dicabut kapan pun, kegagalan selalu 404 generik |
@@ -344,6 +355,7 @@ Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lal
 - [x] **v0.11.1** — Hardening audit Top-5: rate limit login + scrypt async, sesi kedaluwarsa 7 hari, plafon zip-bomb, eskalasi SIGKILL stop proses (lihat `docs/audit-v0.11.0.md`)
 - [x] **v0.11.3** — Terminal 68dvh + panel Bantuan lipat; audit susulan: Top-5 terverifikasi fixed (lihat `docs/audit-v0.11.3.md`)
 - [x] **v0.11.4** — Hardening ronde 2: rekonsiliasi proses yatim + shutdown rapi (N1), security headers (temuan lama #6), cek Origin HTTP & WebSocket (#7), uninstall menunggu stop (N3), bucket lockout per X-Forwarded-For lewat tunnel (N2)
+- [x] **v0.12.0** — cPanel mini: tab Hosting (situs statis per port, dikelola seperti cPanel)
 
 ### Berikutnya
 
