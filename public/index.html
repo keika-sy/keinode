@@ -220,12 +220,33 @@
       <p class="muted">Kelola server ala panel: statistik CPU/RAM live per server, konsol (log live + kirim perintah ke stdin), backup per server, dan template siap pakai. <strong>Batas RAM bersifat lunak (soft limit)</strong> — Android tidak punya cgroups, jadi KeiNode hanya bisa memantau pemakaian dan mencatat insiden / me-restart server yang melewati batas; batasnya tidak ditegakkan kernel.</p>
     </div>
     <div class="card">
-      <h3><i data-fa="plus" class="ic ic-inline"></i> Buat Server</h3>
+      <h3 id="procFormTitle"><i data-fa="plus" class="ic ic-inline"></i> Buat Server</h3>
       <div class="chiprow" id="tplChips"><span class="muted">Memuat template…</span></div>
       <p class="muted" id="tplDesc"></p>
       <label>Nama <input id="procName" placeholder="contoh: webku"></label>
       <label>Command (JSON array) <input id="procCmd" placeholder='["node","app.js"]'></label>
-      <label>CWD (opsional) <input id="procCwd" placeholder=""></label>
+      <div class="chiprow" id="cmdChips"></div>
+      <p class="muted" id="cmdChipsHint">Chip perintah cepat — klik untuk mengisi kolom Command (tetap bisa diedit bebas sesudahnya). Memilih folder kerja di bawah juga memunculkan saran dari isi folder itu (script di package.json, file main.py/app.py).</p>
+      <label>Perintah Instal (JSON array, opsional) <input id="procInstall" placeholder='["npm","install"]'></label>
+      <div class="chiprow" id="installChips"></div>
+      <p class="muted">Perintah Instal dijalankan SEKALI lewat tombol <strong>Instal</strong> di kartu server — di folder server, saat server berhenti (untuk <code>npm install</code>, <code>pip install</code>, dsb.). Outputnya masuk ke log konsol server dengan awalan <code>[instal]</code>, dan variabel lingkungan server ikut berlaku.</p>
+      <label>Folder Kerja / CWD (opsional — kosong = root file manager) <input id="procCwd" placeholder=""></label>
+      <div class="row">
+        <button id="cwdPick" class="btn small"><i data-fa="folder" class="ic ic-inline"></i> Pilih Folder</button>
+      </div>
+      <div id="folderPicker" class="hidden">
+        <p class="muted">Telusuri folder (hanya di dalam root file manager): <strong id="fpPath">/</strong></p>
+        <div id="fpList"><p class="muted">Memuat…</p></div>
+        <div class="row">
+          <button id="fpUse" class="btn small yellow"><i data-fa="check" class="ic ic-inline"></i> Pakai Folder Ini</button>
+          <button id="fpClose" class="btn small">Tutup</button>
+        </div>
+      </div>
+      <label>Variabel Lingkungan (satu KEY=VALUE per baris)
+        <textarea id="procEnv" rows="3" spellcheck="false" placeholder="PORT=3000&#10;MODE=produksi"></textarea>
+      </label>
+      <p class="muted" id="procEnvHint">Nilai env bisa berisi rahasia: sesudah disimpan, API hanya menampilkan nama kuncinya saja (nilai ditopeng). Saat mengedit, biarkan kolom ini kosong untuk mempertahankan env lama; mengisinya berarti mengganti SELURUH env.</p>
+      <label class="checkrow hidden" id="procEnvClearRow"><input type="checkbox" id="procEnvClear"> Hapus semua variabel lingkungan server ini</label>
       <label>Batas RAM lunak (MB, opsional — kosong/0 = tanpa batas) <input id="procMemLimit" type="number" min="0" step="1" placeholder="0"></label>
       <label>Aksi saat batas RAM terlampaui
         <select id="procLimitAction">
@@ -235,8 +256,11 @@
       </label>
       <label class="checkrow"><input type="checkbox" id="procAutostart"> Autostart — jalankan otomatis saat KeiNode menyala</label>
       <label class="checkrow"><input type="checkbox" id="procWatchdog"> Watchdog — restart otomatis bila proses mati sendiri (backoff 5/15/30 dtk, maks 5x per 10 menit)</label>
-      <button id="procAdd" class="btn yellow">Tambah</button>
-      <p class="muted">Upload file manager bersifat raw-body (bukan multipart) — lihat README. Proses dijalankan tanpa shell.</p>
+      <div class="row">
+        <button id="procAdd" class="btn yellow">Tambah</button>
+        <button id="procCancelEdit" class="btn hidden">Batal Edit</button>
+      </div>
+      <p class="muted">Upload file manager bersifat raw-body (bukan multipart) — lihat README. Proses dijalankan tanpa shell. Mengubah command/cwd server yang sedang berjalan ditolak — hentikan dulu.</p>
     </div>
     <div id="procList"></div>
     <div class="card">
@@ -264,12 +288,37 @@
     </div>
     <div id="logCard" class="card hidden">
       <h3 id="logTitle">Konsol</h3>
+      <div class="spark-grid">
+        <div>
+          <p class="muted spark-label">CPU — riwayat ±10 menit, sampel 10 detik</p>
+          <svg id="consCpuSpark" class="spark-svg" viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"></svg>
+          <p class="muted" id="consCpuMeta">belum ada data</p>
+        </div>
+        <div>
+          <p class="muted spark-label">RAM (MB) — riwayat ±10 menit, sampel 10 detik</p>
+          <svg id="consRamSpark" class="spark-svg" viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"></svg>
+          <p class="muted" id="consRamMeta">belum ada data</p>
+        </div>
+      </div>
       <pre id="logText"></pre>
       <div class="row console-row">
         <input id="consoleInput" placeholder="Ketik perintah, Enter untuk kirim ke stdin proses…" autocomplete="off">
         <button id="consoleSend" class="btn small yellow"><i data-fa="terminal" class="ic ic-inline"></i> Kirim</button>
       </div>
+      <div class="row">
+        <button id="consoleClear" class="btn small"><i data-fa="eraser" class="ic ic-inline"></i> Bersihkan Log</button>
+        <button id="consoleDownload" class="btn small"><i data-fa="download" class="ic ic-inline"></i> Unduh Log</button>
+      </div>
       <p class="muted" id="consoleNote"></p>
+    </div>
+    <div id="backupCard" class="card hidden">
+      <h3 id="backupTitle">Backup Server</h3>
+      <p class="muted">Backup disimpan di server (maks 5 per server, yang tertua terhapus otomatis). <strong>Pulihkan</strong> menghentikan server, memotret isi folder server saat ini ke snapshot <em>pre-restore</em>, lalu mengganti isinya dengan isi backup — server tidak dinyalakan lagi otomatis.</p>
+      <div class="row">
+        <button id="backupCreate" class="btn yellow"><i data-fa="file-zipper" class="ic ic-inline"></i> Buat Backup</button>
+        <button id="backupClose" class="btn small">Tutup</button>
+      </div>
+      <div id="backupList"><p class="muted">Memuat…</p></div>
     </div>
   </section>
 

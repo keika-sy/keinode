@@ -511,6 +511,36 @@ $('viewGalleryBtn').onclick = () => {
 // di kartu situs Hosting — mekanisme yang sama persis.
 let consoleName = null;
 let consoleAdopted = false;
+// Sparkline mini dari deret angka (null = celah, bukan garis karangan) —
+// gaya sama dengan sparkline dashboard (polyline pink di viewBox 300x60).
+function drawMiniSpark(svg, meta, values, unit) {
+  const nums = values.filter((v) => v != null);
+  if (nums.length < 2) { svg.innerHTML = ''; meta.textContent = 'belum ada data'; return; }
+  const W = 300, H = 60, PAD = 5;
+  let min = Math.min(...nums);
+  let max = Math.max(...nums);
+  if (max - min < 1) { max = min + 1; }
+  const segs = [];
+  let cur = [];
+  values.forEach((v, i) => {
+    if (v == null) { if (cur.length) segs.push(cur); cur = []; return; }
+    const x = PAD + (i / Math.max(1, values.length - 1)) * (W - 2 * PAD);
+    const y = H - PAD - ((v - min) / (max - min)) * (H - 2 * PAD);
+    cur.push(x.toFixed(1) + ',' + y.toFixed(1));
+  });
+  if (cur.length) segs.push(cur);
+  svg.innerHTML = segs.filter((s) => s.length > 1).map((s) => `<polyline points="${s.join(' ')}" fill="none" stroke="#FF90E8" stroke-width="2" stroke-linejoin="round"/>`).join('');
+  meta.textContent = `min ${min}${unit} · maks ${max}${unit} · terakhir ${nums[nums.length - 1]}${unit}`;
+}
+// Gambar dua sparkline konsol (CPU + RAM) dari statsHistory proses
+// konsol — data datang dari polling daftar proses (refreshProcStats).
+function drawConsoleSparks() {
+  if (!consoleName) return;
+  const pr = lastProcList.find((x) => x.name === consoleName);
+  const hist = (pr && pr.statsHistory) || [];
+  drawMiniSpark($('consCpuSpark'), $('consCpuMeta'), hist.map((h) => h.cpu), '%');
+  drawMiniSpark($('consRamSpark'), $('consRamMeta'), hist.map((h) => h.memMB), ' MB');
+}
 async function refreshConsoleLog() {
   if (!consoleName) return;
   try {
@@ -519,6 +549,7 @@ async function refreshConsoleLog() {
     const nearBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
     pre.textContent = (d.logs || []).join('\n') || '(kosong — proses belum jalan / sudah berhenti)';
     if (nearBottom) pre.scrollTop = pre.scrollHeight;
+    drawConsoleSparks();
   } catch { /* abaikan — polling berikutnya mencoba lagi */ }
 }
 async function openProcessLog(name) {
@@ -557,6 +588,26 @@ async function sendConsoleInput() {
 }
 $('consoleSend').onclick = sendConsoleInput;
 $('consoleInput').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); sendConsoleInput(); } });
+// Ekstra konsol (v0.14.0): bersihkan log (buffer memori server) +
+// unduh log sebagai .txt (murni sisi klien, dari teks yang tampil).
+$('consoleClear').onclick = async () => {
+  if (!consoleName) return;
+  if (!confirm(`Bersihkan log konsol "${consoleName}"? Isi log saat ini hilang.`)) return;
+  try {
+    await api('/api/processes/' + encodeURIComponent(consoleName) + '/log-clear', { method: 'POST', body: '{}' });
+    toast('Log konsol dibersihkan', 'success');
+    refreshConsoleLog();
+  } catch (e) { toast(e.message, 'error'); }
+};
+$('consoleDownload').onclick = () => {
+  if (!consoleName) return;
+  const blob = new Blob([$('logText').textContent || ''], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'keinode-log-' + consoleName + '.txt';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
 
 function fmtUptime(sec) {
   if (sec == null) return '—';
@@ -585,11 +636,17 @@ function procStatsHtml(pr) {
 }
 // Segarkan HANYA baris statistik kartu yang sudah ada (tanpa render
 // ulang seluruh kartu) — polling live Panel Server tiap 3 detik.
+let anyInstallingRendered = false;
 async function refreshProcStats() {
   if ($('tab-processes').classList.contains('hidden')) return;
   try {
     const list = await api('/api/processes');
     lastProcList = list;
+    // Status instal berubah (mulai/selesai) -> render ulang kartu penuh
+    // supaya badge 'menginstal…' dan tombol Start/Instal ikut berubah;
+    // polling biasa hanya menyentuh baris statistik.
+    const anyInst = list.some((pr) => pr.installing);
+    if (anyInst !== anyInstallingRendered) { anyInstallingRendered = anyInst; loadProcesses(); return; }
     for (const pr of list) {
       const el = document.querySelector(`[data-stats-for="${CSS.escape(pr.name)}"]`);
       if (el && pr.stats) {
@@ -609,25 +666,33 @@ let lastProcList = [];
 async function loadProcesses() {
   const list = await api('/api/processes');
   lastProcList = list;
+  anyInstallingRendered = list.some((pr) => pr.installing);
   $('procList').innerHTML = list.map((pr) => `
-    <div class="card"><div class="row"><strong>${esc(pr.name)}</strong> <span class="badge ${esc(pr.status)}">${esc(pr.status)}${pr.pid ? ' · pid ' + pr.pid : ''}</span>${pr.autostart ? ' <span class="badge manual">autostart</span>' : ''}${pr.watchdog ? ' <span class="badge manual">watchdog</span>' : ''}${pr.memLimitMB > 0 ? ` <span class="badge manual">batas RAM lunak ${pr.memLimitMB} MB${pr.limitAction === 'restart' ? ' · restart' : ''}</span>` : ''}${pr.restartCount ? ` <span class="badge">restart ${pr.restartCount}×</span>` : ''}</div>
-    <div class="muted proc-meta">${esc(pr.command.join(' '))} · cwd: ${esc(pr.cwd)}${pr.lastExit ? ` · terakhir mati: code ${pr.lastExit.code == null ? '?' : pr.lastExit.code}${pr.lastExit.signal ? ' ' + esc(pr.lastExit.signal) : ''}` : ''}</div>
+    <div class="card"><div class="row"><strong>${esc(pr.name)}</strong> <span class="badge ${esc(pr.status)}">${esc(pr.status)}${pr.pid ? ' · pid ' + pr.pid : ''}</span>${pr.installing ? ' <span class="badge manual">menginstal…</span>' : ''}${pr.autostart ? ' <span class="badge manual">autostart</span>' : ''}${pr.watchdog ? ' <span class="badge manual">watchdog</span>' : ''}${pr.memLimitMB > 0 ? ` <span class="badge manual">batas RAM lunak ${pr.memLimitMB} MB${pr.limitAction === 'restart' ? ' · restart' : ''}</span>` : ''}${pr.restartCount ? ` <span class="badge">restart ${pr.restartCount}×</span>` : ''}</div>
+    <div class="muted proc-meta">${esc(pr.command.join(' '))} · cwd: ${esc(pr.cwd)} · ${faIcon('hard-drive', 'ic ic-inline')} Disk: ${pr.diskMB == null ? (pr.diskPartial ? '— (terlalu banyak file, tidak dihitung penuh)' : '—') : pr.diskMB + ' MB'}${pr.installCommand ? ` · instal: ${esc(pr.installCommand.join(' '))}` : ''}${pr.envKeys && pr.envKeys.length ? ` · env: ${esc(pr.envKeys.join(', '))}` : ''}${pr.lastExit ? ` · terakhir mati: code ${pr.lastExit.code == null ? '?' : pr.lastExit.code}${pr.lastExit.signal ? ' ' + esc(pr.lastExit.signal) : ''}` : ''}</div>
     ${procStatsHtml(pr)}
     <div class="row">
-      <button class="btn small yellow" data-act="start" data-name="${esc(pr.name)}">${faIcon('play', 'ic ic-inline')} Start</button>
+      <button class="btn small yellow" data-act="start" data-name="${esc(pr.name)}" ${pr.installing ? 'disabled' : ''}>${faIcon('play', 'ic ic-inline')} Start</button>
+      ${pr.installCommand ? `<button class="btn small" data-act="install" data-name="${esc(pr.name)}" ${pr.installing || pr.status === 'running' ? 'disabled' : ''}>${faIcon('download', 'ic ic-inline')} Instal</button>` : ''}
       <button class="btn small" data-act="stop" data-name="${esc(pr.name)}">${faIcon('stop', 'ic ic-inline')} Stop</button>
       <button class="btn small" data-act="restart" data-name="${esc(pr.name)}">${faIcon('rotate-right', 'ic ic-inline')} Restart</button>
       <button class="btn small" data-act="autostart" data-name="${esc(pr.name)}" data-on="${pr.autostart ? '1' : ''}">${pr.autostart ? 'Autostart: ON' : 'Autostart: OFF'}</button>
       <button class="btn small" data-act="watchdog" data-name="${esc(pr.name)}" data-on="${pr.watchdog ? '1' : ''}">${pr.watchdog ? 'Watchdog: ON' : 'Watchdog: OFF'}</button>
       <button class="btn small pink" data-act="logs" data-name="${esc(pr.name)}">${faIcon('terminal', 'ic ic-inline')} Konsol</button>
       <button class="btn small" data-act="backup" data-name="${esc(pr.name)}">${faIcon('file-zipper', 'ic ic-inline')} Backup</button>
+      <button class="btn small" data-act="edit" data-name="${esc(pr.name)}">${faIcon('pen', 'ic ic-inline')} Edit</button>
       <button class="btn small pink" data-act="del" data-name="${esc(pr.name)}">${faIcon('trash', 'ic ic-inline')} Hapus</button>
     </div></div>`).join('') || '<div class="card">' + emptyState('list-ul', 'Belum ada server terdaftar. Buat server lewat wizard di atas.') + '</div>';
   $('procList').querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
     const name = b.dataset.name;
     try {
       if (b.dataset.act === 'logs') { await openProcessLog(name); }
-      else if (b.dataset.act === 'backup') { await downloadServerBackup(name); }
+      else if (b.dataset.act === 'backup') { await openBackupsPanel(name); }
+      else if (b.dataset.act === 'edit') { openEditServer(name); }
+      else if (b.dataset.act === 'install') {
+        await api('/api/processes/' + encodeURIComponent(name) + '/install', { method: 'POST', body: '{}' });
+        toast(`Perintah Instal "${name}" dijalankan — pantau outputnya lewat tombol Konsol (awalan [instal])`, 'success');
+      }
       else if (b.dataset.act === 'del') { await api('/api/processes', { method: 'DELETE', body: JSON.stringify({ name }) }); }
       else if (b.dataset.act === 'autostart') { await api('/api/processes', { method: 'PUT', body: JSON.stringify({ name, autostart: !b.dataset.on }) }); }
       else if (b.dataset.act === 'watchdog') { await api('/api/processes', { method: 'PUT', body: JSON.stringify({ name, watchdog: !b.dataset.on }) }); }
@@ -638,26 +703,63 @@ async function loadProcesses() {
   loadIncidents();
   loadSchedules();
 }
-// Backup per server: POST mengembalikan file ZIP — ambil sebagai blob
-// lalu picu unduhan dengan nama dari Content-Disposition server.
-async function downloadServerBackup(name) {
-  const res = await fetch('/api/processes/' + encodeURIComponent(name) + '/backup', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
-  });
-  if (!res.ok) {
-    const d = await res.json().catch(() => ({}));
-    throw new Error(d.error || ('Backup gagal (HTTP ' + res.status + ')'));
-  }
-  const cd = res.headers.get('Content-Disposition') || '';
-  const m = /filename="([^"]+)"/.exec(cd);
-  const blob = await res.blob();
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = m ? m[1] : ('keinode-server-' + name + '.zip');
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  toast('Backup server "' + name + '" diunduh', 'success');
+// ---------- Backup tersimpan per server (v0.14.0) ----------
+// POST /backup kini MENYIMPAN zip di server (retensi 5); panel ini
+// mendaftar backup tersimpan + Unduh / Pulihkan / Hapus per file.
+let backupName = null;
+// fmtBytes: pakai helper global di awal file (satu definisi saja).
+async function openBackupsPanel(name) {
+  backupName = name;
+  $('backupTitle').textContent = 'Backup Server: ' + name;
+  $('backupCard').classList.remove('hidden');
+  $('backupCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  await renderBackups();
 }
+async function renderBackups() {
+  if (!backupName) return;
+  try {
+    const d = await api('/api/processes/' + encodeURIComponent(backupName) + '/backups');
+    const list = d.backups || [];
+    $('backupList').innerHTML = list.map((b) => `
+      <div class="bkp-row">
+        <div class="bkp-meta"><strong>${esc(b.file)}</strong><br>
+        <span class="muted">${fmtBytes(b.size)} · ${esc(new Date(b.createdAt).toLocaleString('id-ID'))}</span></div>
+        <div class="row">
+          <a class="btn small" href="/api/processes/${encodeURIComponent(backupName)}/backups/download?file=${encodeURIComponent(b.file)}">${faIcon('download', 'ic ic-inline')} Unduh</a>
+          <button class="btn small yellow" data-bkp-restore="${esc(b.file)}">${faIcon('rotate-right', 'ic ic-inline')} Pulihkan</button>
+          <button class="btn small pink" data-bkp-del="${esc(b.file)}">${faIcon('trash', 'ic ic-inline')} Hapus</button>
+        </div>
+      </div>`).join('') || emptyState('file-zipper', 'Belum ada backup tersimpan untuk server ini.');
+    $('backupList').querySelectorAll('[data-bkp-restore]').forEach((b) => b.onclick = async () => {
+      const file = b.dataset.bkpRestore;
+      if (!confirm(`Pulihkan backup "${file}" ke folder server "${backupName}"?\n\nServer akan dihentikan, isi folder saat ini dipotret ke snapshot pre-restore, lalu DIGANTI dengan isi backup. Server tidak dinyalakan lagi otomatis.`)) return;
+      try {
+        const r = await api('/api/processes/' + encodeURIComponent(backupName) + '/backups/restore', { method: 'POST', body: JSON.stringify({ file }) });
+        toast(`Backup dipulihkan (${r.files} file). Snapshot kondisi sebelumnya: ${r.snapshot}. Start server manual bila sudah siap.`, 'success');
+        loadProcesses();
+      } catch (e) { toast(e.message, 'error'); }
+      renderBackups();
+    });
+    $('backupList').querySelectorAll('[data-bkp-del]').forEach((b) => b.onclick = async () => {
+      const file = b.dataset.bkpDel;
+      if (!confirm(`Hapus backup "${file}"?`)) return;
+      try {
+        await api('/api/processes/' + encodeURIComponent(backupName) + '/backups/' + encodeURIComponent(file), { method: 'DELETE' });
+        toast('Backup dihapus', 'success');
+      } catch (e) { toast(e.message, 'error'); }
+      renderBackups();
+    });
+  } catch (e) { $('backupList').innerHTML = '<p class="muted">Gagal memuat backup: ' + esc(e.message) + '</p>'; }
+}
+$('backupCreate').onclick = async () => {
+  if (!backupName) return;
+  try {
+    const r = await api('/api/processes/' + encodeURIComponent(backupName) + '/backup', { method: 'POST', body: '{}' });
+    toast(`Backup tersimpan: ${r.file} (${fmtBytes(r.size)})${r.pruned && r.pruned.length ? ' · ' + r.pruned.length + ' backup lama terhapus (retensi 5)' : ''}`, 'success');
+  } catch (e) { toast(e.message, 'error'); }
+  renderBackups();
+};
+$('backupClose').onclick = () => { $('backupCard').classList.add('hidden'); backupName = null; };
 
 // ---------- Wizard Buat Server: template "egg" (v0.13.0) ----------
 let procTemplates = [];
@@ -684,14 +786,225 @@ function applyTemplate(id) {
   if (t.command.length) $('procCmd').focus();
 }
 loadTemplates();
+
+// ---------- Builder perintah wizard (v0.14.0) ----------
+// Chip preset statis + saran otomatis dari folder terpilih (script di
+// package.json / file main.py|app.py). Klik chip = mengisi kolom
+// Command (atau kolom Perintah Instal untuk chip bertarget 'install');
+// sesudah itu kolom tetap bebas diedit. Semua kegagalan deteksi
+// diam-diam jatuh ke preset statis.
+const CMD_PRESETS = [
+  { label: 'node server.js', cmd: ['node', 'server.js'] },
+  { label: 'node index.js', cmd: ['node', 'index.js'] },
+  { label: 'npm start', cmd: ['npm', 'start'] },
+  { label: 'npm run dev', cmd: ['npm', 'run', 'dev'] },
+  { label: 'npm install', cmd: ['npm', 'install'], target: 'install' },
+  { label: 'python3 main.py', cmd: ['python3', 'main.py'] },
+  { label: 'python3 app.py', cmd: ['python3', 'app.py'] },
+  { label: 'bash start.sh', cmd: ['bash', 'start.sh'] },
+];
+const INSTALL_PRESETS = [
+  { label: 'npm install', cmd: ['npm', 'install'] },
+  { label: 'npm ci', cmd: ['npm', 'ci'] },
+  { label: 'pip install -r requirements.txt', cmd: ['pip', 'install', '-r', 'requirements.txt'] },
+  { label: 'pkg install -y …', cmd: ['pkg', 'install', '-y', 'PAKET'], note: 'Chip pkg mengisi PAKET sebagai penanda — ganti dengan nama paket Termux-nya di kolom Perintah Instal.' },
+];
+let cmdSuggest = { scripts: null, hasPkg: false, pyFiles: [] };
+function fillCmdChip(chip) {
+  const target = chip.target === 'install' ? $('procInstall') : $('procCmd');
+  target.value = JSON.stringify(chip.cmd);
+  target.focus();
+  if (chip.note) toast(chip.note, 'info');
+}
+function renderCmdChips() {
+  const chips = [];
+  const seen = new Set();
+  const add = (c) => { const k = (c.target || 'cmd') + ':' + JSON.stringify(c.cmd); if (seen.has(k)) return; seen.add(k); chips.push(c); };
+  // Saran folder tampil paling depan: satu chip per script package.json
+  // (script 'start' disorot) dan chip untuk file .py utama terdeteksi.
+  if (cmdSuggest.scripts) {
+    for (const name of cmdSuggest.scripts) add({ label: 'npm run ' + name, cmd: ['npm', 'run', name], hot: name === 'start' });
+  }
+  for (const f of cmdSuggest.pyFiles) add({ label: 'python3 ' + f, cmd: ['python3', f], hot: true });
+  const statics = CMD_PRESETS.slice();
+  if (cmdSuggest.hasPkg) {
+    // package.json ada di folder: preset npm didahulukan (sort stabil).
+    statics.sort((a, b) => (b.cmd[0] === 'npm' ? 1 : 0) - (a.cmd[0] === 'npm' ? 1 : 0));
+  }
+  for (const c of statics) add(c);
+  $('cmdChips').innerHTML = chips.map((c, i) => `<button class="btn small cmd-chip${c.hot ? ' tpl-chip active' : ''}" data-chip="${i}">${esc(c.label)}${c.target === 'install' ? ' → Instal' : ''}</button>`).join('');
+  $('cmdChips').querySelectorAll('[data-chip]').forEach((b) => b.onclick = () => fillCmdChip(chips[Number(b.dataset.chip)]));
+  $('installChips').innerHTML = INSTALL_PRESETS.map((c, i) => `<button class="btn small cmd-chip" data-ichip="${i}">${esc(c.label)}</button>`).join('');
+  $('installChips').querySelectorAll('[data-ichip]').forEach((b) => b.onclick = () => fillCmdChip({ ...INSTALL_PRESETS[Number(b.dataset.ichip)], target: 'install' }));
+}
+renderCmdChips();
+// Deteksi isi folder untuk saran perintah — membaca package.json lewat
+// API baca file yang sama-sama terkurung jail. Kegagalan apa pun
+// (folder tak terbaca, package.json rusak) tidak bersuara: preset
+// statis tetap tampil apa adanya.
+async function detectFolderSuggest(relPath, entries) {
+  const sug = { scripts: null, hasPkg: false, pyFiles: [] };
+  try {
+    let ents = entries;
+    if (!ents) { const d = await api('/api/files?path=' + encodeURIComponent(relPath)); ents = d.entries || []; }
+    sug.pyFiles = ents.filter((e) => e.type === 'file' && (e.name === 'main.py' || e.name === 'app.py')).map((e) => e.name);
+    if (ents.some((e) => e.type === 'file' && e.name === 'package.json')) {
+      sug.hasPkg = true;
+      try {
+        const r = await api('/api/files/read?path=' + encodeURIComponent((relPath ? relPath + '/' : '') + 'package.json'));
+        const pkg = JSON.parse(r.content);
+        if (pkg && pkg.scripts && typeof pkg.scripts === 'object' && !Array.isArray(pkg.scripts)) {
+          const names = Object.keys(pkg.scripts);
+          if (names.length) sug.scripts = names;
+        }
+      } catch { /* package.json tidak terbaca/rusak — preset npm statis tetap tampil */ }
+    }
+  } catch { /* folder tidak terbaca — preset statis */ }
+  cmdSuggest = sug;
+  renderCmdChips();
+  if (sug.scripts || sug.pyFiles.length) {
+    $('cmdChipsHint').textContent = 'Saran dari folder terpilih sudah ditambahkan di depan chip (script package.json / file Python terdeteksi). Chip mengisi kolom Command yang tetap bebas diedit.';
+  }
+}
+
+// ---------- Picker folder kerja (v0.14.0) ----------
+// Browser folder sederhana di atas GET /api/files — jail ditegakkan
+// server; picker ini hanya menavigasi folder. "Pakai Folder Ini"
+// menulis path RELATIF ke kolom CWD (server mengartikannya relatif ke
+// root file manager). Input manual tetap tersedia sebagai fallback.
+let fpPath = '';
+let fpEntries = [];
+async function fpLoad(p) {
+  try {
+    const d = await api('/api/files?path=' + encodeURIComponent(p));
+    fpPath = d.path || '';
+    fpEntries = d.entries || [];
+    $('fpPath').textContent = '/' + (fpPath ? fpPath + '/' : '');
+    const dirs = fpEntries.filter((e) => e.type === 'dir');
+    $('fpList').innerHTML =
+      (fpPath ? `<button class="btn small fp-item" data-fp-up="1">${faIcon('arrow-up', 'ic ic-inline')} .. (folder induk)</button>` : '')
+      + dirs.map((e) => `<button class="btn small fp-item" data-fp-dir="${esc(e.path)}">${faIcon('folder', 'ic ic-inline')} ${esc(e.name)}</button>`).join('')
+      + (!dirs.length ? '<p class="muted">Tidak ada subfolder di sini — folder ini sendiri bisa dipakai.</p>' : '');
+    const up = $('fpList').querySelector('[data-fp-up]');
+    if (up) up.onclick = () => fpLoad(fpPath.split('/').slice(0, -1).join('/'));
+    $('fpList').querySelectorAll('[data-fp-dir]').forEach((b) => b.onclick = () => fpLoad(b.dataset.fpDir));
+  } catch (e) { toast(e.message, 'error'); }
+}
+$('cwdPick').onclick = () => {
+  $('folderPicker').classList.remove('hidden');
+  const cur = $('procCwd').value.trim();
+  // Path absolut (mis. bawaan form Edit) tidak bisa dipetakan balik ke
+  // jail dari UI — mulai dari root saja. Path relatif dipakai langsung.
+  fpLoad(cur && !cur.startsWith('/') ? cur : '');
+};
+$('fpClose').onclick = () => $('folderPicker').classList.add('hidden');
+$('fpUse').onclick = () => {
+  $('procCwd').value = fpPath;
+  $('folderPicker').classList.add('hidden');
+  toast(fpPath ? 'Folder kerja dipilih: ' + fpPath : 'Folder kerja: root file manager', 'success');
+  detectFolderSuggest(fpPath, fpEntries);
+};
+
+// Parse kolom env "KEY=VALUE per baris" -> objek. Baris kosong dan
+// baris diawali '#' dilewati. Throw dengan pesan jelas untuk baris
+// yang tidak berbentuk KEY=VALUE (server tetap memvalidasi ulang).
+function parseEnvText(text) {
+  const out = {};
+  for (const rawLine of String(text || '').split('\n')) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eq = line.indexOf('=');
+    if (eq <= 0) throw new Error(`Baris env tidak valid: "${line}" — formatnya KEY=VALUE`);
+    out[line.slice(0, eq).trim()] = line.slice(eq + 1);
+  }
+  return out;
+}
+
+// ---------- Edit Server (v0.14.0) ----------
+// Form Buat Server merangkap form Edit: nama dikunci, field diisi dari
+// definisi. env TIDAK pernah ditampilkan nilainya (API menopengnya) —
+// kolom env mulai kosong; kosong = pertahankan, terisi = ganti total,
+// centang "hapus semua" = kirim env {} eksplisit.
+let editingName = null;
+function openEditServer(name) {
+  const pr = lastProcList.find((x) => x.name === name);
+  if (!pr) return;
+  editingName = name;
+  $('procFormTitle').innerHTML = faIcon('pen', 'ic ic-inline') + ' Edit Server: ' + esc(name);
+  $('procName').value = pr.name;
+  $('procName').disabled = true;
+  $('procCmd').value = JSON.stringify(pr.command);
+  $('procInstall').value = pr.installCommand ? JSON.stringify(pr.installCommand) : '';
+  $('procCwd').value = pr.cwd || '';
+  $('procMemLimit').value = pr.memLimitMB > 0 ? String(pr.memLimitMB) : '';
+  $('procLimitAction').value = pr.limitAction || 'none';
+  $('procAutostart').checked = !!pr.autostart;
+  $('procWatchdog').checked = !!pr.watchdog;
+  $('procEnv').value = '';
+  $('procEnvClear').checked = false;
+  $('procEnvClearRow').classList.remove('hidden');
+  $('procEnvHint').textContent = 'Env saat ini: ' + (pr.envKeys && pr.envKeys.length ? pr.envKeys.join(', ') : '(tidak ada)') + '. Nilainya tidak ditampilkan (bisa berisi rahasia). Biarkan kolom env kosong untuk mempertahankan; isi untuk mengganti seluruhnya; atau centang hapus semua di bawah.';
+  $('procAdd').textContent = 'Simpan Perubahan';
+  $('procCancelEdit').classList.remove('hidden');
+  $('procName').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function closeEditServer() {
+  editingName = null;
+  $('procFormTitle').innerHTML = faIcon('plus', 'ic ic-inline') + ' Buat Server';
+  $('procName').disabled = false;
+  $('procName').value = '';
+  $('procCmd').value = '';
+  $('procInstall').value = '';
+  $('procCwd').value = '';
+  $('folderPicker').classList.add('hidden');
+  cmdSuggest = { scripts: null, hasPkg: false, pyFiles: [] };
+  renderCmdChips();
+  $('procMemLimit').value = '';
+  $('procLimitAction').value = 'none';
+  $('procAutostart').checked = false;
+  $('procWatchdog').checked = false;
+  $('procEnv').value = '';
+  $('procEnvClear').checked = false;
+  $('procEnvClearRow').classList.add('hidden');
+  $('procEnvHint').textContent = 'Nilai env bisa berisi rahasia: sesudah disimpan, API hanya menampilkan nama kuncinya saja (nilai ditopeng). Saat mengedit, biarkan kolom ini kosong untuk mempertahankan env lama; mengisinya berarti mengganti SELURUH env.';
+  $('procAdd').textContent = 'Tambah';
+  $('procCancelEdit').classList.add('hidden');
+}
+$('procCancelEdit').onclick = closeEditServer;
+
 $('procAdd').onclick = async () => {
   try {
     const command = JSON.parse($('procCmd').value);
     const memRaw = $('procMemLimit').value.trim();
-    await api('/api/processes', { method: 'POST', body: JSON.stringify({ name: $('procName').value.trim(), command, cwd: $('procCwd').value.trim() || undefined, autostart: $('procAutostart').checked, watchdog: $('procWatchdog').checked, memLimitMB: memRaw === '' ? undefined : Number(memRaw), limitAction: $('procLimitAction').value }) });
-    toast('Server ditambahkan', 'success');
+    const instRaw = $('procInstall').value.trim();
+    const payload = { command, cwd: $('procCwd').value.trim() || undefined, autostart: $('procAutostart').checked, watchdog: $('procWatchdog').checked, memLimitMB: memRaw === '' ? undefined : Number(memRaw), limitAction: $('procLimitAction').value };
+    // Perintah Instal: kolom terisi -> JSON-nya dikirim; saat EDIT kolom
+    // kosong berarti perintah instal dihapus (null eksplisit); saat
+    // BUAT kolom kosong berarti memang tidak ada (field tidak dikirim).
+    if (instRaw !== '') {
+      try { payload.installCommand = JSON.parse(instRaw); }
+      catch { throw new Error('Perintah Instal harus JSON array valid, contoh: ["npm","install"]'); }
+    } else if (editingName) payload.installCommand = null;
+    if (editingName) {
+      payload.name = editingName;
+      // Kontrak env edit: kolom terisi -> ganti total; centang hapus ->
+      // env {} eksplisit; kolom kosong tanpa centang -> field env TIDAK
+      // dikirim, server mempertahankan env lama.
+      if ($('procEnvClear').checked) payload.env = {};
+      else if ($('procEnv').value.trim() !== '') payload.env = parseEnvText($('procEnv').value);
+      await api('/api/processes', { method: 'PUT', body: JSON.stringify(payload) });
+      toast('Server "' + editingName + '" diperbarui', 'success');
+      closeEditServer();
+    } else {
+      payload.name = $('procName').value.trim();
+      if ($('procEnv').value.trim() !== '') payload.env = parseEnvText($('procEnv').value);
+      await api('/api/processes', { method: 'POST', body: JSON.stringify(payload) });
+      toast('Server ditambahkan', 'success');
+      $('procEnv').value = '';
+      $('procInstall').value = '';
+    }
     loadProcesses();
-  } catch (e) { toast('Command harus JSON array valid. ' + e.message, 'error'); }
+  } catch (e) { toast(e.message, 'error'); }
 };
 
 // ---------- Insiden watchdog ----------

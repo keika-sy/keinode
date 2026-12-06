@@ -312,15 +312,22 @@ async function main() {
       }
       check('panel: konsol roundtrip — stdin sampai ke proses, balasan "echo:" muncul di log', echoOk);
 
-      // Backup per server: ZIP valid berisi file fixture di cwd.
+      // Backup per server (semantik v0.14.0): POST MENYIMPAN zip dan
+      // menjawab JSON; ZIP-nya diambil lagi lewat daftar + unduh.
       {
-        const res = await fetch(BASE + '/api/processes/konsol/backup', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: '{}' });
-        const buf = Buffer.from(await res.arrayBuffer());
+        const c = await req('POST', '/api/processes/konsol/backup');
+        const lst = await req('GET', '/api/processes/konsol/backups');
+        const firstFile = lst.data && lst.data.backups && lst.data.backups[0] && lst.data.backups[0].file;
         let names = [];
-        try { names = require('../lib/zipread').readZip(buf).map((e) => e.name); } catch { /* names tetap kosong */ }
-        check('panel: backup server — ZIP valid berisi file fixture cwd',
-          res.status === 200 && (res.headers.get('content-type') || '').includes('application/zip') && names.some((n) => n.endsWith('isi-server.txt')),
-          `status=${res.status} names=${JSON.stringify(names)}`);
+        if (firstFile) {
+          const res = await fetch(BASE + '/api/processes/konsol/backups/download?file=' + encodeURIComponent(firstFile), { headers: { Cookie: cookie } });
+          const buf = Buffer.from(await res.arrayBuffer());
+          try { names = require('../lib/zipread').readZip(buf).map((e) => e.name); } catch { /* names tetap kosong */ }
+        }
+        check('panel: backup server tersimpan — POST {ok,file,size} + daftar + unduh ZIP berisi file fixture cwd',
+          c.status === 200 && c.data.ok === true && typeof c.data.file === 'string' && c.data.size > 0
+          && lst.status === 200 && !!firstFile && names.some((n) => n.endsWith('isi-server.txt')),
+          `create=${JSON.stringify(c.data).slice(0, 160)} names=${JSON.stringify(names)}`);
       }
 
       // Konsol untuk proses berhenti -> error jujur; proses hantu -> 400.
@@ -335,9 +342,8 @@ async function main() {
       r = await req('POST', '/api/processes', { name: 'luar', command: ['node', '-e', 'setTimeout(()=>{},5000)'], cwd: os.tmpdir() });
       check('panel: register proses cwd luar jail (untuk tes backup)', r.status === 201, JSON.stringify(r).slice(0, 160));
       {
-        const res = await fetch(BASE + '/api/processes/luar/backup', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: '{}' });
-        const d = await res.json().catch(() => ({}));
-        check('panel: backup cwd di luar jail ditolak 400', res.status === 400 && /di luar root/.test(d.error || ''), `status=${res.status} ${JSON.stringify(d)}`);
+        const d = await req('POST', '/api/processes/luar/backup');
+        check('panel: backup cwd di luar jail ditolak 400', d.status === 400 && /di luar root/.test(d.data.error || ''), `status=${d.status} ${JSON.stringify(d.data)}`);
       }
       await req('DELETE', '/api/processes', { name: 'luar' });
 
@@ -352,6 +358,244 @@ async function main() {
       check('panel: memLimitDecision — aksi none tidak restart; restart dijeda 5 menit',
         dOverNone.shouldRestart === false && dOverRecent.shouldRestart === false && dOverOld.shouldRestart === true,
         JSON.stringify({ dOverNone, dOverRecent, dOverOld }));
+    }
+
+    // --- v0.14.0: Panel Server — backup tersimpan + restore, env per
+    // server, edit server (409), diskMB, statsHistory, log-clear ---
+    {
+      const { readZip } = require('../lib/zipread');
+
+      // ===== Backup tersimpan + retensi + restore =====
+      const bkpDir = path.join(rootDir, 'srv-backup');
+      fs.mkdirSync(bkpDir, { recursive: true });
+      const dataFile = path.join(bkpDir, 'data.txt');
+      fs.writeFileSync(dataFile, 'versi-1');
+      r = await req('POST', '/api/processes', { name: 'bkpsrv', command: ['node', '-e', 'setTimeout(()=>{},30000)'], cwd: bkpDir });
+      check('panel2: register server fixture backup', r.status === 201, JSON.stringify(r).slice(0, 160));
+      r = await req('POST', '/api/processes/start', { name: 'bkpsrv' });
+      check('panel2: start server fixture backup', r.status === 200 && r.data.status === 'running', JSON.stringify(r.data).slice(0, 160));
+
+      r = await req('POST', '/api/processes/bkpsrv/backup');
+      const bkp1 = r.data && r.data.file;
+      check('panel2: backup tersimpan — POST menjawab {ok, file, size} (bukan unduhan)',
+        r.status === 200 && r.data.ok === true && typeof bkp1 === 'string' && bkp1.endsWith('.zip') && r.data.size > 0,
+        JSON.stringify(r).slice(0, 200));
+      r = await req('GET', '/api/processes/bkpsrv/backups');
+      check('panel2: daftar backup memuat backup pertama + size + createdAt',
+        r.status === 200 && Array.isArray(r.data.backups) && r.data.backups.length === 1
+        && r.data.backups[0].file === bkp1 && typeof r.data.backups[0].size === 'number' && !!r.data.backups[0].createdAt,
+        JSON.stringify(r.data).slice(0, 200));
+      {
+        const res = await fetch(BASE + '/api/processes/bkpsrv/backups/download?file=' + encodeURIComponent(bkp1), { headers: { Cookie: cookie } });
+        const buf = Buffer.from(await res.arrayBuffer());
+        let content = null;
+        try { const e = readZip(buf).find((x) => x.name.endsWith('data.txt')); content = e ? e.data.toString('utf8') : null; } catch { /* content tetap null */ }
+        check('panel2: unduh backup tersimpan — ZIP valid, isi data.txt versi-1', res.status === 200 && content === 'versi-1', `status=${res.status} isi=${content}`);
+      }
+      {
+        const res = await fetch(BASE + '/api/processes/bkpsrv/backups/download?file=' + encodeURIComponent('../../processes.json'), { headers: { Cookie: cookie } });
+        await res.text();
+        check('panel2: unduh backup nama traversal ditolak 400', res.status === 400, 'status=' + res.status);
+      }
+      // Retensi: 5 backup lagi (total 6 dibuat) -> tersimpan hanya 5.
+      for (let i = 0; i < 5; i++) await req('POST', '/api/processes/bkpsrv/backup');
+      r = await req('GET', '/api/processes/bkpsrv/backups');
+      check('panel2: retensi — 6 backup dibuat, tersimpan 5 terbaru', r.status === 200 && r.data.backups.length === 5,
+        JSON.stringify(r.data).slice(0, 200));
+
+      // diskMB untuk cwd fixture.
+      const glB = await req('GET', '/api/processes');
+      const bkpEntry0 = (Array.isArray(glB.data) ? glB.data : []).find((x) => x.name === 'bkpsrv');
+      check('panel2: describe memuat diskMB berupa angka untuk cwd fixture',
+        !!bkpEntry0 && typeof bkpEntry0.diskMB === 'number' && bkpEntry0.diskMB >= 0,
+        JSON.stringify(bkpEntry0 || {}).slice(0, 200));
+
+      // Restore roundtrip: isi diubah -> pulihkan -> isi kembali,
+      // snapshot pre-restore memuat isi yang digantikan, server berhenti.
+      fs.writeFileSync(dataFile, 'versi-2');
+      const newestFile = (await req('GET', '/api/processes/bkpsrv/backups')).data.backups[0].file;
+      r = await req('POST', '/api/processes/bkpsrv/backups/restore', { file: newestFile });
+      const restoredContent = fs.readFileSync(dataFile, 'utf8');
+      const bkpStoreDir = path.join(dataDir, 'server-backups', 'bkpsrv');
+      const snaps = fs.existsSync(bkpStoreDir) ? fs.readdirSync(bkpStoreDir).filter((n) => n.startsWith('pre-restore-')) : [];
+      const snapContent = snaps.length ? fs.readFileSync(path.join(bkpStoreDir, snaps[0], 'data.txt'), 'utf8') : null;
+      const glB2 = await req('GET', '/api/processes');
+      const bkpEntry1 = (Array.isArray(glB2.data) ? glB2.data : []).find((x) => x.name === 'bkpsrv');
+      check('panel2: restore roundtrip — isi kembali versi-1, snapshot berisi versi-2, server berhenti + restartRequired',
+        r.status === 200 && r.data.ok === true && r.data.restartRequired === true
+        && restoredContent === 'versi-1' && snapContent === 'versi-2'
+        && !!bkpEntry1 && bkpEntry1.status === 'stopped',
+        `status=${r.status} isi=${restoredContent} snap=${snapContent} st=${bkpEntry1 && bkpEntry1.status} ${JSON.stringify(r.data).slice(0, 160)}`);
+      r = await req('POST', '/api/processes/bkpsrv/backups/restore', { file: 'keinode-server-bkpsrv-19990101-000000.zip' });
+      check('panel2: restore file backup yang tidak ada ditolak 400', r.status === 400, 'status=' + r.status);
+      {
+        const before = (await req('GET', '/api/processes/bkpsrv/backups')).data.backups;
+        const delTarget = before[0].file;
+        const del = await req('DELETE', '/api/processes/bkpsrv/backups/' + encodeURIComponent(delTarget));
+        const after = (await req('GET', '/api/processes/bkpsrv/backups')).data.backups;
+        check('panel2: hapus backup tersimpan bekerja',
+          del.status === 200 && after.length === before.length - 1 && !after.some((b) => b.file === delTarget),
+          `del=${del.status} before=${before.length} after=${after.length}`);
+      }
+      await req('DELETE', '/api/processes', { name: 'bkpsrv' });
+
+      // ===== env per server + edit server =====
+      const envDir = path.join(rootDir, 'srv-env');
+      fs.mkdirSync(envDir, { recursive: true });
+      const envCode = 'console.log("sapa:" + (process.env.KEINODE_SAPA || "kosong")); setTimeout(()=>{},30000);';
+      r = await req('POST', '/api/processes', { name: 'envsrv', command: ['node', '-e', envCode], cwd: envDir, env: { KEINODE_SAPA: 'halo-env-rahasia' } });
+      check('panel2: register dengan env — describe menopeng nilai (***) + envKeys',
+        r.status === 201 && !!r.data.env && r.data.env.KEINODE_SAPA === '***' && (r.data.envKeys || []).includes('KEINODE_SAPA'),
+        JSON.stringify(r.data).slice(0, 200));
+      r = await req('POST', '/api/processes/start', { name: 'envsrv' });
+      let envOk = false;
+      for (let i = 0; i < 16 && !envOk; i++) {
+        const lg = await req('GET', '/api/processes/logs?name=envsrv');
+        envOk = lg.status === 200 && lg.data.logs.join('\n').includes('sapa:halo-env-rahasia');
+        if (!envOk) await sleep(300);
+      }
+      check('panel2: env sampai ke proses anak (log memuat nilai env)', envOk);
+      const glE = await req('GET', '/api/processes');
+      check('panel2: API daftar proses tidak pernah mengembalikan nilai env asli',
+        glE.status === 200 && !JSON.stringify(glE.data).includes('halo-env-rahasia'), '');
+      r = await req('PUT', '/api/processes', { name: 'envsrv', autostart: true });
+      check('panel2: PUT tanpa field env mempertahankan env lama',
+        r.status === 200 && (r.data.envKeys || []).includes('KEINODE_SAPA'), JSON.stringify(r.data).slice(0, 200));
+      r = await req('PUT', '/api/processes', { name: 'envsrv', env: { BARU_SAJA: 'x' } });
+      check('panel2: PUT dengan field env mengganti env secara total',
+        r.status === 200 && JSON.stringify(r.data.envKeys) === '["BARU_SAJA"]', JSON.stringify(r.data).slice(0, 200));
+      r = await req('POST', '/api/processes', { name: 'envbad', command: ['node', '-e', ''], env: { '1SALAH': 'x' } });
+      check('panel2: register env kunci tidak valid ditolak 400', r.status === 400, 'status=' + r.status);
+      // envsrv masih berjalan dari start di atas.
+      r = await req('PUT', '/api/processes', { name: 'envsrv', command: ['node', '-e', 'setTimeout(()=>{},5000)'] });
+      check('panel2: edit command server yang sedang berjalan ditolak 409', r.status === 409, 'status=' + r.status);
+      r = await req('POST', '/api/processes/stop', { name: 'envsrv' });
+      r = await req('PUT', '/api/processes', { name: 'envsrv', command: ['node', '-e', 'setTimeout(()=>{},5000)'] });
+      check('panel2: edit command sesudah server berhenti diterima 200',
+        r.status === 200 && JSON.stringify(r.data.command).includes('5000'), `status=${r.status} ${JSON.stringify(r.data).slice(0, 160)}`);
+      await req('DELETE', '/api/processes', { name: 'envsrv' });
+
+      // ===== Perintah Instal (v0.14.0 tambahan C) =====
+      // installCommand tersimpan + tervalidasi; run instal sekali jalan
+      // menulis ke log yang sama (awalan [instal]); penolakan jujur
+      // 409 saat server jalan / instal sedang jalan; env ikut berlaku.
+      const instDir = path.join(rootDir, 'srv-inst');
+      fs.mkdirSync(instDir, { recursive: true });
+      const instCode = 'console.log("inst-env:" + (process.env.KEINODE_INST || "kosong")); console.log("INSTAL-OK");';
+      r = await req('POST', '/api/processes', {
+        name: 'instsrv',
+        command: ['node', '-e', 'setTimeout(()=>{},30000)'],
+        cwd: instDir,
+        env: { KEINODE_INST: 'env-ikut' },
+        installCommand: ['node', '-e', instCode],
+      });
+      check('panel2: register dengan installCommand — tersimpan apa adanya di describe',
+        r.status === 201 && JSON.stringify(r.data.installCommand) === JSON.stringify(['node', '-e', instCode]) && r.data.installing === false,
+        JSON.stringify(r.data).slice(0, 220));
+      r = await req('POST', '/api/processes', { name: 'instbad', command: ['node', '-e', ''], installCommand: 'npm install' });
+      check('panel2: installCommand bukan array ditolak 400', r.status === 400, 'status=' + r.status);
+      // Jalankan instal: respons langsung installing:true, lalu log terisi.
+      r = await req('POST', '/api/processes/instsrv/install');
+      check('panel2: POST install menjalankan run instal (installing:true)',
+        r.status === 200 && r.data.installing === true, `status=${r.status} ${JSON.stringify(r.data).slice(0, 160)}`);
+      let instDone = false; let instLogText = '';
+      for (let i = 0; i < 20 && !instDone; i++) {
+        const lg = await req('GET', '/api/processes/logs?name=instsrv');
+        instLogText = lg.data.logs.join('\n');
+        instDone = instLogText.includes('[instal] selesai (kode 0)');
+        if (!instDone) await sleep(300);
+      }
+      check('panel2: output instal masuk log dengan awalan [instal] + env berlaku + baris selesai kode 0',
+        instDone && instLogText.includes('[instal] INSTAL-OK') && instLogText.includes('[instal] inst-env:env-ikut'),
+        instLogText.slice(0, 300));
+      const glI = await req('GET', '/api/processes');
+      const instEntry = (Array.isArray(glI.data) ? glI.data : []).find((x) => x.name === 'instsrv');
+      check('panel2: sesudah instal selesai installing kembali false',
+        !!instEntry && instEntry.installing === false, JSON.stringify(instEntry || {}).slice(0, 160));
+      // Instal saat server JALAN -> 409.
+      r = await req('POST', '/api/processes/start', { name: 'instsrv' });
+      check('panel2: start sesudah instal — log instal ikut terbawa ke buffer log server',
+        r.status === 200 && r.data.status === 'running', JSON.stringify(r.data).slice(0, 160));
+      {
+        const lg = await req('GET', '/api/processes/logs?name=instsrv');
+        check('panel2: buffer log server memuat riwayat [instal] dari run sebelumnya',
+          lg.status === 200 && lg.data.logs.join('\n').includes('[instal] INSTAL-OK'), JSON.stringify(lg.data).slice(0, 200));
+      }
+      r = await req('POST', '/api/processes/instsrv/install');
+      check('panel2: instal saat server sedang berjalan ditolak 409', r.status === 409, 'status=' + r.status);
+      r = await req('POST', '/api/processes/stop', { name: 'instsrv' });
+      // Instal konkuren: run lambat (tidur 3 dtk) -> panggilan kedua 409,
+      // dan start di tengah instal juga 409.
+      r = await req('PUT', '/api/processes', { name: 'instsrv', installCommand: ['node', '-e', 'setTimeout(()=>{},3000)'] });
+      check('panel2: PUT mengganti installCommand', r.status === 200 && JSON.stringify(r.data.installCommand).includes('3000'), JSON.stringify(r.data).slice(0, 160));
+      r = await req('POST', '/api/processes/instsrv/install');
+      const firstInstOk = r.status === 200 && r.data.installing === true;
+      r = await req('POST', '/api/processes/instsrv/install');
+      check('panel2: instal kedua saat instal pertama masih jalan ditolak 409',
+        firstInstOk && r.status === 409, `first=${firstInstOk} status=${r.status}`);
+      r = await req('POST', '/api/processes/start', { name: 'instsrv' });
+      check('panel2: start di tengah instal ditolak (409/400 dengan pesan instal)',
+        (r.status === 409 || r.status === 400) && /instal/i.test(JSON.stringify(r.data)), `status=${r.status} ${JSON.stringify(r.data).slice(0, 160)}`);
+      // Tunggu instal lambat selesai sebelum hapus.
+      let slowDone = false;
+      for (let i = 0; i < 20 && !slowDone; i++) {
+        const lg = await req('GET', '/api/processes/logs?name=instsrv');
+        slowDone = lg.data.logs.join('\n').includes('[instal] selesai (kode 0)');
+        if (!slowDone) await sleep(300);
+      }
+      check('panel2: instal lambat akhirnya selesai (kode 0)', slowDone);
+      // Server tanpa installCommand -> 400 jujur.
+      r = await req('POST', '/api/processes', { name: 'noinst', command: ['node', '-e', 'setTimeout(()=>{},5000)'], cwd: instDir });
+      r = await req('POST', '/api/processes/noinst/install');
+      check('panel2: instal tanpa installCommand ditolak 400', r.status === 400 && /Perintah Instal/.test(r.data.error || ''), `status=${r.status} ${JSON.stringify(r.data).slice(0, 160)}`);
+      await req('DELETE', '/api/processes', { name: 'noinst' });
+      await req('DELETE', '/api/processes', { name: 'instsrv' });
+
+      // ===== cwd relatif (pendukung picker folder A) =====
+      // Path relatif diartikan relatif ke root file manager dan
+      // disimpan absolut — picker mengirim path relatif dari jail.
+      r = await req('POST', '/api/processes', { name: 'relsrv', command: ['node', '-e', 'setTimeout(()=>{},5000)'], cwd: 'srv-inst' });
+      check('panel2: cwd relatif di-resolve ke dalam root file manager (absolut)',
+        r.status === 201 && r.data.cwd === instDir, `cwd=${r.data && r.data.cwd} mau=${instDir}`);
+      await req('DELETE', '/api/processes', { name: 'relsrv' });
+
+      // ===== log-clear =====
+      const echoCode2 = 'const rl=require("readline").createInterface({input:process.stdin}); rl.on("line",(l)=>console.log("echo:"+l)); console.log("logsrv siap"); setTimeout(()=>{},30000);';
+      r = await req('POST', '/api/processes', { name: 'logsrv', command: ['node', '-e', echoCode2], cwd: bkpDir });
+      r = await req('POST', '/api/processes/start', { name: 'logsrv' });
+      let logReady = false;
+      for (let i = 0; i < 16 && !logReady; i++) {
+        const lg = await req('GET', '/api/processes/logs?name=logsrv');
+        logReady = lg.status === 200 && lg.data.logs.join('\n').includes('logsrv siap');
+        if (!logReady) await sleep(300);
+      }
+      r = await req('POST', '/api/processes/logsrv/log-clear');
+      const lgAfter = await req('GET', '/api/processes/logs?name=logsrv');
+      check('panel2: log-clear mengosongkan buffer log proses',
+        logReady && r.status === 200 && r.data.ok === true && Array.isArray(lgAfter.data.logs) && lgAfter.data.logs.length === 0,
+        `ready=${logReady} clear=${r.status} sisa=${JSON.stringify(lgAfter.data).slice(0, 120)}`);
+      await req('POST', '/api/processes/stop', { name: 'logsrv' });
+      await req('DELETE', '/api/processes', { name: 'logsrv' });
+
+      // ===== statsHistory — tick sampler langsung (deterministik) =====
+      {
+        const { createProcesses } = require('../lib/processes');
+        const hDir = fs.mkdtempSync(path.join(tmp, 'hist-'));
+        const hp = createProcesses(hDir, hDir);
+        hp.register({ name: 'hist', command: ['node', '-e', 'setTimeout(()=>{},30000)'], cwd: hDir });
+        hp.start('hist');
+        await sleep(400);
+        hp.checkMemLimits();
+        await sleep(150);
+        hp.checkMemLimits();
+        const entry = hp.list().find((x) => x.name === 'hist');
+        check('panel2: statsHistory tumbuh dari tick sampler (>=1 titik berisi t + memMB)',
+          !!entry && Array.isArray(entry.statsHistory) && entry.statsHistory.length >= 1
+          && typeof entry.statsHistory[0].t === 'number' && typeof entry.statsHistory[0].memMB === 'number',
+          JSON.stringify(entry && entry.statsHistory).slice(0, 200));
+        await hp.stop('hist');
+        hp.unregister('hist');
+      }
     }
 
     // --- Tunnel Cloudflare (v0.3.0) — hasil start bergantung environment, tes harus jujur dua-duanya ---

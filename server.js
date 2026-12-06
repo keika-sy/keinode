@@ -21,6 +21,7 @@ const { createBackup, fileStamp } = require('./lib/backup');
 const { createShares } = require('./lib/shares');
 const { createInstaller } = require('./lib/installer');
 const { createSites } = require('./lib/sites');
+const { createServerBackups } = require('./lib/serverbackups');
 const { spawn, execFile } = require('child_process');
 const PKG = require('./package.json');
 
@@ -86,6 +87,12 @@ scheduler.start();
 // Backup lengkap/restore (v0.10.0) + link berbagi per file.
 const backupSvc = createBackup({ configDir: CONFIG_DIR, dataDir: DATA_DIR, version: PKG.version });
 const shares = createShares(DATA_DIR, files);
+
+// Backup tersimpan per server (Panel Server v0.14.0, lib/serverbackups.js).
+// collectZipEntries adalah deklarasi fungsi (hoisted) yang didefinisikan
+// di bawah — referensinya aman diteruskan sekarang, baru DIPANGGIL saat
+// ada permintaan backup (semua state sudah terinisialisasi).
+const serverBackups = createServerBackups({ dataDir: DATA_DIR, processes, filesRoot: files.root, collectZipEntries });
 
 // Hosting — cPanel mini situs statis (v0.12.0, lib/sites.js). Host
 // listen per situs mengikuti pengaturan Mode LAN; URL LAN per situs
@@ -542,43 +549,82 @@ const server = http.createServer(async (req, res) => {
 
       if (p === '/api/processes' && req.method === 'GET') return sendJson(res, 200, processes.list());
       if (p === '/api/processes' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 201, processes.register(b)); }
-      if (p === '/api/processes' && req.method === 'PUT') { const b = await readJson(req); return sendJson(res, 200, processes.update(b)); }
+      if (p === '/api/processes' && req.method === 'PUT') {
+        const b = await readJson(req);
+        // update() bisa melempar 409 (edit command/cwd server yang
+        // sedang jalan — v0.14.0); kesalahan lain tetap 400.
+        try { return sendJson(res, 200, processes.update(b)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
       if (p === '/api/processes' && req.method === 'DELETE') { const b = await readJson(req); processes.unregister(b.name); return sendJson(res, 200, { ok: true }); }
       if (p === '/api/processes/logs' && req.method === 'GET') return sendJson(res, 200, { logs: processes.logs(url.searchParams.get('name') || '') });
       if (p === '/api/processes/incidents' && req.method === 'GET') return sendJson(res, 200, processes.getIncidents());
       // Panel Server (v0.13.0): template egg untuk wizard Buat Server.
       if (p === '/api/processes/templates' && req.method === 'GET') return sendJson(res, 200, processes.templates());
-      // Panel Server (v0.13.0): konsol stdin + backup per server.
-      const procSub = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/(console|backup)$/);
-      if (procSub && req.method === 'POST') {
-        const procName = decodeURIComponent(procSub[1]);
-        if (procSub[2] === 'console') {
-          const b = await readJson(req);
-          try { return sendJson(res, 200, processes.writeInput(procName, b.input)); }
-          catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Error' }); }
-        }
-        // Backup: ZIP isi folder cwd server ini. cwd wajib ter-resolve
-        // DI DALAM jail file manager (simetris dengan unduh ZIP Files);
-        // di luar itu ditolak jujur — backup tidak jadi jalan pintas
-        // membaca folder yang tidak bisa dijangkau file manager.
-        const def = processes.list().find((d) => d.name === procName);
-        if (!def) return sendJson(res, 404, { error: 'Proses tidak ditemukan' });
-        let absCwd;
-        try { absCwd = fs.realpathSync(def.cwd); }
-        catch { return sendJson(res, 400, { error: 'Folder cwd proses tidak ditemukan di disk' }); }
-        const relCwd = path.relative(files.root, absCwd);
-        if (relCwd === '..' || relCwd.startsWith('..' + path.sep) || path.isAbsolute(relCwd))
-          return sendJson(res, 400, { error: 'cwd proses berada di luar root file manager — backup ditolak' });
-        const { entries, skipped } = await collectZipEntries(relCwd);
-        const zipBuf = createZip(entries);
-        const headers = {
-          'Content-Type': 'application/zip',
-          'Content-Disposition': `attachment; filename="keinode-server-${procName}-${fileStamp(new Date(), false)}.zip"`,
-          'Content-Length': zipBuf.length,
-        };
-        if (skipped > 0) headers['X-Zip-Skipped'] = String(skipped);
-        res.writeHead(200, headers);
-        return res.end(zipBuf);
+      // Panel Server (v0.13.0): konsol stdin.
+      const procConsole = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/console$/);
+      if (procConsole && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, processes.writeInput(decodeURIComponent(procConsole[1]), b.input)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Error' }); }
+      }
+      // Panel Server (v0.14.0): bersihkan log proses (buffer memori).
+      const procLogClear = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/log-clear$/);
+      if (procLogClear && req.method === 'POST') {
+        try { return sendJson(res, 200, processes.clearLogs(decodeURIComponent(procLogClear[1]))); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Error' }); }
+      }
+      // Panel Server (v0.14.0): Perintah Instal — jalankan installCommand
+      // server SEKALI di cwd-nya (server wajib berhenti; 409 bila server
+      // jalan atau instal lain sedang berjalan). Output masuk log proses
+      // dengan awalan '[instal]'; status transient ada di describe()
+      // sebagai installing:true.
+      const procInstall = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/install$/);
+      if (procInstall && req.method === 'POST') {
+        try { return sendJson(res, 200, processes.runInstall(decodeURIComponent(procInstall[1]))); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Error' }); }
+      }
+      // Panel Server: backup per server. SEMANTIK BERUBAH di v0.14.0 —
+      // POST /backup kini MENYIMPAN ZIP ke data/server-backups/<nama>/
+      // (retensi 5) dan menjawab JSON {ok, file, size, pruned}; di
+      // v0.13.0 rute ini mengunduh ZIP langsung. Unduh kini lewat
+      // GET .../backups/download?file= dari daftar backup tersimpan.
+      // Semua logika (jail cwd, retensi, restore + snapshot) ada di
+      // lib/serverbackups.js.
+      const procBackup = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/backup$/);
+      if (procBackup && req.method === 'POST') {
+        try { return sendJson(res, 200, await serverBackups.create(decodeURIComponent(procBackup[1]))); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Error' }); }
+      }
+      const procBackups = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/backups$/);
+      if (procBackups && req.method === 'GET') {
+        const procName = decodeURIComponent(procBackups[1]);
+        if (!processes.list().some((d) => d.name === procName)) return sendJson(res, 404, { error: 'Proses tidak ditemukan' });
+        return sendJson(res, 200, { backups: serverBackups.list(procName) });
+      }
+      const procBackupDl = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/backups\/download$/);
+      if (procBackupDl && req.method === 'GET') {
+        try {
+          const abs = serverBackups.resolveFile(decodeURIComponent(procBackupDl[1]), url.searchParams.get('file') || '');
+          const st = fs.statSync(abs);
+          res.writeHead(200, {
+            'Content-Type': 'application/zip',
+            'Content-Disposition': `attachment; filename="${path.basename(abs)}"`,
+            'Content-Length': st.size,
+          });
+          return fs.createReadStream(abs).pipe(res);
+        } catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Error' }); }
+      }
+      const procBackupRestore = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/backups\/restore$/);
+      if (procBackupRestore && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, await serverBackups.restore(decodeURIComponent(procBackupRestore[1]), b.file)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Error' }); }
+      }
+      const procBackupDel = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/backups\/(.+)$/);
+      if (procBackupDel && req.method === 'DELETE') {
+        try { return sendJson(res, 200, serverBackups.remove(decodeURIComponent(procBackupDel[1]), decodeURIComponent(procBackupDel[2]))); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Error' }); }
       }
 
       // Riwayat metrik untuk grafik dashboard (lib/history.js).

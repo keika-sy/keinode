@@ -4,7 +4,7 @@
 
 **Mini-server pribadi untuk HP Android — ubah ponselmu jadi personal cloud kecil, langsung dari Termux.**
 
-[![Version](https://img.shields.io/badge/version-0.13.0-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
+[![Version](https://img.shields.io/badge/version-0.14.0-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
 [![License](https://img.shields.io/badge/license-MIT-FF90E8?style=for-the-badge&labelColor=17140f)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-built--in_only-339933?style=for-the-badge&labelColor=17140f&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-00C2A8?style=for-the-badge&labelColor=17140f)](package.json)
@@ -29,8 +29,23 @@ Server yang bisa menjalankan perintah, membaca file, dan membuka akses jaringan 
 ## 📜 Changelog
 
 <details>
-<summary><b>Riwayat versi lengkap (v0.1.0 – v0.13.0)</b> — klik untuk membuka</summary>
+<summary><b>Riwayat versi lengkap (v0.1.0 – v0.14.0)</b> — klik untuk membuka</summary>
 
+
+### v0.14.0
+
+Panel Server naik kelas lagi — backup menjadi arsip yang bisa dipulihkan, server bisa diedit, dan wizard Buat/Edit Server jauh lebih memandu. Tetap zero dependency:
+
+- **Backup TERSIMPAN per server + restore** — **SEMANTIK BERUBAH dari v0.13.0:** `POST /api/processes/:name/backup` tidak lagi mengunduh ZIP langsung; kini ZIP **disimpan** ke `data/server-backups/<nama>/keinode-server-<nama>-<ts>.zip` (koleksi + plafon yang sama) dan menjawab JSON `{ok, file, size, pruned}`. Baru: `GET /api/processes/:name/backups` (daftar, terbaru dulu), `GET .../backups/download?file=` (validasi basename ketat, terkurung folder backup server itu), `DELETE .../backups/:file`, dan `POST .../backups/restore` — menghentikan server bila jalan, memotret isi cwd saat ini ke snapshot folder `pre-restore-<ts>/` (dengan plafon; snapshot gagal = restore batal sebelum cwd disentuh), mengosongkan cwd, lalu mengekstrak ZIP dengan anti zip-slip. Server **tidak** dinyalakan lagi otomatis (`restartRequired: true`). **Retensi maks 5** backup per server — yang tertua terhapus otomatis saat membuat backup baru dan dilaporkan di respons. Panel Backup per kartu: daftar + Buat / Unduh / Pulihkan (konfirmasi keras) / Hapus.
+- **Variabel lingkungan per server** — definisi proses menerima `env {KEY: value}` (kunci pola nama variabel shell, nilai string maks 2000 char, maks 50 entri; tidak valid ditolak 400). Spawn menggabungkan `{...process.env, ...def.env}`. **Kontrak kerahasiaan:** nilai env bisa berisi rahasia, jadi API **tidak pernah mengembalikannya sesudah dibuat** — `describe()` hanya memberi nama kunci (`envKeys`) + nilai tertopeng `'***'`. Form wizard punya textarea `KEY=VALUE` per baris; saat edit, kolom mulai **kosong** = env lama dipertahankan (field env absen di PUT = tidak diubah; field hadir = diganti total; ada centang eksplisit "hapus semua env").
+- **Edit Server** — formulir wizard merangkap edit (nama dikunci): command, cwd, Perintah Instal, batas RAM, aksi batas, autostart, watchdog, env. Mengubah **command/cwd server yang sedang berjalan ditolak 409** ("hentikan dulu") — definisi tidak boleh berbohong soal proses yang hidup.
+- **Pemakaian disk per server** — `describe()` menyertakan `diskMB` untuk cwd: jalan rekursif (symlink tidak diikuti) dengan plafon 20.000 entri — lewat plafon hasilnya `null` + `diskPartial: true` (mengaku tidak dihitung penuh, bukan angka parsial yang menyamar pasti). Di-cache 60 detik per proses karena daftar proses adalah endpoint polling. Kartu server menampilkan "Disk: X MB".
+- **Sparkline riwayat di konsol** — sampler 10 detik yang sama kini mengambil sampel **semua** proses yang jalan ke ring buffer 60 titik (±10 menit) per proses; `describe()` menyertakan `statsHistory`. Konsol menggambar dua sparkline SVG (CPU + RAM) berlabel "riwayat ±10 menit, sampel 10 detik", mengikuti gaya sparkline dashboard.
+- **Ekstra konsol** — tombol **Bersihkan Log** (`POST /api/processes/:name/log-clear` — log KeiNode murni buffer memori, jadi mengosongkan buffer adalah seluruh ceritanya) dan **Unduh Log** (mengunduh log yang tampil sebagai `.txt`, murni sisi klien).
+- **Picker folder kerja** — tombol **Pilih Folder** di wizard membuka browser folder sederhana di atas `GET /api/files` (jail ditegakkan server): masuk subfolder, naik `..`, **Pakai Folder Ini** mengisi kolom CWD. Path yang ditulis adalah path **relatif** — dan sejak versi ini **cwd relatif diartikan relatif ke root file manager** lalu disimpan sebagai path absolut (sebelumnya cwd diteruskan apa adanya ke spawn). Input teks manual tetap tersedia.
+- **Builder perintah start** — chip perintah cepat di wizard (`node server.js`, `node index.js`, `npm start`, `npm run dev`, `npm install` → ke Perintah Instal, `python3 main.py`, `python3 app.py`, `bash start.sh`) yang mengisi kolom Command dan tetap bebas diedit. **Saran otomatis dari folder terpilih:** `package.json` dibaca lewat API file terjail — tiap `scripts` menjadi chip `npm run <nama>` (script `start` disorot; bila package.json ada, preset npm didahulukan), dan file `main.py`/`app.py` memunculkan chip Python-nya. Deteksi yang gagal diam-diam jatuh ke preset statis.
+- **Perintah Instal per server** — field opsional `installCommand` (array, validasi sama dengan command) + kolom wizard dengan preset chip sendiri (`npm install`, `npm ci`, `pip install -r requirements.txt`, `pkg install -y …`). Tombol **Instal** di kartu server menjalankan `POST /api/processes/:name/install`: perintah dijalankan **sekali** di cwd server sebagai proses lepas, outputnya masuk **buffer log yang sama** dengan server (awalan `[instal]`, ditutup baris `[instal] selesai (kode 0)` / `[instal] gagal (kode N)`), dan env server ikut berlaku. Server yang sedang jalan atau instal yang sedang berjalan ditolak **409**; start di tengah instal juga ditolak. Selama instal berjalan `describe()` melaporkan `installing: true` dan UI menonaktifkan tombol Start/Instal.
+- Smoke test: 269 pemeriksaan (234 lama + 35 baru: backup tersimpan/daftar/unduh/retensi/restore roundtrip + snapshot/traversal, env sampai ke proses + topeng API + kontrak PUT, edit 409/200, diskMB, statsHistory via tick sampler langsung, log-clear, Perintah Instal end-to-end + penolakan 409/400, cwd relatif).
 
 ### v0.13.0
 
@@ -254,7 +269,7 @@ Delapan fitur baru sekaligus (semua zero-dependency, semua state baru di `data/`
 | 📊 **Dashboard** | CPU / RAM / disk / baterai / jaringan / info perangkat, grafik riwayat 24 jam (sparkline), Quick Actions (Restart Server, Wake Lock, Mode LAN), Papan Tempel catatan |
 | 🗂️ **File Manager** | Jelajah, editor teks, upload multi-file + progress, pencarian rekursif, unduh ZIP, galeri foto — semuanya **terkurung (jailed)** anti `../` & symlink escape |
 | 💻 **Terminal** | xterm.js sungguhan (PTY + resize asli), bar tombol mobile (Esc/Tab/Ctrl sticky/panah/simbol), Layar Penuh, zoom font, Salin/Tempel, sesi tanpa batas waktu |
-| ⚙️ **Panel Server** | Panel ala Pterodactyl: register/start/stop/restart (SIGTERM → SIGKILL grup), **statistik live CPU/RAM per grup proses**, **konsol** (log live + kirim perintah ke stdin), **backup ZIP per server**, template "egg" (Node/Python/Bash), **batas RAM lunak** (pantau + insiden/restart — bukan cgroups), autostart, **watchdog** (backoff + catatan insiden), Jadwal Tugas (harian/interval) |
+| ⚙️ **Panel Server** | Panel ala Pterodactyl: register/start/stop/restart (SIGTERM → SIGKILL grup), **statistik live CPU/RAM per grup proses** + sparkline riwayat ±10 menit, **konsol** (log live + kirim perintah ke stdin, bersihkan/unduh log), **backup tersimpan per server + restore** (retensi 5, snapshot pra-restore), **Edit Server**, **variabel lingkungan per server** (nilai tidak pernah ditampilkan API), **Perintah Instal** sekali-jalan per server, **picker folder kerja** + **builder perintah** (chip preset + saran dari package.json/folder), pemakaian disk per server, template "egg" (Node/Python/Bash), **batas RAM lunak** (pantau + insiden/restart — bukan cgroups), autostart, **watchdog** (backoff + catatan insiden), Jadwal Tugas (harian/interval) |
 | 🧩 **App Center** | 9Router *terdeteksi* otomatis · Python File Server *terkelola* · **Filebrowser** & **Syncthing** one-click · **Nextcloud** installer terpandu 3 tahap — semua dengan verifikasi checksum |
 | 🌐 **Hosting** | cPanel mini situs statis: buat situs dari folder mana pun, tiap situs server sendiri di port 8100–8199 (otomatis), Start/Stop/Autostart/Hapus ala cPanel — folder tidak ikut terhapus saat situs dihapus |
 | 🌐 **Tunnel** | Cloudflare Tunnel **opt-in** (tidak pernah menyala sendiri), URL publik acak per sesi, log live |
@@ -388,6 +403,7 @@ Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lal
 - [x] **v0.11.4** — Hardening ronde 2: rekonsiliasi proses yatim + shutdown rapi (N1), security headers (temuan lama #6), cek Origin HTTP & WebSocket (#7), uninstall menunggu stop (N3), bucket lockout per X-Forwarded-For lewat tunnel (N2)
 - [x] **v0.12.0** — cPanel mini: tab Hosting (situs statis per port, dikelola seperti cPanel)
 - [x] **v0.13.0** — Panel Server ala Pterodactyl: statistik live CPU/RAM per server, konsol stdin, template egg, backup per server, batas RAM lunak
+- [x] **v0.14.0** — Panel Server lanjutan: backup tersimpan + restore (retensi 5), env per server (tertutupi API), Edit Server, disk per server, sparkline riwayat konsol, ekstra konsol, picker folder, builder perintah + saran folder, Perintah Instal per server
 
 ### Berikutnya
 
