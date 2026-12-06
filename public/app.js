@@ -45,6 +45,7 @@ async function checkAuth() {
   if (!s.authenticated) {
     $('appView').classList.add('hidden'); $('userBox').classList.add('hidden');
     $('logViewBtn').classList.add('hidden'); $('settingsBtn').classList.add('hidden');
+    $('helpBtn').classList.add('hidden'); $('menuBtn').classList.add('hidden');
     $('authView').classList.remove('hidden');
     $('authTitle').textContent = s.setup ? 'Login KeiNode' : 'Setup Pertama KeiNode';
     $('authHint').textContent = s.setup ? 'Masuk dengan akun yang sudah dibuat.' : 'Belum ada akun. Buat username + password pertama (minimal 8 karakter). Password hanya disimpan sebagai hash.';
@@ -59,6 +60,7 @@ async function checkAuth() {
   }
   $('authView').classList.add('hidden'); $('appView').classList.remove('hidden'); $('userBox').classList.remove('hidden');
   $('logViewBtn').classList.remove('hidden'); $('settingsBtn').classList.remove('hidden');
+  $('helpBtn').classList.remove('hidden'); $('menuBtn').classList.remove('hidden');
   currentUsername = s.username || '';
   $('userName').textContent = s.username;
   if (!statusLoadedOnce) renderStatusSkeleton();
@@ -80,12 +82,22 @@ $('themeToggle').onclick = () => {
 };
 
 // ---------- Tabs & views ----------
-// Navbar bawah = 7 tab utama. Log & Pengaturan adalah VIEW tambahan yang
-// dibuka dari tombol ikon di header — saat keduanya aktif, tidak ada tab
-// navbar yang menyala; klik tab navbar mana pun kembali seperti biasa.
+// v0.15.0 — navigasi terpusat di showView(): ia SATU-SATUNYA yang
+// mengganti view sekaligus menyinkronkan status aktif di dock, sheet
+// "Lainnya", dan drawer — jadi jalur mana pun yang dipakai (pill dock,
+// item sheet/drawer, tombol header, lompatan Kelola File) tampilannya
+// konsisten. Dock = 5 pill (Dashboard, Files, Terminal, Server,
+// Lainnya); view sekunder tinggal di sheet + drawer; drawer hamburger
+// memuat SEMUA view.
+const MORE_VIEWS = ['apps', 'hosting', 'tunnel', 'log', 'settings', 'bantuan'];
 function showView(name) {
   document.querySelectorAll('.tabpage').forEach((x) => x.classList.add('hidden'));
   $('tab-' + name).classList.remove('hidden');
+  document.querySelectorAll('.tab[data-tab]').forEach((x) => x.classList.toggle('active', x.dataset.tab === name));
+  $('moreNavBtn').classList.toggle('active', MORE_VIEWS.includes(name));
+  document.querySelectorAll('[data-nav]').forEach((x) => x.classList.toggle('active', x.dataset.nav === name));
+  closeSheet();
+  closeDrawer();
   if (name === 'tunnel') loadTunnel();
   if (name === 'apps') loadApps();
   if (name === 'hosting') loadSites();
@@ -93,22 +105,84 @@ function showView(name) {
   if (name === 'processes') loadProcesses();
   if (name === 'log') loadLogs();
   if (name === 'settings') loadSettings();
+  if (name === 'bantuan') loadHelpMeta();
   // Terminal: kontainer baru saja terlihat — sesuaikan cols/rows xterm.
   if (name === 'terminal' && typeof fitTerm === 'function') setTimeout(fitTerm, 60);
 }
-document.querySelectorAll('.tab').forEach((t) => t.onclick = () => {
-  document.querySelectorAll('.tab').forEach((x) => x.classList.remove('active'));
-  t.classList.add('active');
-  showView(t.dataset.tab);
+document.querySelectorAll('.tab').forEach((t) => t.onclick = () => showView(t.dataset.tab));
+$('logViewBtn').onclick = () => showView('log');
+$('settingsBtn').onclick = () => showView('settings');
+$('helpBtn').onclick = () => showView('bantuan');
+
+// ---------- Sheet "Lainnya" ----------
+function openSheet() {
+  $('moreSheet').classList.remove('hidden');
+  $('sheetBackdrop').classList.remove('hidden');
+}
+function closeSheet() {
+  $('moreSheet').classList.add('hidden');
+  $('sheetBackdrop').classList.add('hidden');
+}
+$('moreNavBtn').onclick = () => {
+  if ($('moreSheet').classList.contains('hidden')) openSheet(); else closeSheet();
+};
+$('sheetBackdrop').onclick = closeSheet;
+
+// ---------- Drawer hamburger (menu lengkap) ----------
+function openDrawer() {
+  $('navDrawer').classList.add('open');
+  $('navDrawer').setAttribute('aria-hidden', 'false');
+  $('drawerBackdrop').classList.remove('hidden');
+}
+function closeDrawer() {
+  if (!$('navDrawer').classList.contains('open')) return;
+  $('navDrawer').classList.remove('open');
+  $('navDrawer').setAttribute('aria-hidden', 'true');
+  $('drawerBackdrop').classList.add('hidden');
+}
+$('menuBtn').onclick = openDrawer;
+$('drawerClose').onclick = closeDrawer;
+$('drawerBackdrop').onclick = closeDrawer;
+$('drawerLogout').onclick = () => $('logoutBtn').click();
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeDrawer(); closeSheet(); } });
+// Usap ke kiri di atas drawer = tutup.
+let drawerTouchX = null;
+$('navDrawer').addEventListener('touchstart', (e) => { drawerTouchX = e.changedTouches[0].clientX; }, { passive: true });
+$('navDrawer').addEventListener('touchend', (e) => {
+  if (drawerTouchX == null) return;
+  const dx = e.changedTouches[0].clientX - drawerTouchX;
+  drawerTouchX = null;
+  if (dx < -50) closeDrawer();
+}, { passive: true });
+// Item sheet + drawer memakai atribut data-nav yang sama.
+document.querySelectorAll('[data-nav]').forEach((b) => b.onclick = () => showView(b.dataset.nav));
+
+// ---------- Bantuan ----------
+// Versi aplikasi untuk footer drawer + bagian Tentang di Bantuan:
+// diambil sekali dari /api/system/info (sumber yang sama dengan
+// Pengaturan), bukan konstanta yang ditulis tangan di dua tempat.
+let helpMetaLoaded = false;
+async function loadHelpMeta() {
+  if (helpMetaLoaded) return;
+  try {
+    const info = await api('/api/system/info');
+    document.querySelectorAll('.js-app-version').forEach((el) => { el.textContent = 'v' + info.version; });
+    $('drawerVersion').textContent = `${info.name} v${info.version}`;
+    helpMetaLoaded = true;
+  } catch { /* biarkan placeholder */ }
+}
+// Filter klien sederhana: sembunyikan bagian yang teksnya tidak
+// mengandung kata kunci; bagian yang cocok dibuka otomatis.
+$('helpSearch').addEventListener('input', () => {
+  const q = $('helpSearch').value.trim().toLowerCase();
+  let anyVisible = false;
+  document.querySelectorAll('#tab-bantuan [data-help]').forEach((sec) => {
+    const hit = !q || sec.textContent.toLowerCase().includes(q);
+    sec.classList.toggle('hidden', !hit);
+    if (hit) { anyVisible = true; if (q) sec.open = true; }
+  });
+  $('helpNoResult').classList.toggle('hidden', anyVisible);
 });
-$('logViewBtn').onclick = () => {
-  document.querySelectorAll('.tab').forEach((x) => x.classList.remove('active'));
-  showView('log');
-};
-$('settingsBtn').onclick = () => {
-  document.querySelectorAll('.tab').forEach((x) => x.classList.remove('active'));
-  showView('settings');
-};
 
 // ---------- Dashboard ----------
 // Kelas ambang meter: '' (pink) | 'warn' (amber) | 'hot' (merah).
@@ -671,17 +745,21 @@ async function loadProcesses() {
     <div class="card"><div class="row"><strong>${esc(pr.name)}</strong> <span class="badge ${esc(pr.status)}">${esc(pr.status)}${pr.pid ? ' · pid ' + pr.pid : ''}</span>${pr.installing ? ' <span class="badge manual">menginstal…</span>' : ''}${pr.autostart ? ' <span class="badge manual">autostart</span>' : ''}${pr.watchdog ? ' <span class="badge manual">watchdog</span>' : ''}${pr.memLimitMB > 0 ? ` <span class="badge manual">batas RAM lunak ${pr.memLimitMB} MB${pr.limitAction === 'restart' ? ' · restart' : ''}</span>` : ''}${pr.restartCount ? ` <span class="badge">restart ${pr.restartCount}×</span>` : ''}</div>
     <div class="muted proc-meta">${esc(pr.command.join(' '))} · cwd: ${esc(pr.cwd)} · ${faIcon('hard-drive', 'ic ic-inline')} Disk: ${pr.diskMB == null ? (pr.diskPartial ? '— (terlalu banyak file, tidak dihitung penuh)' : '—') : pr.diskMB + ' MB'}${pr.installCommand ? ` · instal: ${esc(pr.installCommand.join(' '))}` : ''}${pr.envKeys && pr.envKeys.length ? ` · env: ${esc(pr.envKeys.join(', '))}` : ''}${pr.lastExit ? ` · terakhir mati: code ${pr.lastExit.code == null ? '?' : pr.lastExit.code}${pr.lastExit.signal ? ' ' + esc(pr.lastExit.signal) : ''}` : ''}</div>
     ${procStatsHtml(pr)}
-    <div class="row">
+    <div class="act-main">
       <button class="btn small yellow" data-act="start" data-name="${esc(pr.name)}" ${pr.installing ? 'disabled' : ''}>${faIcon('play', 'ic ic-inline')} Start</button>
-      ${pr.installCommand ? `<button class="btn small" data-act="install" data-name="${esc(pr.name)}" ${pr.installing || pr.status === 'running' ? 'disabled' : ''}>${faIcon('download', 'ic ic-inline')} Instal</button>` : ''}
       <button class="btn small" data-act="stop" data-name="${esc(pr.name)}">${faIcon('stop', 'ic ic-inline')} Stop</button>
       <button class="btn small" data-act="restart" data-name="${esc(pr.name)}">${faIcon('rotate-right', 'ic ic-inline')} Restart</button>
-      <button class="btn small" data-act="autostart" data-name="${esc(pr.name)}" data-on="${pr.autostart ? '1' : ''}">${pr.autostart ? 'Autostart: ON' : 'Autostart: OFF'}</button>
-      <button class="btn small" data-act="watchdog" data-name="${esc(pr.name)}" data-on="${pr.watchdog ? '1' : ''}">${pr.watchdog ? 'Watchdog: ON' : 'Watchdog: OFF'}</button>
       <button class="btn small pink" data-act="logs" data-name="${esc(pr.name)}">${faIcon('terminal', 'ic ic-inline')} Konsol</button>
+    </div>
+    <div class="act-sub">
+      ${pr.installCommand ? `<button class="btn small" data-act="install" data-name="${esc(pr.name)}" ${pr.installing || pr.status === 'running' ? 'disabled' : ''}>${faIcon('download', 'ic ic-inline')} Instal</button>` : ''}
       <button class="btn small" data-act="backup" data-name="${esc(pr.name)}">${faIcon('file-zipper', 'ic ic-inline')} Backup</button>
       <button class="btn small" data-act="edit" data-name="${esc(pr.name)}">${faIcon('pen', 'ic ic-inline')} Edit</button>
       <button class="btn small pink" data-act="del" data-name="${esc(pr.name)}">${faIcon('trash', 'ic ic-inline')} Hapus</button>
+    </div>
+    <div class="act-sub">
+      <button class="btn small" data-act="autostart" data-name="${esc(pr.name)}" data-on="${pr.autostart ? '1' : ''}">${pr.autostart ? 'Autostart: ON' : 'Autostart: OFF'}</button>
+      <button class="btn small" data-act="watchdog" data-name="${esc(pr.name)}" data-on="${pr.watchdog ? '1' : ''}">${pr.watchdog ? 'Watchdog: ON' : 'Watchdog: OFF'}</button>
     </div></div>`).join('') || '<div class="card">' + emptyState('list-ul', 'Belum ada server terdaftar. Buat server lewat wizard di atas.') + '</div>';
   $('procList').querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
     const name = b.dataset.name;
@@ -729,7 +807,7 @@ async function renderBackups() {
           <button class="btn small yellow" data-bkp-restore="${esc(b.file)}">${faIcon('rotate-right', 'ic ic-inline')} Pulihkan</button>
           <button class="btn small pink" data-bkp-del="${esc(b.file)}">${faIcon('trash', 'ic ic-inline')} Hapus</button>
         </div>
-      </div>`).join('') || emptyState('file-zipper', 'Belum ada backup tersimpan untuk server ini.');
+      </div>`).join('') || emptyState('file-zipper', 'Belum ada backup tersimpan untuk server ini. Buat lewat tombol Buat Backup di atas.');
     $('backupList').querySelectorAll('[data-bkp-restore]').forEach((b) => b.onclick = async () => {
       const file = b.dataset.bkpRestore;
       if (!confirm(`Pulihkan backup "${file}" ke folder server "${backupName}"?\n\nServer akan dihentikan, isi folder saat ini dipotret ke snapshot pre-restore, lalu DIGANTI dengan isi backup. Server tidak dinyalakan lagi otomatis.`)) return;
@@ -1400,9 +1478,11 @@ function installableHtml(a) {
   const parts = [];
   if (a.warning) parts.push(`<p class="muted">${faIcon('triangle-exclamation', 'ic ic-inline')} ${esc(a.warning)}</p>`);
   if (ins.installed) {
-    parts.push(`<div class="row">
+    parts.push(`<div class="act-main">
       <button class="btn small yellow" data-appact="start" data-id="${esc(a.id)}" ${a.status === 'running' ? 'disabled' : ''}>${faIcon('play', 'ic ic-inline')} Start</button>
       <button class="btn small pink" data-appact="stop" data-id="${esc(a.id)}" ${a.status === 'running' ? '' : 'disabled'}>${faIcon('stop', 'ic ic-inline')} Stop</button>
+    </div>
+    <div class="act-full">
       <button class="btn small" data-uninstall="${esc(a.id)}" data-name="${esc(a.name)}">${faIcon('trash', 'ic ic-inline')} Hapus instalan</button>
     </div>`);
     return parts.join('');
@@ -1457,14 +1537,14 @@ async function loadApps() {
     return `
     <div class="card"><h3>${esc(a.name)}</h3><p>${esc(a.description)}</p>
     <span class="badge ${esc(a.status)}">${esc(label)}</span> <span class="muted">${esc(a.kind)} · port ${a.port}</span>
-    ${canOpen ? `<p><a class="btn small yellow" href="${esc(a.url)}" target="_blank" rel="noopener">Buka</a></p>` : ''}
-    ${a.kind === 'managed' ? `<div class="row">
+    ${canOpen ? `<div class="act-full"><a class="btn small yellow" href="${esc(a.url)}" target="_blank" rel="noopener">Buka</a></div>` : ''}
+    ${a.kind === 'managed' ? `<div class="act-main">
       <button class="btn small yellow" data-appact="start" data-id="${esc(a.id)}" ${a.status === 'running' ? 'disabled' : ''}>${faIcon('play', 'ic ic-inline')} Start</button>
       <button class="btn small pink" data-appact="stop" data-id="${esc(a.id)}" ${a.status === 'running' ? '' : 'disabled'}>${faIcon('stop', 'ic ic-inline')} Stop</button>
     </div>` : ''}
     ${a.kind === 'installable' ? installableHtml(a) : ''}
     ${a.homepage ? `<p><a href="${esc(a.homepage)}" target="_blank" rel="noopener">${esc(a.homepage)}</a></p>` : ''}</div>`;
-  }).join('') || '<div class="card">' + emptyState('table-cells-large', 'Katalog aplikasi kosong.') + '</div>';
+  }).join('') || '<div class="card">' + emptyState('table-cells-large', 'Belum ada aplikasi di katalog. Coba muat ulang lewat tombol Refresh Status di atas.') + '</div>';
   $('appList').querySelectorAll('[data-appact]').forEach((b) => b.onclick = async () => {
     try { await api(`/api/apps/${encodeURIComponent(b.dataset.id)}/${b.dataset.appact}`, { method: 'POST' }); }
     catch (e) { toast(e.message, 'error'); }

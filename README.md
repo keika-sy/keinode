@@ -1,16 +1,22 @@
 <div align="center">
 
-# 🟨 KeiNode
+# KeiNode
 
 **Mini-server pribadi untuk HP Android — ubah ponselmu jadi personal cloud kecil, langsung dari Termux.**
 
-[![Version](https://img.shields.io/badge/version-0.14.0-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
+[![Version](https://img.shields.io/badge/version-0.15.0-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
 [![License](https://img.shields.io/badge/license-MIT-FF90E8?style=for-the-badge&labelColor=17140f)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-built--in_only-339933?style=for-the-badge&labelColor=17140f&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-00C2A8?style=for-the-badge&labelColor=17140f)](package.json)
 [![Platform](https://img.shields.io/badge/platform-Termux_%C2%B7_Android-A4C639?style=for-the-badge&labelColor=17140f&logo=android&logoColor=white)](https://termux.dev)
 
-[✨ Fitur](#-fitur) · [📦 Instalasi](#-install-di-termux) · [🛡️ Keamanan](#️-model-keamanan) · [🗺️ Roadmap](#️-roadmap) · [📜 Changelog](#-changelog)
+[![Node.js](https://img.shields.io/badge/Node.js-built--in_only-339933?style=for-the-badge&labelColor=17140f&logo=node.js&logoColor=white)](https://nodejs.org)
+[![JavaScript](https://img.shields.io/badge/JavaScript-vanilla-F7DF1E?style=for-the-badge&labelColor=17140f&logo=javascript&logoColor=black)](https://developer.mozilla.org/docs/Web/JavaScript)
+[![Termux](https://img.shields.io/badge/Termux-Android_terminal-000000?style=for-the-badge&labelColor=17140f)](https://termux.dev)
+[![Android](https://img.shields.io/badge/Android-16-A4C639?style=for-the-badge&labelColor=17140f&logo=android&logoColor=white)](https://www.android.com)
+[![Font Awesome](https://img.shields.io/badge/Font_Awesome-6.5.2_local-528DD7?style=for-the-badge&labelColor=17140f&logo=font-awesome&logoColor=white)](https://fontawesome.com)
+
+[Fitur](#fitur) · [Instalasi](#install-di-termux) · [Keamanan](#model-keamanan) · [Roadmap](#roadmap) · [Changelog](#changelog)
 
 </div>
 
@@ -18,19 +24,47 @@
 
 KeiNode adalah dashboard mini-server untuk HP Android: memantau perangkat, mengelola file & proses, membuka terminal sungguhan, memasang aplikasi server, sampai membagikan file — semua dari browser HP. Project ini **ditulis dari nol** — bukan fork, bukan salinan project lain — dengan satu prinsip yang tidak ditawar: **semua kode harus bisa dibaca dan diaudit oleh pemiliknya sendiri.**
 
-## 💡 Kenapa dari nol?
+---
+
+## Arsitektur
+
+```mermaid
+flowchart LR
+    B["Browser<br/>HP / perangkat lain"] -->|"HTTP + WebSocket"| S["KeiNode — server.js<br/>127.0.0.1:8080"]
+    S --> P["Panel Server<br/>proses terkelola"]
+    S --> H["Hosting<br/>server statis per situs"]
+    S --> A["Apps terpasang<br/>Filebrowser · Syncthing · Nextcloud"]
+    S --> F["File Manager<br/>jail realpath"]
+    S --> T["Terminal<br/>PTY via WebSocket"]
+    S --> TN["Cloudflare Tunnel<br/>opt-in, manual"]
+```
+
+## Kenapa dari nol?
 
 Server yang bisa menjalankan perintah, membaca file, dan membuka akses jaringan adalah server yang harus bisa diperiksa. Karena itu KeiNode:
 
-- 🧩 **Zero dependency** — hanya modul bawaan Node.js (`http`, `fs`, `path`, `os`, `crypto`, `child_process`, `zlib`). Tidak ada `node_modules`, tidak ada rantai pasok yang tidak jelas, sangat ringan untuk Termux.
-- 🔍 **Tidak ada kode yang disamarkan (obfuscated)** — buka file apa pun, isinya terbaca.
-- 🔐 **Tidak ada password default** — akun pertama dibuat pemilik sendiri saat first-run (lihat [Model Keamanan](#️-model-keamanan)).
+- **Zero dependency** — hanya modul bawaan Node.js (`http`, `fs`, `path`, `os`, `crypto`, `child_process`, `zlib`). Tidak ada `node_modules`, tidak ada rantai pasok yang tidak jelas, sangat ringan untuk Termux.
+- **Tidak ada kode yang disamarkan (obfuscated)** — buka file apa pun, isinya terbaca.
+- **Tidak ada password default** — akun pertama dibuat pemilik sendiri saat first-run (lihat [Model Keamanan](#model-keamanan)).
 
-## 📜 Changelog
+---
+
+## Changelog
 
 <details>
-<summary><b>Riwayat versi lengkap (v0.1.0 – v0.14.0)</b> — klik untuk membuka</summary>
+<summary><b>Riwayat versi lengkap (v0.1.0 – v0.15.0)</b> — klik untuk membuka</summary>
 
+
+### v0.15.0
+
+Ronde polesan atas permintaan pemilik ("tinggal di-upgrade dan dikembangkan terus, dirapihkan, tambahkan tombol help, optimalkan navbar") — tidak ada fitur server baru; yang berubah adalah navigasi, bantuan di dalam app, konsistensi visual, dan tampang README. Tetap zero dependency:
+
+- **View Bantuan baru** — tombol bantuan (ikon `circle-question`) kini menetap di header dan terlihat dari semua view, membuka view **Bantuan**: akordeon per bagian berisi **Mulai Cepat** (5 langkah), panduan per fitur (Dashboard, File Manager + link berbagi, Panel Server — picker folder, builder perintah + deteksi package.json, Perintah Instal, konsol, backup/restore server, env, batas RAM lunak —, Hosting, Apps + catatan jujur status installernya, Terminal, Backup & Restore utama, Jadwal Tugas, Tunnel & Mode LAN + peringatan keamanannya, Log, Pengaturan), **Pemecahan Masalah** (login terkunci — kunci 30 detik berlipat sampai maks 15 menit; konsol adopsi 409 → restart server; proses berhenti sesudah KeiNode restart → Autostart; tunnel tidak tersambung; watchdog menyerah; **lupa password** — tidak ada reset dari UI, pemulihan jujurnya adalah menghapus `config/auth.json` dari Termux lalu setup ulang, persis perilaku `lib/auth.js` saat file itu tidak ada), dan **Tentang** (versi dirender dari `/api/system/info`, lisensi MIT, tautan repo). Ada kolom **pencarian** yang menyaring bagian secara klien dan membuka yang cocok. Ikon FA baru dibenamkan lokal: `circle-question`, `bars`, `ellipsis`, `chevron-down` (path resmi FA Free 6.5.2).
+- **Navbar/dock dioptimalkan** — dock melayang dipangkas dari 7 pill menjadi **5 pill**: **Dashboard, Files, Terminal, Server** (label pill Processes diganti "Server", mengikuti judul Panel Server) + **Lainnya**. View sekunder (**Apps, Hosting, Tunnel, Log, Pengaturan, Bantuan**) pindah ke **sheet bawah "Lainnya"** (grid ikon+label 3 kolom; tutup lewat ketuk backdrop / pilih item / Esc). Alasan komposisi: keempat view utama adalah yang dipakai harian (status, file, shell, panel server); Apps/Hosting/Tunnel adalah alur penyiapan berkala, dan Log/Pengaturan memang sejak lama sekunder dari header. Dengan 5 pill, label di layar ≤480px kembali lega (10px, tanpa clipping — sebelumnya 7 pill dipaksa 8.5px). Target sentuh pill ≥44px, `env(safe-area-inset-bottom)` tetap dihormati.
+- **Drawer hamburger** — tombol hamburger (ikon `bars`) di kiri header, di samping logo, membuka **drawer navigasi lengkap** dari kiri: **semua 10 view** sebagai daftar menu (ikon + label + deskripsi satu baris), view aktif disorot pink, footer memuat versi KeiNode (dari `/api/system/info`) + tombol Logout yang memakai wiring logout yang sudah ada. Drawer menutup lewat backdrop, tombol ×, Esc, usap ke kiri, atau memilih item. Navigasi kini **terpusat di `showView()`** — ia menyinkronkan status aktif di dock, sheet, dan drawer sekaligus, jadi jalur mana pun (termasuk lompatan Kelola File dari Hosting) konsisten; tidak ada view yang hilang dan semua `id` view tetap sama.
+- **Perapihan visual** — grid aksi kartu kini **seragam lintas Panel Server & Apps** mengikuti pola Hosting: `.act-main` (aksi utama 2 kolom), `.act-sub` (lanjutan 2 kolom), `.act-full` (satu tombol selebar kartu) — kartu server tidak lagi satu baris flex berisi 10 tombol yang membungkus tak menentu. Kartu di dalam `.grid` (Apps/Hosting) tidak lagi margin dobel (gap grid + margin kartu). Tombol ikon header naik ke target sentuh min 44×44px. Teks keadaan kosong diseragamkan pola "Belum ada … + satu baris petunjuk" (katalog Apps, daftar backup server).
+- **README di-restyle** — tampang profesional modern: emoji di judul seksi & tabel fitur dihapus, baris badge tech-stack (Node.js, JavaScript, Termux, Android, Font Awesome), diagram arsitektur **Mermaid**, callout GitHub (`[!NOTE]`/`[!TIP]`/`[!WARNING]`) untuk catatan keamanan & tunnel/LAN, divider antar seksi, dan footer. Seluruh isi faktual, changelog lama, dan roadmap dipertahankan.
+- Smoke test: 279 pemeriksaan (269 lama tetap hijau + 10 baru: markup tombol bantuan/view Bantuan/FAQ auth.json, komposisi dock 5 pill + isi sheet, markup drawer + jangkauan 10 view, wiring navigasi terpusat di app.js, grid aksi seragam + CSS drawer/sheet/bantuan, target sentuh 44px). Tidak ada cek lama yang diubah — cek dock lama hanya menegaskan keberadaan `floatingNav`, yang tetap ada.
 
 ### v0.14.0
 
@@ -228,8 +262,8 @@ Delapan fitur baru sekaligus (semua zero-dependency, semua state baru di `data/`
 
 - **Navbar melayang ala iOS** — baris tab lama di atas halaman diganti dock melayang di tengah bawah layar: `position: fixed`, kaca buram (`backdrop-filter: blur(14px)` dengan fallback warna solid), pill pink untuk tab aktif, ikon SVG stroke + label kecil untuk ke-6 tab (Dashboard, Files, Terminal, Processes, Apps, Tunnel). Identitas neobrutalism dipertahankan: border tinta 2px + bayangan keras offset. Konten diberi ruang bawah ±120px supaya tidak tertutup dock.
 - **Mode gelap** — semua warna utama frontend kini variabel CSS (`:root` vs `[data-theme="dark"]`: latar `#17140f`, permukaan `#241f18`, teks krem, bayangan keras tetap terlihat). Tombol matahari/bulan di header mengganti tema; pilihan tersimpan di `localStorage` (`keinode-theme`) dan diterapkan sebelum paint pertama lewat script kecil di `<head>`. Layar terminal tetap gelap di kedua tema; kotak peringatan tunnel tetap kuning terbaca.
-- **Pencarian file** — `GET /api/files/search?q=&path=`: jalan rekursif di dalam jail dari folder yang diberikan (default root), cocok substring nama (case-insensitive), kedalaman maks 6, hasil maks 200, melewati `node_modules`/`.git` dan symlink yang keluar jail. UI Files: kolom cari di atas daftar; hasil tampil seperti baris file biasa (klik folder = navigasi, file = editor/download), tombol "✕ hasil pencarian" untuk kembali.
-- **Download ZIP** — `lib/zip.js` baru: penulis ZIP metode STORE yang ditulis dari nol (CRC32 tabel sendiri; local header + central directory + EOCD standar — terbaca `unzip`/Info-ZIP/Python `zipfile`). `GET /api/files/zip?path=`: file tunggal jadi zip berisi file itu; folder jadi zip berisi isinya (folder itu sendiri sebagai entri akar). Batas: maks 1000 entri & total 200MB; symlink kabur dari jail dan file tak terbaca dilewati dan dilaporkan lewat header `X-Zip-Skipped`. UI: tombol ZIP di baris folder + tombol "⬇ ZIP folder ini" di bar path. Catatan jujur: metode STORE = **tanpa kompresi**, ukuran arsip ≈ ukuran asli.
+- **Pencarian file** — `GET /api/files/search?q=&path=`: jalan rekursif di dalam jail dari folder yang diberikan (default root), cocok substring nama (case-insensitive), kedalaman maks 6, hasil maks 200, melewati `node_modules`/`.git` dan symlink yang keluar jail. UI Files: kolom cari di atas daftar; hasil tampil seperti baris file biasa (klik folder = navigasi, file = editor/download), tombol "hasil pencarian" untuk kembali.
+- **Download ZIP** — `lib/zip.js` baru: penulis ZIP metode STORE yang ditulis dari nol (CRC32 tabel sendiri; local header + central directory + EOCD standar — terbaca `unzip`/Info-ZIP/Python `zipfile`). `GET /api/files/zip?path=`: file tunggal jadi zip berisi file itu; folder jadi zip berisi isinya (folder itu sendiri sebagai entri akar). Batas: maks 1000 entri & total 200MB; symlink kabur dari jail dan file tak terbaca dilewati dan dilaporkan lewat header `X-Zip-Skipped`. UI: tombol ZIP di baris folder + tombol "ZIP folder ini" di bar path. Catatan jujur: metode STORE = **tanpa kompresi**, ukuran arsip ≈ ukuran asli.
 - **Restart server dari dashboard** — kartu **Quick Actions** di Dashboard: tombol Restart (dengan konfirmasi) memanggil `POST /api/system/restart`; server membalas dulu, lalu men-spawn proses server baru (detached, log ke `data/keinode.log`) dan keluar. Dashboard me-poll `/api/setup/status` dan memuat ulang sendiri begitu server baru menjawab. Server kini **selalu menulis pid-nya sendiri** ke `data/keinode.pid` saat listen (file yang sama dipakai CLI), dan listen dilengkapi **retry EADDRINUSE terbatas** — tanpa itu, proses baru hasil restart bisa crash karena port belum dilepas proses lama (bug ini ketahuan dan dibuktikan lewat tes manual restart: pid berganti, server baru menjawab).
 - Smoke test diperluas: 46 pemeriksaan (37 lama + pencarian file ×3, ZIP folder & file tunggal ×3, restart tanpa auth 401, aset navbar melayang & tema ×2). Arsip ZIP juga diverifikasi manual di luar smoke dengan `unzip -l`, `unzip -p`, dan Python `zipfile` (`testzip()` bersih).
 
@@ -262,24 +296,29 @@ Delapan fitur baru sekaligus (semua zero-dependency, semua state baru di `data/`
 
 </details>
 
-## ✨ Fitur
+---
+
+## Fitur
 
 | Area | Yang bisa dilakukan |
 |---|---|
-| 📊 **Dashboard** | CPU / RAM / disk / baterai / jaringan / info perangkat, grafik riwayat 24 jam (sparkline), Quick Actions (Restart Server, Wake Lock, Mode LAN), Papan Tempel catatan |
-| 🗂️ **File Manager** | Jelajah, editor teks, upload multi-file + progress, pencarian rekursif, unduh ZIP, galeri foto — semuanya **terkurung (jailed)** anti `../` & symlink escape |
-| 💻 **Terminal** | xterm.js sungguhan (PTY + resize asli), bar tombol mobile (Esc/Tab/Ctrl sticky/panah/simbol), Layar Penuh, zoom font, Salin/Tempel, sesi tanpa batas waktu |
-| ⚙️ **Panel Server** | Panel ala Pterodactyl: register/start/stop/restart (SIGTERM → SIGKILL grup), **statistik live CPU/RAM per grup proses** + sparkline riwayat ±10 menit, **konsol** (log live + kirim perintah ke stdin, bersihkan/unduh log), **backup tersimpan per server + restore** (retensi 5, snapshot pra-restore), **Edit Server**, **variabel lingkungan per server** (nilai tidak pernah ditampilkan API), **Perintah Instal** sekali-jalan per server, **picker folder kerja** + **builder perintah** (chip preset + saran dari package.json/folder), pemakaian disk per server, template "egg" (Node/Python/Bash), **batas RAM lunak** (pantau + insiden/restart — bukan cgroups), autostart, **watchdog** (backoff + catatan insiden), Jadwal Tugas (harian/interval) |
-| 🧩 **App Center** | 9Router *terdeteksi* otomatis · Python File Server *terkelola* · **Filebrowser** & **Syncthing** one-click · **Nextcloud** installer terpandu 3 tahap — semua dengan verifikasi checksum |
-| 🌐 **Hosting** | cPanel mini situs statis: buat situs dari folder mana pun, tiap situs server sendiri di port 8100–8199 (otomatis), Start/Stop/Autostart/Hapus ala cPanel — folder tidak ikut terhapus saat situs dihapus |
-| 🌐 **Tunnel** | Cloudflare Tunnel **opt-in** (tidak pernah menyala sendiri), URL publik acak per sesi, log live |
-| 💾 **Backup & Restore** | Backup ZIP lengkap (config + data) sekali klik, restore dengan snapshot pra-restore, jadwal otomatis harian/mingguan (retensi 7) |
-| 🔗 **Link Berbagi** | Link publik per file `/s/<token>` dengan masa berlaku & batas unduh, bisa dicabut kapan pun, kegagalan selalu 404 generik |
-| 🎨 **UI** | Neobrutalism (krem, border tinta, bayangan keras, kuning #FFC900 + pink #FF90E8), dock melayang ala iOS, mode gelap, ikon Font Awesome lokal — **tanpa CDN, tetap jalan offline** |
+| **Dashboard** | CPU / RAM / disk / baterai / jaringan / info perangkat, grafik riwayat 24 jam (sparkline), Quick Actions (Restart Server, Wake Lock, Mode LAN), Papan Tempel catatan |
+| **File Manager** | Jelajah, editor teks, upload multi-file + progress, pencarian rekursif, unduh ZIP, galeri foto — semuanya **terkurung (jailed)** anti `../` & symlink escape |
+| **Terminal** | xterm.js sungguhan (PTY + resize asli), bar tombol mobile (Esc/Tab/Ctrl sticky/panah/simbol), Layar Penuh, zoom font, Salin/Tempel, sesi tanpa batas waktu |
+| **Panel Server** | Panel ala Pterodactyl: register/start/stop/restart (SIGTERM → SIGKILL grup), **statistik live CPU/RAM per grup proses** + sparkline riwayat ±10 menit, **konsol** (log live + kirim perintah ke stdin, bersihkan/unduh log), **backup tersimpan per server + restore** (retensi 5, snapshot pra-restore), **Edit Server**, **variabel lingkungan per server** (nilai tidak pernah ditampilkan API), **Perintah Instal** sekali-jalan per server, **picker folder kerja** + **builder perintah** (chip preset + saran dari package.json/folder), pemakaian disk per server, template "egg" (Node/Python/Bash), **batas RAM lunak** (pantau + insiden/restart — bukan cgroups), autostart, **watchdog** (backoff + catatan insiden), Jadwal Tugas (harian/interval) |
+| **App Center** | 9Router *terdeteksi* otomatis · Python File Server *terkelola* · **Filebrowser** & **Syncthing** one-click · **Nextcloud** installer terpandu 3 tahap — semua dengan verifikasi checksum |
+| **Hosting** | cPanel mini situs statis: buat situs dari folder mana pun, tiap situs server sendiri di port 8100–8199 (otomatis), Start/Stop/Autostart/Hapus ala cPanel — folder tidak ikut terhapus saat situs dihapus |
+| **Tunnel** | Cloudflare Tunnel **opt-in** (tidak pernah menyala sendiri), URL publik acak per sesi, log live |
+| **Backup & Restore** | Backup ZIP lengkap (config + data) sekali klik, restore dengan snapshot pra-restore, jadwal otomatis harian/mingguan (retensi 7) |
+| **Link Berbagi** | Link publik per file `/s/<token>` dengan masa berlaku & batas unduh, bisa dicabut kapan pun, kegagalan selalu 404 generik |
+| **UI** | Neobrutalism (krem, border tinta, bayangan keras, kuning #FFC900 + pink #FF90E8), dock melayang ala iOS (5 pill + sheet Lainnya + drawer hamburger), view Bantuan bawaan, mode gelap, ikon Font Awesome lokal — **tanpa CDN, tetap jalan offline** |
 
+> [!NOTE]
 > **Batasan jujur terminal:** shell diutamakan berjalan di PTY (perintah `script`); tanpa itu fallback pipe non-PTY (aplikasi full-screen tidak dijamin tampil benar dan resize tidak berpengaruh). Shell web sengaja bersih (`bash --norc`) — konfigurasi shell pribadi pemilik tidak dimuat dan tidak diubah. Terminal memberi akses shell penuh ke siapa pun yang login; jangan buka KeiNode ke jaringan yang tidak dipercaya.
 
-## 🛡️ Model Keamanan
+---
+
+## Model Keamanan
 
 - **First-run setup:** saat pertama jalan belum ada akun sama sekali. Pemilik membuat username + password (minimal 8 karakter) lewat halaman setup.
 - Password hanya disimpan sebagai **hash scrypt + salt** di `config/auth.json` (mode `0600`, masuk `.gitignore`). Password asli tidak pernah disimpan.
@@ -287,10 +326,15 @@ Delapan fitur baru sekaligus (semua zero-dependency, semua state baru di `data/`
 - Login dibatasi laju (v0.11.1): 5 kegagalan berurutan per (IP + username) mengunci percobaan berikutnya (30 detik, berlipat sampai maks 15 menit, respons 429). Verifikasi password selalu menjalankan scrypt — termasuk untuk username yang tidak dikenal (hash dummy) — dan berjalan async agar tidak membekukan server.
 - Server secara default hanya bind ke **127.0.0.1** (localhost). Membukanya ke jaringan adalah keputusan sadar pemilik, bukan default.
 - **Pengecualian tunnel:** fitur Cloudflare Tunnel (v0.3.0) memang membuka akses dari internet, tapi sifatnya opt-in penuh — tidak menyala otomatis, hanya menyala bila pemilik menekan Start, URL-nya acak per sesi, dan tunnel mati bersama server. Selama tunnel menyala, satu-satunya pelindung dashboard adalah login — password kuat wajib.
+
+> [!WARNING]
+> Tunnel dan Mode LAN sama-sama memperluas jangkauan dashboard melampaui localhost. Tunnel membuka halaman login ke internet; Mode LAN membukanya ke semua perangkat di WiFi yang sama. Keduanya opt-in dan tidak pernah menyala sendiri — nyalakan hanya selama dibutuhkan, dan matikan lagi sesudahnya.
 - File manager memakai pengecekan `realpath`: serangan `../` dan symlink yang menunjuk keluar root ditolak.
 - Proses yang didaftarkan dijalankan dengan `shell: false` — command harus berupa array `["node", "app.js"]`, bukan string shell.
 
-## 📦 Install di Termux
+---
+
+## Install di Termux
 
 ```bash
 pkg install -y git nodejs
@@ -312,6 +356,9 @@ Menjalankan di background:
 ./keinode stop
 ```
 
+> [!TIP]
+> Sesudah `./keinode start`, pastikan server benar-benar hidup dengan `./keinode status`, dan pakai `./keinode logs` untuk melihat log server tanpa membuka dashboard.
+
 ### Autostart setelah reboot (Termux:Boot)
 
 Agar KeiNode (dan proses-proses bertanda autostart) menyala sendiri setelah HP reboot:
@@ -330,22 +377,28 @@ Agar KeiNode (dan proses-proses bertanda autostart) menyala sendiri setelah HP r
 
 Script boot menunggu jaringan sebentar, mengambil wake-lock (bila `termux-wake-lock` tersedia), lalu menjalankan `./keinode start` di `$HOME/keinode` (ubah variabel `KEINODE_DIR` di script bila project kamu di tempat lain). Tanpa app Termux:Boot, folder `~/.termux/boot` tidak pernah dieksekusi — tidak ada cara lain yang jujur di Android stok.
 
-## 🕹️ Pemakaian
+---
 
+## Pemakaian
+
+- **Navigasi** — tiga jalur yang konsisten: dock bawah (Dashboard, Files, Terminal, Server + pill **Lainnya** yang membuka sheet berisi Apps, Hosting, Tunnel, Log, Pengaturan, Bantuan), tombol **hamburger** di kiri header (drawer berisi semua view + versi + Logout), dan tombol ikon di header (Bantuan, Log, Pengaturan).
 - **Dashboard** — pantau kondisi HP server.
-- **Files** — root default adalah `$HOME`. Ganti dengan env `KEINODE_ROOT=/path/tertentu`. Upload di MVP bersifat **raw-body**: klien mengirim isi file apa adanya dengan nama di query `?name=nama-file` (bukan multipart/form-data). Kolom **Cari** mencari nama file/folder secara rekursif dari folder yang sedang dibuka; tombol **ZIP** di baris folder (atau "⬇ ZIP folder ini" untuk folder yang sedang dibuka) mengunduh arsip `.zip` — ingat, tanpa kompresi (STORE), jadi ukurannya sebesar aslinya.
+- **Files** — root default adalah `$HOME`. Ganti dengan env `KEINODE_ROOT=/path/tertentu`. Upload di MVP bersifat **raw-body**: klien mengirim isi file apa adanya dengan nama di query `?name=nama-file` (bukan multipart/form-data). Kolom **Cari** mencari nama file/folder secara rekursif dari folder yang sedang dibuka; tombol **ZIP** di baris folder (atau "ZIP folder ini" untuk folder yang sedang dibuka) mengunduh arsip `.zip` — ingat, tanpa kompresi (STORE), jadi ukurannya sebesar aslinya.
 - **Tema** — tombol matahari/bulan di kanan atas header. Pilihan tema disimpan di browser (per perangkat), bukan di server.
-- **Processes** — contoh mendaftarkan server Node lain: nama `webku`, command `["node","server.js"]`. Centang **Autostart** (atau tombol toggle di baris proses) agar proses itu ikut jalan setiap KeiNode boot.
+- **Panel Server** — contoh mendaftarkan server Node lain: nama `webku`, command `["node","server.js"]`. Centang **Autostart** (atau tombol toggle di kartu server) agar proses itu ikut jalan setiap KeiNode boot.
 - **Apps** — kartu katalog dengan status live: badge hasil probe/registry saat halaman dimuat (tombol Refresh untuk cek ulang). App *managed* (File Server Python) punya tombol Start/Stop; app *detected* (9Router) hanya dimonitor; app *planned* belum bisa apa-apa dan memang ditampilkan begitu.
 - **Terminal** — klik "Hubungkan", lalu ketuk/klik layar terminal dan ketik langsung (di HP, ketukan membuka keyboard). Bar tombol di atas layar menyediakan Esc, Tab, Ctrl/Alt *sticky* (ketuk, lalu ketik hurufnya), panah, Home/End/PgUp/PgDn, dan simbol yang tidak ada di keyboard HP. Tombol A−/A+ mengatur ukuran font (tersimpan di browser), Salin menyalin teks terpilih, Tempel mengirim isi clipboard ke shell. Ukuran terminal menyesuaikan layar secara otomatis (termasuk saat HP dirotasi). Klik "Putuskan" untuk menutup shell.
 - **Tunnel** — buka tab Tunnel, baca kotak peringatannya, lalu tekan "Start Tunnel". URL publik tampil begitu status berubah jadi `online`; bagikan hanya ke orang yang dipercaya, dan tekan "Stop Tunnel" bila sudah selesai. Bila cloudflared belum terpasang, tab ini menampilkan perintah install-nya dan tombol Start nonaktif.
-- **Log** — tombol ikon dokumen di header membuka view Log: pilih sumber (Server / Tunnel / Insiden) dan jumlah baris, aktifkan auto-refresh bila mau memantau, Download untuk menyimpan baris yang tampil sebagai `.txt`, dan "Bersihkan log" (khusus log server) untuk mengosongkan `data/keinode.log`.
-- **Pengaturan** — tombol ikon gear di header: ganti password (di section Akun), Mode LAN + info server, Export Backup JSON, hapus riwayat grafik / semua catatan (zona berbahaya, selalu dengan konfirmasi), dan Logout semua sesi (di section Sesi).
+- **Log** — tombol ikon dokumen di header (atau menu Lainnya / drawer) membuka view Log: pilih sumber (Server / Tunnel / Insiden) dan jumlah baris, aktifkan auto-refresh bila mau memantau, Download untuk menyimpan baris yang tampil sebagai `.txt`, dan "Bersihkan log" (khusus log server) untuk mengosongkan `data/keinode.log`.
+- **Pengaturan** — tombol ikon gear di header (atau menu Lainnya / drawer): ganti password (di section Akun), Mode LAN + info server, Export Backup JSON, hapus riwayat grafik / semua catatan (zona berbahaya, selalu dengan konfirmasi), dan Logout semua sesi (di section Sesi).
+- **Bantuan** — tombol ikon tanda tanya di header (atau menu Lainnya / drawer): panduan per fitur, pencarian bantuan, dan Pemecahan Masalah (termasuk jalur pemulihan lupa password).
 - **Ganti password** — di view Pengaturan, section "Akun". Setelah ganti, perangkat/sesi lain harus login ulang dengan password baru.
 
 Konfigurasi lewat environment variable: `PORT` (default 8080), `KEINODE_HOST` (default `127.0.0.1`), `KEINODE_ROOT`, `KEINODE_CONFIG_DIR`, `KEINODE_DATA_DIR`.
 
-## 🗂️ Struktur Project
+---
+
+## Struktur Project
 
 ```
 keinode/
@@ -376,15 +429,19 @@ keinode/
   keinode            CLI start/stop/status/logs
 ```
 
-## 🧪 Tes
+---
+
+## Tes
 
 ```bash
 npm test
 ```
 
-Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lalu memeriksa alur setup → login → status (termasuk field device & network) → files → processes (termasuk persistensi flag autostart) → tunnel (tanpa auth 401; start menjawab jujur sesuai ada/tidaknya cloudflared di environment tes) → App Center (katalog per kind; start app belum terpasang ditolak; File Server Python di-start → port 8000 harus menjawab → di-stop) → installer v0.11.0 (katalog installable + immich absen; install-status awal; seluruh jalur validasi install: id tak dikenal, tanpa/di bawah minimum password, stage Nextcloud tidak valid/melompat; unit extractZip anti zip-slip) → watchdog (persistensi flag, endpoint insiden, unit-test logika backoff/jendela) → riwayat (401 tanpa auth + shape) → Papan Tempel (CRUD) → Jadwal Tugas (CRUD + validasi) → wake lock (dua bentuk jawaban jujur) → Mode LAN (persistensi di settings.json) → galeri (shape + root kosong) → pencarian file (substring, case-insensitive, jail) → ZIP (magic `PK`, isi folder & file tunggal) → restart tanpa auth (401) → aset frontend (penanganan tema `keinode-theme` + navbar melayang `floatingNav` ada di HTML) → info sistem → log viewer (3 sumber + penolakan source asing & clear non-server + clear server) → export backup (kunci data + definisi-saja) → hapus riwayat → aset ikon Font Awesome (tersaji, tanpa emoji folder/file) → shape baterai (dua panggilan status berurutan + `getBattery()` dua kali, bentuk jujur di semua environment) → aset vendor xterm.js (tersaji, direferensikan HTML, renderer lama hilang) → ganti password → terminal WebSocket (upgrade tanpa auth ditolak 401; dengan auth, perintah `echo` harus kembali lewat frame WS; pesan resize JSON tidak merusak sesi; input diawali `{` non-JSON tetap diteruskan) → logout semua sesi (sesi lama 401, login lagi, sesi baru berfungsi). Total 138 pemeriksaan.
+Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lalu memeriksa alur setup → login → status (termasuk field device & network) → files → processes (termasuk persistensi flag autostart) → tunnel (tanpa auth 401; start menjawab jujur sesuai ada/tidaknya cloudflared di environment tes) → App Center (katalog per kind; start app belum terpasang ditolak; File Server Python di-start → port 8000 harus menjawab → di-stop) → installer v0.11.0 (katalog installable + immich absen; install-status awal; seluruh jalur validasi install: id tak dikenal, tanpa/di bawah minimum password, stage Nextcloud tidak valid/melompat; unit extractZip anti zip-slip) → watchdog (persistensi flag, endpoint insiden, unit-test logika backoff/jendela) → riwayat (401 tanpa auth + shape) → Papan Tempel (CRUD) → Jadwal Tugas (CRUD + validasi) → wake lock (dua bentuk jawaban jujur) → Mode LAN (persistensi di settings.json) → galeri (shape + root kosong) → pencarian file (substring, case-insensitive, jail) → ZIP (magic `PK`, isi folder & file tunggal) → restart tanpa auth (401) → aset frontend (penanganan tema `keinode-theme` + navbar melayang `floatingNav` ada di HTML) → info sistem → log viewer (3 sumber + penolakan source asing & clear non-server + clear server) → export backup (kunci data + definisi-saja) → hapus riwayat → aset ikon Font Awesome (tersaji, tanpa emoji folder/file) → shape baterai (dua panggilan status berurutan + `getBattery()` dua kali, bentuk jujur di semua environment) → aset vendor xterm.js (tersaji, direferensikan HTML, renderer lama hilang) → ganti password → terminal WebSocket (upgrade tanpa auth ditolak 401; dengan auth, perintah `echo` harus kembali lewat frame WS; pesan resize JSON tidak merusak sesi; input diawali `{` non-JSON tetap diteruskan) → logout semua sesi (sesi lama 401, login lagi, sesi baru berfungsi). Total 279 pemeriksaan.
 
-## 🗺️ Roadmap
+---
+
+## Roadmap
 
 ### Selesai
 
@@ -404,6 +461,7 @@ Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lal
 - [x] **v0.12.0** — cPanel mini: tab Hosting (situs statis per port, dikelola seperti cPanel)
 - [x] **v0.13.0** — Panel Server ala Pterodactyl: statistik live CPU/RAM per server, konsol stdin, template egg, backup per server, batas RAM lunak
 - [x] **v0.14.0** — Panel Server lanjutan: backup tersimpan + restore (retensi 5), env per server (tertutupi API), Edit Server, disk per server, sparkline riwayat konsol, ekstra konsol, picker folder, builder perintah + saran folder, Perintah Instal per server
+- [x] **v0.15.0** — Polesan: view Bantuan di dalam app (akordeon + pencarian + FAQ jujur), navbar dioptimalkan (dock 5 pill + sheet Lainnya), drawer hamburger berisi semua view, grid aksi kartu seragam, README di-restyle modern (diagram Mermaid + callout)
 
 ### Berikutnya
 
@@ -414,6 +472,18 @@ Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lal
 - **Immich** — tidak dapat dijalankan di Termux (butuh Docker + ekstensi database VectorChord + RAM ≥6GB). Bukti: `docs/app-installer-research.md`
 - **Jellyfin & Seafile** — tidak layak di Termux, tidak masuk katalog
 
-## 📄 Lisensi
+---
+
+## Lisensi
 
 MIT.
+
+---
+
+<div align="center">
+
+**KeiNode** — mini-server pribadi dari HP Android. Dibangun dari nol, zero dependency, semua kode bisa diaudit.
+
+[github.com/keika-sy/keinode](https://github.com/keika-sy/keinode)
+
+</div>
