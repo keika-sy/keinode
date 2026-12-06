@@ -301,10 +301,32 @@ npm test
 
 Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lalu memeriksa alur setup → login → status (termasuk field device & network) → files → processes (termasuk persistensi flag autostart) → tunnel (tanpa auth 401; start menjawab jujur sesuai ada/tidaknya cloudflared di environment tes) → App Center (katalog per kind; start app belum terpasang ditolak; File Server Python di-start → port 8000 harus menjawab → di-stop) → installer v0.11.0 (katalog installable + immich absen; install-status awal; seluruh jalur validasi install: id tak dikenal, tanpa/di bawah minimum password, stage Nextcloud tidak valid/melompat; unit extractZip anti zip-slip) → watchdog (persistensi flag, endpoint insiden, unit-test logika backoff/jendela) → riwayat (401 tanpa auth + shape) → Papan Tempel (CRUD) → Jadwal Tugas (CRUD + validasi) → wake lock (dua bentuk jawaban jujur) → Mode LAN (persistensi di settings.json) → galeri (shape + root kosong) → pencarian file (substring, case-insensitive, jail) → ZIP (magic `PK`, isi folder & file tunggal) → restart tanpa auth (401) → aset frontend (penanganan tema `keinode-theme` + navbar melayang `floatingNav` ada di HTML) → info sistem → log viewer (3 sumber + penolakan source asing & clear non-server + clear server) → export backup (kunci data + definisi-saja) → hapus riwayat → aset ikon Font Awesome (tersaji, tanpa emoji folder/file) → shape baterai (dua panggilan status berurutan + `getBattery()` dua kali, bentuk jujur di semua environment) → aset vendor xterm.js (tersaji, direferensikan HTML, renderer lama hilang) → ganti password → terminal WebSocket (upgrade tanpa auth ditolak 401; dengan auth, perintah `echo` harus kembali lewat frame WS; pesan resize JSON tidak merusak sesi; input diawali `{` non-JSON tetap diteruskan) → logout semua sesi (sesi lama 401, login lagi, sesi baru berfungsi). Total 138 pemeriksaan.
 
-## Roadmap (belum ada)
+## Roadmap
 
-- Wrapper APK Android (setelah MVP Termux stabil)
-- Vaultwarden sebagai installer eksperimental terpandu (riset: RISKY — tidak ada binary resmi & tidak ada di repo Termux; jangan one-click)
+### Selesai
+
+- [x] **v0.1** — MVP: dashboard monitoring (CPU/RAM/disk/baterai/jaringan), file manager terkurung (anti path traversal & symlink escape), manajer proses, katalog aplikasi, autentikasi first-run (scrypt, tanpa password default)
+- [x] **v0.2** — Terminal interaktif (PTY) + ganti password
+- [x] **v0.3** — Cloudflare Tunnel opt-in (tidak pernah menyala otomatis)
+- [x] **v0.4** — App Center hidup: deteksi 9Router, Python File Server terkelola, info perangkat, autostart proses
+- [x] **v0.5–v0.6** — Navbar melayang ala iOS, mode gelap, pencarian file, unduh ZIP, grafik riwayat, watchdog proses, galeri, unggah multi-file, papan catatan, penjadwal tugas, Mode LAN
+- [x] **v0.7** — Penampil log, halaman Pengaturan, ikon Font Awesome (tanpa emoji di UI), audit mobile menyeluruh (0px overflow)
+- [x] **v0.8** — Terminal xterm.js sungguhan + bar tombol mobile + mode Layar Penuh; sesi terminal tanpa batas waktu; perbaikan probe baterai
+- [x] **v0.9** — Polesan UI/UX menyeluruh: design token, toast (tanpa `alert()`), skeleton loading, status meter berwarna ambang
+- [x] **v0.10** — Backup & restore lengkap (ZIP, snapshot pra-restore, anti zip-slip, jadwal otomatis) + link berbagi per file (`/s/<token>`, TTL & batas unduh)
+- [x] **v0.11** — Installer aplikasi sungguhan: Filebrowser & Syncthing one-click, Nextcloud terpandu 3 tahap (PostgreSQL socket-only)
+- [x] **v0.11.1** — Hardening audit Top-5: rate limit login + scrypt async, sesi kedaluwarsa 7 hari, plafon zip-bomb, eskalasi SIGKILL stop proses (lihat `docs/audit-v0.11.0.md`)
+- [x] **v0.11.3** — Terminal 68dvh + panel Bantuan lipat; audit susulan: Top-5 terverifikasi fixed (lihat `docs/audit-v0.11.3.md`)
+
+### Berikutnya
+
+- [ ] **Hardening ronde 2** (dari audit v0.11.3): rekonsiliasi proses yatim saat server restart (N1), security headers (`nosniff`/`X-Frame-Options`), cek Origin untuk WebSocket & endpoint sensitif, perbaikan race `uninstall()` (N3)
+- [ ] **Vaultwarden** sebagai installer eksperimental terpandu (riset: RISKY — tidak ada binary resmi & tidak ada di repo Termux; jangan one-click)
+
+### Diputuskan tidak
+
+- **Immich** — tidak dapat dijalankan di Termux (butuh Docker + ekstensi database VectorChord + RAM ≥6GB). Bukti: `docs/app-installer-research.md`
+- **Jellyfin & Seafile** — tidak layak di Termux, tidak masuk katalog
 
 ## Lisensi
 
