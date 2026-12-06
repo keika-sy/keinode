@@ -1,16 +1,36 @@
-# KeiNode
+<div align="center">
 
-KeiNode adalah dashboard mini-server untuk HP Android: mengubah ponsel (lewat Termux) menjadi personal cloud kecil dan gateway untuk layanan AI di rumah sendiri. Project ini **ditulis dari nol** — bukan fork, bukan salinan project lain — dengan satu prinsip yang tidak ditawar: semua kode harus bisa dibaca dan diaudit oleh pemiliknya sendiri.
+# 🟨 KeiNode
 
-## Kenapa dari nol?
+**Mini-server pribadi untuk HP Android — ubah ponselmu jadi personal cloud kecil, langsung dari Termux.**
+
+[![Version](https://img.shields.io/badge/version-0.11.3-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
+[![License](https://img.shields.io/badge/license-MIT-FF90E8?style=for-the-badge&labelColor=17140f)](LICENSE)
+[![Node.js](https://img.shields.io/badge/Node.js-built--in_only-339933?style=for-the-badge&labelColor=17140f&logo=node.js&logoColor=white)](https://nodejs.org)
+[![Dependencies](https://img.shields.io/badge/dependencies-0-00C2A8?style=for-the-badge&labelColor=17140f)](package.json)
+[![Platform](https://img.shields.io/badge/platform-Termux_%C2%B7_Android-A4C639?style=for-the-badge&labelColor=17140f&logo=android&logoColor=white)](https://termux.dev)
+
+[✨ Fitur](#-fitur) · [📦 Instalasi](#-install-di-termux) · [🛡️ Keamanan](#️-model-keamanan) · [🗺️ Roadmap](#️-roadmap) · [📜 Changelog](#-changelog)
+
+</div>
+
+---
+
+KeiNode adalah dashboard mini-server untuk HP Android: memantau perangkat, mengelola file & proses, membuka terminal sungguhan, memasang aplikasi server, sampai membagikan file — semua dari browser HP. Project ini **ditulis dari nol** — bukan fork, bukan salinan project lain — dengan satu prinsip yang tidak ditawar: **semua kode harus bisa dibaca dan diaudit oleh pemiliknya sendiri.**
+
+## 💡 Kenapa dari nol?
 
 Server yang bisa menjalankan perintah, membaca file, dan membuka akses jaringan adalah server yang harus bisa diperiksa. Karena itu KeiNode:
 
-- **Zero dependency** — hanya memakai modul bawaan Node.js (`http`, `fs`, `path`, `os`, `crypto`, `child_process`). Tidak ada `node_modules`, tidak ada rantai pasok yang tidak jelas, dan sangat ringan untuk Termux.
-- **Tidak ada kode yang disamarkan (obfuscated)** — buka file apa pun, isinya terbaca.
-- **Tidak ada password default** — lihat model keamanan di bawah.
+- 🧩 **Zero dependency** — hanya modul bawaan Node.js (`http`, `fs`, `path`, `os`, `crypto`, `child_process`, `zlib`). Tidak ada `node_modules`, tidak ada rantai pasok yang tidak jelas, sangat ringan untuk Termux.
+- 🔍 **Tidak ada kode yang disamarkan (obfuscated)** — buka file apa pun, isinya terbaca.
+- 🔐 **Tidak ada password default** — akun pertama dibuat pemilik sendiri saat first-run (lihat [Model Keamanan](#️-model-keamanan)).
 
-## Changelog
+## 📜 Changelog
+
+<details>
+<summary><b>Riwayat versi lengkap (v0.1.0 – v0.11.3)</b> — klik untuk membuka</summary>
+
 
 ### v0.11.3
 
@@ -173,30 +193,25 @@ Delapan fitur baru sekaligus (semua zero-dependency, semua state baru di `data/`
 
 - MVP pertama: dashboard, file manager jailed, process manager, katalog Apps, CLI.
 
-## Fitur (v0.8.0)
+</details>
 
-- **View Log, view Pengaturan (Akun/Server/Data/Sesi/Tentang + export backup + logout semua sesi), dan ikon Font Awesome 6 Free yang dibenamkan lokal** — tiga pekerjaan v0.7.0, didokumentasikan lengkap di Changelog v0.7.0 di atas.
-- **Grafik riwayat, watchdog proses, wake lock, galeri foto, upload multi-file + progress, Papan Tempel, Jadwal Tugas, Mode LAN** — delapan fitur v0.6.0, didokumentasikan lengkap di Changelog v0.6.0 di atas (termasuk batasan jujurnya masing-masing).
+## ✨ Fitur
 
-- **Dashboard status** — hostname, platform, model perangkat + versi Android (bila `getprop` tersedia), CPU/load, RAM, disk, baterai (di Termux, lewat `termux-battery-status` bila tersedia), jaringan (IP lokal + SSID/IP WiFi lewat Termux:API bila tersedia), uptime. Auto-refresh 5 detik.
-- **Navigasi dock melayang + mode gelap** — navbar bawah melayang ala iOS (blur kaca, pill aktif) untuk ke-6 tab, dan tema terang/gelap yang bisa diganti dari header dan diingat browser. Detailnya di Changelog v0.5.0.
-- **Quick Actions** — kartu di Dashboard dengan tombol **Restart Server**: konfirmasi → server men-spawn penggantinya lalu keluar → halaman memuat ulang sendiri saat server baru menjawab.
-- **File manager berpenjara (jailed)** — jelajah, baca/edit file teks (maks 512KB), tulis, buat folder, rename, hapus, download, upload, **pencarian rekursif** berdasarkan nama, dan **download ZIP** (file atau seluruh folder, metode STORE tanpa kompresi). Semua path dijamin tetap di dalam root.
-- **Process manager sederhana** — daftarkan proses (command sebagai array, tanpa shell), start/stop/restart, lihat status & pid, dan baca log terakhir (±200 baris). Flag **autostart** per proses: proses bertanda autostart dijalankan otomatis setiap server KeiNode boot.
-- **App Center (tab Apps)** — katalog dengan status live: 9Router *dideteksi* (probe HTTP ke port 20128 → badge online/offline + tombol Buka bila online), File Server Python *dikelola* (Start/Stop beneran lewat process manager, port 8000), dan tiga app **bisa dipasang beneran** lewat installer v0.11.0 (lihat Changelog): Filebrowser (unduh binary resmi + verifikasi checksum, port 8082), Syncthing (`pkg install`, port 8384), Nextcloud (installer terpandu 3 tahap, port 8081). Immich tidak ada di katalog — tidak feasible di Termux, alasannya ditulis jujur di tab Apps & `docs/app-installer-research.md`. Tombol Refresh mem-probe ulang saat itu juga.
-- **CLI `keinode`** — `start`, `stop`, `status`, `logs`.
-- **Terminal interaktif (tab Terminal)** — WebSocket server buatan sendiri di `lib/terminal.js` (handshake + frame RFC 6455 secukupnya, hanya Node builtins). Upgrade wajib membawa cookie sesi yang valid; tanpa login ditolak `401` sebelum upgrade. Setiap koneksi mendapat satu shell sendiri (`cwd` = root file manager, `TERM=xterm-256color`), dan sesi tidak dibatasi waktu (keputusan pemilik, v0.8.3 — putuskan sendiri dari tombol Putuskan). Frontend-nya **xterm.js** (vendored lokal di `public/vendor/`, MIT — lihat Changelog v0.8.0): emulator terminal penuh dengan resize PTY sungguhan (pesan kontrol JSON `{"type":"resize",...}`), bar tombol ekstra HP (Esc/Tab/Ctrl & Alt sticky/panah/Home/End/PgUp/PgDn/simbol), pengatur ukuran font persisten, dan tombol Salin/Tempel clipboard.
-- **Ganti password** — form di tab Dashboard (section Pengaturan). Password lama diverifikasi ke hash scrypt, password baru (min 8) disimpan sebagai hash + salt baru, dan **semua sesi lain diputus**; sesi yang sedang dipakai tetap login.
-- **Cloudflare Tunnel (tab Tunnel)** — quick tunnel opt-in lewat `cloudflared` (perlu dipasang terpisah: `pkg install cloudflared`). Satu tombol Start menjalankan `cloudflared tunnel --url http://127.0.0.1:<PORT server> --no-autoupdate`; URL publik `https://<acak>.trycloudflare.com` muncul di dashboard (bisa dibuka & disalin) begitu cloudflared sendiri mengumumkannya. Tab ini menampilkan status (stopped/starting/online/error), versi cloudflared, dan 100 baris log terakhir cloudflared. **Peringatan:** tunnel membuat dashboard bisa diakses dari internet dan halaman login terbuka publik — pakai password yang kuat. Tunnel tidak menyimpan state di disk, tidak menyala otomatis, dan mati saat server berhenti.
+| Area | Yang bisa dilakukan |
+|---|---|
+| 📊 **Dashboard** | CPU / RAM / disk / baterai / jaringan / info perangkat, grafik riwayat 24 jam (sparkline), Quick Actions (Restart Server, Wake Lock, Mode LAN), Papan Tempel catatan |
+| 🗂️ **File Manager** | Jelajah, editor teks, upload multi-file + progress, pencarian rekursif, unduh ZIP, galeri foto — semuanya **terkurung (jailed)** anti `../` & symlink escape |
+| 💻 **Terminal** | xterm.js sungguhan (PTY + resize asli), bar tombol mobile (Esc/Tab/Ctrl sticky/panah/simbol), Layar Penuh, zoom font, Salin/Tempel, sesi tanpa batas waktu |
+| ⚙️ **Proses** | Register/start/stop/restart (SIGTERM → SIGKILL grup), autostart, **watchdog** (backoff + catatan insiden), Jadwal Tugas (harian/interval), log per proses |
+| 🧩 **App Center** | 9Router *terdeteksi* otomatis · Python File Server *terkelola* · **Filebrowser** & **Syncthing** one-click · **Nextcloud** installer terpandu 3 tahap — semua dengan verifikasi checksum |
+| 🌐 **Tunnel** | Cloudflare Tunnel **opt-in** (tidak pernah menyala sendiri), URL publik acak per sesi, log live |
+| 💾 **Backup & Restore** | Backup ZIP lengkap (config + data) sekali klik, restore dengan snapshot pra-restore, jadwal otomatis harian/mingguan (retensi 7) |
+| 🔗 **Link Berbagi** | Link publik per file `/s/<token>` dengan masa berlaku & batas unduh, bisa dicabut kapan pun, kegagalan selalu 404 generik |
+| 🎨 **UI** | Neobrutalism (krem, border tinta, bayangan keras, kuning #FFC900 + pink #FF90E8), dock melayang ala iOS, mode gelap, ikon Font Awesome lokal — **tanpa CDN, tetap jalan offline** |
 
-### Batasan terminal (jujur)
+> **Batasan jujur terminal:** shell diutamakan berjalan di PTY (perintah `script`); tanpa itu fallback pipe non-PTY (aplikasi full-screen tidak dijamin tampil benar dan resize tidak berpengaruh). Shell web sengaja bersih (`bash --norc`) — konfigurasi shell pribadi pemilik tidak dimuat dan tidak diubah. Terminal memberi akses shell penuh ke siapa pun yang login; jangan buka KeiNode ke jaringan yang tidak dipercaya.
 
-- Shell diutamakan berjalan di **PTY** memakai perintah `script` (util-linux — tersedia di Termux & Linux umumnya). Bila `script` tidak ada, fallback-nya shell langsung lewat pipe (**mode non-PTY**).
-- Di mode PTY, frontend kini emulator terminal penuh (xterm.js) dan resize ukuran diteruskan ke PTY sungguhan — aplikasi full-screen seperti `vim`/`top`/`nano`/`htop` tampil dan berfungsi sebagaimana mestinya. Di mode non-PTY tetap **tidak dijamin**: tanpa tty, aplikasi full-screen umumnya menolak jalan atau tampil rusak, dan resize tidak berpengaruh (tidak ada tty untuk diubah).
-- Shell yang dipakai terminal web sengaja bersih (`bash --norc`, fallback `zsh -f`/`sh`) dengan prompt sederhana `keinode:\w$` — konfigurasi shell login pemilik (mis. zsh + powerlevel10k) tidak dimuat di sini; shell Termux asli pemilik tidak diubah sama sekali.
-- Terminal ini memberi akses shell penuh ke siapa pun yang login — sama kuatnya dengan login itu sendiri. Jangan buka KeiNode ke jaringan yang tidak dipercaya.
-
-## Model keamanan
+## 🛡️ Model Keamanan
 
 - **First-run setup:** saat pertama jalan belum ada akun sama sekali. Pemilik membuat username + password (minimal 8 karakter) lewat halaman setup.
 - Password hanya disimpan sebagai **hash scrypt + salt** di `config/auth.json` (mode `0600`, masuk `.gitignore`). Password asli tidak pernah disimpan.
@@ -207,11 +222,11 @@ Delapan fitur baru sekaligus (semua zero-dependency, semua state baru di `data/`
 - File manager memakai pengecekan `realpath`: serangan `../` dan symlink yang menunjuk keluar root ditolak.
 - Proses yang didaftarkan dijalankan dengan `shell: false` — command harus berupa array `["node", "app.js"]`, bukan string shell.
 
-## Install di Termux
+## 📦 Install di Termux
 
 ```bash
 pkg install -y git nodejs
-git clone <repo-keinode-kamu> keinode
+git clone https://github.com/keika-sy/keinode.git keinode
 cd keinode
 chmod +x install.sh start.sh keinode
 ./install.sh
@@ -247,7 +262,7 @@ Agar KeiNode (dan proses-proses bertanda autostart) menyala sendiri setelah HP r
 
 Script boot menunggu jaringan sebentar, mengambil wake-lock (bila `termux-wake-lock` tersedia), lalu menjalankan `./keinode start` di `$HOME/keinode` (ubah variabel `KEINODE_DIR` di script bila project kamu di tempat lain). Tanpa app Termux:Boot, folder `~/.termux/boot` tidak pernah dieksekusi — tidak ada cara lain yang jujur di Android stok.
 
-## Pemakaian
+## 🕹️ Pemakaian
 
 - **Dashboard** — pantau kondisi HP server.
 - **Files** — root default adalah `$HOME`. Ganti dengan env `KEINODE_ROOT=/path/tertentu`. Upload di MVP bersifat **raw-body**: klien mengirim isi file apa adanya dengan nama di query `?name=nama-file` (bukan multipart/form-data). Kolom **Cari** mencari nama file/folder secara rekursif dari folder yang sedang dibuka; tombol **ZIP** di baris folder (atau "⬇ ZIP folder ini" untuk folder yang sedang dibuka) mengunduh arsip `.zip` — ingat, tanpa kompresi (STORE), jadi ukurannya sebesar aslinya.
@@ -262,7 +277,7 @@ Script boot menunggu jaringan sebentar, mengambil wake-lock (bila `termux-wake-l
 
 Konfigurasi lewat environment variable: `PORT` (default 8080), `KEINODE_HOST` (default `127.0.0.1`), `KEINODE_ROOT`, `KEINODE_CONFIG_DIR`, `KEINODE_DATA_DIR`.
 
-## Struktur project
+## 🗂️ Struktur Project
 
 ```
 keinode/
@@ -293,7 +308,7 @@ keinode/
   keinode            CLI start/stop/status/logs
 ```
 
-## Tes
+## 🧪 Tes
 
 ```bash
 npm test
@@ -301,7 +316,7 @@ npm test
 
 Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lalu memeriksa alur setup → login → status (termasuk field device & network) → files → processes (termasuk persistensi flag autostart) → tunnel (tanpa auth 401; start menjawab jujur sesuai ada/tidaknya cloudflared di environment tes) → App Center (katalog per kind; start app belum terpasang ditolak; File Server Python di-start → port 8000 harus menjawab → di-stop) → installer v0.11.0 (katalog installable + immich absen; install-status awal; seluruh jalur validasi install: id tak dikenal, tanpa/di bawah minimum password, stage Nextcloud tidak valid/melompat; unit extractZip anti zip-slip) → watchdog (persistensi flag, endpoint insiden, unit-test logika backoff/jendela) → riwayat (401 tanpa auth + shape) → Papan Tempel (CRUD) → Jadwal Tugas (CRUD + validasi) → wake lock (dua bentuk jawaban jujur) → Mode LAN (persistensi di settings.json) → galeri (shape + root kosong) → pencarian file (substring, case-insensitive, jail) → ZIP (magic `PK`, isi folder & file tunggal) → restart tanpa auth (401) → aset frontend (penanganan tema `keinode-theme` + navbar melayang `floatingNav` ada di HTML) → info sistem → log viewer (3 sumber + penolakan source asing & clear non-server + clear server) → export backup (kunci data + definisi-saja) → hapus riwayat → aset ikon Font Awesome (tersaji, tanpa emoji folder/file) → shape baterai (dua panggilan status berurutan + `getBattery()` dua kali, bentuk jujur di semua environment) → aset vendor xterm.js (tersaji, direferensikan HTML, renderer lama hilang) → ganti password → terminal WebSocket (upgrade tanpa auth ditolak 401; dengan auth, perintah `echo` harus kembali lewat frame WS; pesan resize JSON tidak merusak sesi; input diawali `{` non-JSON tetap diteruskan) → logout semua sesi (sesi lama 401, login lagi, sesi baru berfungsi). Total 138 pemeriksaan.
 
-## Roadmap
+## 🗺️ Roadmap
 
 ### Selesai
 
@@ -328,6 +343,6 @@ Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lal
 - **Immich** — tidak dapat dijalankan di Termux (butuh Docker + ekstensi database VectorChord + RAM ≥6GB). Bukti: `docs/app-installer-research.md`
 - **Jellyfin & Seafile** — tidak layak di Termux, tidak masuk katalog
 
-## Lisensi
+## 📄 Lisensi
 
 MIT.
