@@ -1,0 +1,778 @@
+'use strict';
+// Smoke test KeiNode — spawn server beneran di port tes dengan folder temp terisolasi.
+const { spawn } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const crypto = require('crypto');
+
+const PORT = 18099;
+const BASE = `http://127.0.0.1:${PORT}`;
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'keinode-test-'));
+const rootDir = path.join(tmp, 'root');
+const configDir = path.join(tmp, 'config');
+const dataDir = path.join(tmp, 'data');
+fs.mkdirSync(rootDir, { recursive: true });
+fs.writeFileSync(path.join(rootDir, 'hello.txt'), 'halo keinode');
+
+let passed = 0, failed = 0;
+function check(name, cond, extra = '') {
+  if (cond) { passed++; console.log(`PASS  ${name}`); }
+  else { failed++; console.log(`FAIL  ${name} ${extra}`); }
+}
+
+let cookie = '';
+async function req(method, p, body) {
+  const res = await fetch(BASE + p, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const setCookie = res.headers.get('set-cookie');
+  if (setCookie && setCookie.includes('keinode_session=')) cookie = setCookie.split(';')[0];
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, data };
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// --- Klien WebSocket mini (builtins saja) buat tes terminal ---
+function wsConnect(withAuth) {
+  return new Promise((resolve) => {
+    const headers = {
+      Connection: 'Upgrade', Upgrade: 'websocket',
+      'Sec-WebSocket-Key': crypto.randomBytes(16).toString('base64'),
+      'Sec-WebSocket-Version': '13',
+    };
+    if (withAuth && cookie) headers.Cookie = cookie;
+    const rq = http.request({ host: '127.0.0.1', port: PORT, path: '/ws/terminal', headers });
+    rq.on('upgrade', (res, socket) => resolve({ status: 101, socket }));
+    rq.on('response', (res) => { res.resume(); resolve({ status: res.statusCode, socket: null }); });
+    rq.on('error', () => resolve({ status: 0, socket: null }));
+    rq.end();
+  });
+}
+function wsSendText(socket, text) {
+  const payload = Buffer.from(text, 'utf8');
+  const mask = crypto.randomBytes(4);
+  let header;
+  if (payload.length < 126) header = Buffer.from([0x81, 0x80 | payload.length]);
+  else if (payload.length < 65536) { header = Buffer.alloc(4); header[0] = 0x81; header[1] = 0x80 | 126; header.writeUInt16BE(payload.length, 2); }
+  else { header = Buffer.alloc(10); header[0] = 0x81; header[1] = 0x80 | 127; header.writeBigUInt64BE(BigInt(payload.length), 2); }
+  const masked = Buffer.from(payload);
+  for (let i = 0; i < masked.length; i++) masked[i] ^= mask[i % 4];
+  socket.write(Buffer.concat([header, mask, masked]));
+}
+function wsCollector(socket) {
+  let buf = Buffer.alloc(0); let text = '';
+  socket.on('data', (d) => {
+    buf = Buffer.concat([buf, d]);
+    for (;;) {
+      if (buf.length < 2) break;
+      let len = buf[1] & 0x7f; let off = 2;
+      if (len === 126) { if (buf.length < 4) break; len = buf.readUInt16BE(2); off = 4; }
+      else if (len === 127) { if (buf.length < 10) break; len = Number(buf.readBigUInt64BE(2)); off = 10; }
+      if (buf.length < off + len) break;
+      const opcode = buf[0] & 0x0f;
+      const payload = buf.slice(off, off + len);
+      buf = buf.slice(off + len);
+      if (opcode === 1 || opcode === 0 || opcode === 2) text += payload.toString('utf8');
+    }
+  });
+  return { get text() { return text; } };
+}
+
+async function main() {
+  const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: String(PORT), KEINODE_ROOT: rootDir, KEINODE_CONFIG_DIR: configDir, KEINODE_DATA_DIR: dataDir },
+    stdio: 'pipe',
+  });
+  try {
+    // Tunggu server siap
+    let ready = false;
+    for (let i = 0; i < 50 && !ready; i++) {
+      try { const r = await req('GET', '/api/setup/status'); ready = r.status === 200; } catch { await sleep(200); }
+    }
+    check('server start & setup status', ready);
+
+    let r = await req('GET', '/api/setup/status');
+    check('awal: belum setup', r.data.setup === false);
+
+    r = await req('GET', '/api/status');
+    check('status tanpa login ditolak (428 belum setup)', r.status === 428);
+
+    r = await req('POST', '/api/setup', { username: 'keika', password: 'password-tes-kuat' });
+    check('setup berhasil', r.status === 200 && r.data.ok === true, JSON.stringify(r));
+
+    r = await req('GET', '/api/setup/status');
+    check('setelah setup: setup=true & authenticated', r.data.setup === true && r.data.authenticated === true);
+
+    // auth.json tidak boleh mengandung password plaintext
+    const authRaw = fs.readFileSync(path.join(configDir, 'auth.json'), 'utf8');
+    check('password tersimpan sebagai hash (bukan plaintext)', !authRaw.includes('password-tes-kuat') && authRaw.includes('hash'));
+
+    r = await req('POST', '/api/login', { username: 'keika', password: 'salah-password' });
+    check('login password salah ditolak', r.status === 400);
+    r = await req('POST', '/api/login', { username: 'keika', password: 'password-tes-kuat' });
+    check('login berhasil', r.status === 200 && r.data.ok === true);
+
+    r = await req('GET', '/api/status');
+    check('/api/status 200 + fields inti', r.status === 200 && !!r.data.hostname && !!r.data.memory && !!r.data.cpu && !!r.data.nodeVersion, JSON.stringify(r.data).slice(0, 200));
+
+    r = await req('GET', '/api/files?path=');
+    check('/api/files list root + hello.txt', r.status === 200 && r.data.entries.some((e) => e.name === 'hello.txt'), JSON.stringify(r.data).slice(0, 200));
+
+    r = await req('GET', '/api/files?path=' + encodeURIComponent('../'));
+    check('jail: ../ ke luar ditolak / aman', r.status === 400 || (r.status === 200 && r.data.path === ''));
+
+    r = await req('GET', '/api/files/read?path=hello.txt');
+    check('read file teks', r.status === 200 && r.data.content.includes('halo keinode'));
+
+    // Processes: daftar + start + list + stop
+    r = await req('POST', '/api/processes', { name: 'tidur', command: ['node', '-e', 'console.log("hi dari proses"); setTimeout(()=>{}, 30000)'] });
+    check('register proses', r.status === 201, JSON.stringify(r));
+    r = await req('POST', '/api/processes/start', { name: 'tidur' });
+    check('start proses', r.status === 200 && r.data.status === 'running' && !!r.data.pid, JSON.stringify(r.data));
+    // Poll sampai 5 detik: di perangkat sibuk, cold-start node + spawn bisa
+    // lebih lambat dari margin tetap (di HP Keika load 24, 600ms tidak cukup).
+    let logsOk = false;
+    for (let i = 0; i < 16 && !logsOk; i++) {
+      await sleep(300);
+      r = await req('GET', '/api/processes/logs?name=tidur');
+      logsOk = r.status === 200 && r.data.logs.join('\n').includes('hi dari proses');
+    }
+    check('logs proses tertangkap', logsOk, JSON.stringify(r.data));
+    r = await req('GET', '/api/processes');
+    check('list proses: running', r.status === 200 && r.data.some((x) => x.name === 'tidur' && x.status === 'running'));
+    r = await req('POST', '/api/processes/stop', { name: 'tidur' });
+    check('stop proses', r.status === 200);
+    await sleep(300);
+    r = await req('GET', '/api/processes');
+    check('list proses: stopped setelah stop', r.data.some((x) => x.name === 'tidur' && x.status === 'stopped'));
+
+    // --- v0.11.1 (audit temuan 5): stop() eskalasi SIGKILL ---
+    // Proses 'bandel' memasang handler SIGTERM (mengabaikannya): stop
+    // harus menunggu masa tenggang 3 detik, eskalasi SIGKILL ke grup,
+    // dan pid harus benar-benar mati. Satu-satunya cek lambat yang
+    // disengaja di suite ini.
+    r = await req('POST', '/api/processes', { name: 'bandel', command: ['node', '-e', 'process.on("SIGTERM",()=>{}); console.log("bandel siap"); setTimeout(()=>{},60000)'] });
+    check('stop-escalation: register proses anti-SIGTERM', r.status === 201, JSON.stringify(r).slice(0, 160));
+    r = await req('POST', '/api/processes/start', { name: 'bandel' });
+    const bandelPid = r.data.pid;
+    let bandelReady = false;
+    for (let i = 0; i < 16 && !bandelReady; i++) {
+      await sleep(300);
+      const lg = await req('GET', '/api/processes/logs?name=bandel');
+      bandelReady = lg.status === 200 && lg.data.logs.join('\n').includes('bandel siap');
+    }
+    const tStop = Date.now();
+    r = await req('POST', '/api/processes/stop', { name: 'bandel' });
+    const stopMs = Date.now() - tStop;
+    let pidAlive = false;
+    try { process.kill(bandelPid, 0); pidAlive = true; } catch { /* sudah mati */ }
+    check('stop-escalation: stop proses anti-SIGTERM selesai via SIGKILL (>=3s, <9s)', r.status === 200 && bandelReady && stopMs >= 2800 && stopMs < 9000, `stopMs=${stopMs} ready=${bandelReady}`);
+    const gbandel = await req('GET', '/api/processes');
+    const bandelEntry = (Array.isArray(gbandel.data) ? gbandel.data : []).find((x) => x.name === 'bandel');
+    check('stop-escalation: pid benar-benar mati + status stopped', !pidAlive && !!bandelEntry && bandelEntry.status === 'stopped', `alive=${pidAlive} entry=${JSON.stringify(bandelEntry || {})}`);
+    await req('DELETE', '/api/processes', { name: 'bandel' });
+
+    // --- Tunnel Cloudflare (v0.3.0) — hasil start bergantung environment, tes harus jujur dua-duanya ---
+    {
+      const res = await fetch(BASE + '/api/tunnel'); // tanpa cookie sama sekali
+      check('tunnel tanpa auth ditolak 401', res.status === 401, 'status=' + res.status);
+    }
+    r = await req('GET', '/api/tunnel');
+    check('tunnel dengan auth: shape installed/status/url/logs', r.status === 200 && typeof r.data.installed === 'boolean' && typeof r.data.status === 'string' && 'url' in r.data && Array.isArray(r.data.logs), JSON.stringify(r.data).slice(0, 200));
+    r = await req('POST', '/api/tunnel/start');
+    if (r.data.installed === false) {
+      check('tunnel start: jujur bila cloudflared tidak terpasang', r.status === 200 && r.data.ok === false && r.data.error === 'cloudflared-not-installed' && r.data.status === 'stopped', JSON.stringify(r.data).slice(0, 200));
+    } else {
+      const g = await req('GET', '/api/tunnel');
+      check('tunnel start: terpasang, server tetap merespons', r.status === 200 && g.status === 200 && typeof g.data.status === 'string', JSON.stringify(g.data).slice(0, 200));
+    }
+    r = await req('POST', '/api/tunnel/stop');
+    check('tunnel stop: 200 + status stopped', r.status === 200 && r.data.status === 'stopped' && !r.data.url, JSON.stringify(r.data).slice(0, 200));
+
+    // --- Status device + network (v0.4.0) — field wajib ada, nilai boleh null di non-Android ---
+    r = await req('GET', '/api/status');
+    check('status: field device + network ada', r.status === 200 && !!r.data.device && 'model' in r.data.device && 'androidVersion' in r.data.device && !!r.data.network && Array.isArray(r.data.network.interfaces) && 'wifi' in r.data.network, JSON.stringify(r.data).slice(0, 200));
+
+    // --- Baterai (v0.8.0): shape jujur + dua panggilan berurutan sama-sama
+    // menjawab (kegagalan probe tidak boleh menempel / crash). Di VM tidak
+    // ada termux-battery-status -> available:false + reason; di HP hasilnya
+    // boleh sukses — yang dicek bentuknya, bukan nilainya. ---
+    const battShape = (b) => !!b && typeof b.available === 'boolean' && (b.available ? ('percentage' in b && 'status' in b) : typeof b.reason === 'string');
+    const bs1 = await req('GET', '/api/status');
+    const bs2 = await req('GET', '/api/status');
+    check('battery: dua panggilan status berurutan -> shape valid dua-duanya', bs1.status === 200 && bs2.status === 200 && battShape(bs1.data.battery) && battShape(bs2.data.battery), JSON.stringify(bs2.data.battery || {}));
+    {
+      const { getBattery } = require('../lib/status');
+      const g1 = await getBattery();
+      const g2 = await getBattery();
+      check('battery: getBattery() dua kali berurutan -> shape valid, tidak crash', battShape(g1) && battShape(g2), JSON.stringify(g2));
+    }
+
+    // --- App Center v2 (v0.4.0) ---
+    r = await req('GET', '/api/apps');
+    const appsList = Array.isArray(r.data) ? r.data : [];
+    check('apps: setiap entri punya kind + status', appsList.length >= 4 && appsList.every((a) => typeof a.kind === 'string' && typeof a.status === 'string'), JSON.stringify(r.data).slice(0, 200));
+    const a9 = appsList.find((a) => a.id === '9router');
+    const apy0 = appsList.find((a) => a.id === 'python-fileserver');
+    const anc = appsList.find((a) => a.id === 'nextcloud');
+    check('apps: 9router detected, python-fileserver managed, nextcloud installable', !!a9 && a9.kind === 'detected' && (a9.status === 'online' || a9.status === 'offline') && !!apy0 && apy0.kind === 'managed' && (apy0.status === 'running' || apy0.status === 'stopped') && !!anc && anc.kind === 'installable' && anc.status === 'not-installed', JSON.stringify(r.data).slice(0, 300));
+
+    r = await req('POST', '/api/apps/nextcloud/start');
+    check('apps: start app belum terpasang ditolak', r.status === 400, JSON.stringify(r).slice(0, 200));
+
+    // --- Installer App Center (v0.11.0) — hanya jalur validasi yang diuji
+    // di sini (tanpa internet & tanpa pkg): job install beneran TIDAK
+    // pernah dimulai di env tes.
+    const afb = appsList.find((a) => a.id === 'filebrowser');
+    const ast = appsList.find((a) => a.id === 'syncthing');
+    check('installer: katalog memuat filebrowser(download) + syncthing(pkg) + nextcloud(staged), immich TIDAK ada',
+      !!afb && afb.kind === 'installable' && !!afb.install && afb.install.kind === 'download' && afb.status === 'not-installed'
+      && !!ast && ast.kind === 'installable' && !!ast.install && ast.install.kind === 'pkg'
+      && !!anc.install && anc.install.kind === 'staged'
+      && !appsList.some((a) => a.id === 'immich'),
+      JSON.stringify(r.data).slice(0, 300));
+
+    r = await req('GET', '/api/apps/install-status?id=filebrowser');
+    check('installer: install-status awal filebrowser = idle + belum terpasang + logTail array',
+      r.status === 200 && r.data.state === 'idle' && r.data.installed === false && Array.isArray(r.data.logTail), JSON.stringify(r.data).slice(0, 200));
+
+    r = await req('GET', '/api/apps/install-status?id=nextcloud');
+    check('installer: install-status nextcloud memuat stageStates 1-3 (semua idle)',
+      r.status === 200 && !!r.data.stages && [1, 2, 3].every((n) => r.data.stages[n] && r.data.stages[n].state === 'idle'), JSON.stringify(r.data).slice(0, 200));
+
+    r = await req('GET', '/api/apps/install-status?id=ngawur');
+    check('installer: install-status id tak dikenal -> 400', r.status === 400, JSON.stringify(r).slice(0, 160));
+
+    r = await req('POST', '/api/apps/install', { id: 'ngawur' });
+    check('installer: install id tak dikenal -> 400', r.status === 400, JSON.stringify(r).slice(0, 160));
+
+    r = await req('POST', '/api/apps/install', { id: 'filebrowser' });
+    check('installer: filebrowser tanpa adminPassword -> 400', r.status === 400, JSON.stringify(r).slice(0, 160));
+
+    r = await req('POST', '/api/apps/install', { id: 'filebrowser', adminPassword: 'pendek' });
+    check('installer: filebrowser password < 8 -> 400', r.status === 400, JSON.stringify(r).slice(0, 160));
+
+    r = await req('POST', '/api/apps/install', { id: 'filebrowser', adminPassword: 'sepuluh123' });
+    check('installer: filebrowser password 10 char -> 400 (aturan upstream min 12)', r.status === 400, JSON.stringify(r).slice(0, 160));
+
+    r = await req('POST', '/api/apps/install', { id: 'nextcloud' });
+    check('installer: nextcloud tanpa stage -> 400', r.status === 400, JSON.stringify(r).slice(0, 160));
+
+    r = await req('POST', '/api/apps/install', { id: 'nextcloud', stage: 9, adminPassword: 'password-kuat-tes' });
+    check('installer: nextcloud stage 9 -> 400', r.status === 400, JSON.stringify(r).slice(0, 160));
+
+    r = await req('POST', '/api/apps/install', { id: 'nextcloud', stage: 2 });
+    check('installer: nextcloud stage 2 sebelum stage 1 -> 400', r.status === 400, JSON.stringify(r).slice(0, 160));
+
+    r = await req('POST', '/api/apps/install', { id: 'nextcloud', stage: 3, adminPassword: 'password-kuat-tes' });
+    check('installer: nextcloud stage 3 sebelum stage 2 -> 400', r.status === 400, JSON.stringify(r).slice(0, 160));
+
+    r = await req('POST', '/api/apps/install', { id: '9router' });
+    check('installer: app detected (9router) tidak bisa diinstal -> 400', r.status === 400, JSON.stringify(r).slice(0, 160));
+
+    {
+      // Unit lib/zipread.extractZip (dipakai tahap 3 Nextcloud): strip
+      // segmen pertama + zip-slip ditolak.
+      const { createZip } = require('../lib/zip');
+      const { extractZip } = require('../lib/zipread');
+      const zdest = path.join(tmp, 'nc-extract');
+      const zbuf = createZip([
+        { name: 'nextcloud/occ', data: Buffer.from('#!/usr/bin/env php\n') },
+        { name: 'nextcloud/core/x.txt', data: Buffer.from('isi inti') },
+      ]);
+      const n = extractZip(zbuf, zdest, { stripFirstSegment: true });
+      check('installer: extractZip strip segmen "nextcloud/" menulis occ + core/x.txt',
+        n === 2 && fs.readFileSync(path.join(zdest, 'core', 'x.txt'), 'utf8') === 'isi inti' && fs.existsSync(path.join(zdest, 'occ')));
+      let slipOk = false;
+      try {
+        extractZip(createZip([{ name: 'nextcloud/../jahat.txt', data: Buffer.from('x') }]), path.join(tmp, 'nc-slip'), { stripFirstSegment: true });
+      } catch { slipOk = true; }
+      check('installer: extractZip menolak entri zip-slip', slipOk && !fs.existsSync(path.join(tmp, 'jahat.txt')));
+    }
+
+    {
+      // --- v0.11.1 (audit temuan 4): zip-bomb — header berbohong + plafon aktual ---
+      const zlib = require('zlib');
+      const { readZip, extractZip } = require('../lib/zipread');
+      const { createZip } = require('../lib/zip');
+      // Pembangun ZIP mentah yang bisa menulis ukuran deklarasi yang
+      // BERBOHONG (createZip biasa selalu jujur). CRC tidak diperiksa
+      // pembaca kita, jadi boleh 0.
+      function craftZip(entries) {
+        const locals = []; const centrals = []; let offset = 0;
+        for (const e of entries) {
+          const nameBuf = Buffer.from(e.name, 'utf8');
+          const lh = Buffer.alloc(30);
+          lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4);
+          lh.writeUInt16LE(e.method, 8); lh.writeUInt32LE(e.comp.length, 18);
+          lh.writeUInt32LE(e.uncompDeclared, 22); lh.writeUInt16LE(nameBuf.length, 26);
+          locals.push(lh, nameBuf, e.comp);
+          const ch = Buffer.alloc(46);
+          ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6);
+          ch.writeUInt16LE(e.method, 10); ch.writeUInt32LE(e.comp.length, 20);
+          ch.writeUInt32LE(e.uncompDeclared, 24); ch.writeUInt16LE(nameBuf.length, 28);
+          ch.writeUInt32LE(offset, 42);
+          centrals.push(ch, nameBuf);
+          offset += 30 + nameBuf.length + e.comp.length;
+        }
+        const cd = Buffer.concat(centrals);
+        const eo = Buffer.alloc(22);
+        eo.writeUInt32LE(0x06054b50, 0); eo.writeUInt16LE(entries.length, 8);
+        eo.writeUInt16LE(entries.length, 10); eo.writeUInt32LE(cd.length, 12);
+        eo.writeUInt32LE(offset, 16);
+        return Buffer.concat([...locals, cd, eo]);
+      }
+      const bombComp = zlib.deflateRawSync(Buffer.alloc(2 * 1024 * 1024)); // 2MB nol -> ±2KB
+      const lieZip = craftZip([{ name: 'bom.txt', method: 8, comp: bombComp, uncompDeclared: 100 }]);
+      let lieThrew = false;
+      try { readZip(lieZip); } catch { lieThrew = true; }
+      check('zip-bomb: header berbohong (deklarasi 100, aktual 2MB) -> readZip menolak', lieThrew);
+      let capMsg = '';
+      try { readZip(lieZip, { maxTotalUncompressed: 1024 * 1024 }); } catch (e) { capMsg = e.message; }
+      check('zip-bomb: maxOutputLength menahan inflate di plafon (pesan batas dekompresi)', capMsg.includes('melebihi batas dekompresi'), capMsg);
+      // Plafon kumulatif saat ekstraksi: dua entri STORE jujur @600KB, plafon 1MB.
+      const twoBig = createZip([
+        { name: 'a.bin', data: Buffer.alloc(600 * 1024, 0x61) },
+        { name: 'b.bin', data: Buffer.alloc(600 * 1024, 0x62) },
+      ]);
+      const cumDest = path.join(tmp, 'zip-cum');
+      let cumThrew = false;
+      try { extractZip(twoBig, cumDest, { maxTotalUncompressed: 1024 * 1024 }); } catch { cumThrew = true; }
+      check('zip-bomb: extractZip plafon kumulatif -> entri kedua tidak tertulis', cumThrew && fs.existsSync(path.join(cumDest, 'a.bin')) && !fs.existsSync(path.join(cumDest, 'b.bin')));
+    }
+
+    {
+      // --- v0.11.1 (audit temuan 2): PostgreSQL Nextcloud socket-only ---
+      // Resep hanya berjalan di HP; yang bisa dicek di sini adalah string
+      // konfigurasi yang dibangkitkan installer di kedua jalur start.
+      const instSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'installer.js'), 'utf8');
+      const listenCount = (instSrc.match(/listen_addresses=/g) || []).length;
+      check('installer: PostgreSQL socket-only — listen_addresses=\'\' di ncPgStart + start.sh (>=2 tempat)', listenCount >= 2, 'count=' + listenCount);
+    }
+
+    const { spawnSync } = require('child_process');
+    const hasPy = spawnSync('python3', ['--version']).status === 0;
+    if (!hasPy) {
+      check('apps: start python-fileserver (skip — python3 tidak ada di env tes, PASS jujur)', true);
+      check('apps: python-fileserver berhenti setelah stop (skip — python3 tidak ada)', true);
+    } else {
+      r = await req('POST', '/api/apps/python-fileserver/start');
+      let fsRunning = r.status === 200 && r.data.status === 'running';
+      let probeOk = false;
+      for (let i = 0; i < 25 && !(fsRunning && probeOk); i++) {
+        try { const pr = await fetch('http://127.0.0.1:8000/', { signal: AbortSignal.timeout(1000) }); if (pr.status > 0) probeOk = true; } catch { /* belum naik */ }
+        if (!fsRunning) { const g = await req('GET', '/api/apps'); const e = (Array.isArray(g.data) ? g.data : []).find((a) => a.id === 'python-fileserver'); fsRunning = !!e && e.status === 'running'; }
+        if (!(fsRunning && probeOk)) await sleep(200);
+      }
+      check('apps: start python-fileserver -> running + port 8000 menjawab', fsRunning && probeOk, JSON.stringify(r.data).slice(0, 200));
+      r = await req('POST', '/api/apps/python-fileserver/stop');
+      await sleep(400);
+      const g2 = await req('GET', '/api/apps');
+      const e2 = (Array.isArray(g2.data) ? g2.data : []).find((a) => a.id === 'python-fileserver');
+      check('apps: python-fileserver berhenti setelah stop', r.status === 200 && !!e2 && e2.status === 'stopped', JSON.stringify(e2 || {}));
+    }
+
+    // --- Autostart proses (v0.4.0) ---
+    r = await req('POST', '/api/processes', { name: 'auto1', command: ['node', '-e', 'setTimeout(()=>{},5000)'], autostart: true });
+    check('processes: autostart=true tersimpan saat register', r.status === 201 && r.data.autostart === true, JSON.stringify(r.data).slice(0, 200));
+    r = await req('PUT', '/api/processes', { name: 'auto1', autostart: false });
+    const gl = await req('GET', '/api/processes');
+    const auto1 = (Array.isArray(gl.data) ? gl.data : []).find((x) => x.name === 'auto1');
+    check('processes: toggle autostart via PUT tersimpan', r.status === 200 && r.data.autostart === false && !!auto1 && auto1.autostart === false, JSON.stringify(r.data).slice(0, 200));
+    await req('DELETE', '/api/processes', { name: 'auto1' });
+
+    // --- v0.6.0: watchdog flag + insiden ---
+    r = await req('POST', '/api/processes', { name: 'wd1', command: ['node', '-e', 'setTimeout(()=>{},5000)'], watchdog: true });
+    check('watchdog: flag tersimpan saat register', r.status === 201 && r.data.watchdog === true && r.data.restartCount === 0 && 'lastExit' in r.data, JSON.stringify(r.data).slice(0, 200));
+    r = await req('PUT', '/api/processes', { name: 'wd1', watchdog: false });
+    const gwd = await req('GET', '/api/processes');
+    const wd1 = (Array.isArray(gwd.data) ? gwd.data : []).find((x) => x.name === 'wd1');
+    check('watchdog: toggle via PUT tersimpan', r.status === 200 && r.data.watchdog === false && !!wd1 && wd1.watchdog === false, JSON.stringify(r.data).slice(0, 200));
+    await req('DELETE', '/api/processes', { name: 'wd1' });
+    r = await req('GET', '/api/processes/incidents');
+    check('incidents: endpoint mengembalikan array', r.status === 200 && Array.isArray(r.data), JSON.stringify(r.data).slice(0, 120));
+
+    // Logika murni watchdog (backoff + jendela) — di-unit-test langsung,
+    // TANPA menunggu crash beneran (itu flaky untuk smoke test).
+    {
+      const { watchdogLogic: wl } = require('../lib/processes');
+      const now = Date.now();
+      const within = [now - 1000, now - 2000];
+      const mixed = [now - 1000, now - wl.WATCHDOG_WINDOW_MS - 5000];
+      check('watchdog logic: backoff 5s/15s/30s', wl.nextBackoffDelay(0) === 5000 && wl.nextBackoffDelay(1) === 15000 && wl.nextBackoffDelay(2) === 30000 && wl.nextBackoffDelay(9) === 30000);
+      check('watchdog logic: hitung jendela 10 menit + give-up di 5', wl.countInWindow(within, now) === 2 && wl.countInWindow(mixed, now) === 1 && wl.shouldGiveUp([1, 2, 3, 4, 5].map((s) => now - s * 1000), now) === true && wl.shouldGiveUp(within, now) === false);
+    }
+
+    // --- v0.6.0: riwayat metrik ---
+    {
+      const res = await fetch(BASE + '/api/history'); // tanpa cookie
+      check('history tanpa auth ditolak 401', res.status === 401, 'status=' + res.status);
+    }
+    r = await req('GET', '/api/history');
+    check('history: shape {points: array}', r.status === 200 && Array.isArray(r.data.points), JSON.stringify(r.data).slice(0, 120));
+
+    // --- v0.6.0: Papan Tempel (notes CRUD) ---
+    r = await req('POST', '/api/notes', { text: 'catatan tes keinode' });
+    check('notes: buat catatan', r.status === 201 && !!r.data.id && r.data.text === 'catatan tes keinode', JSON.stringify(r).slice(0, 200));
+    const noteId = r.data.id;
+    r = await req('GET', '/api/notes');
+    check('notes: daftar berisi catatan baru', r.status === 200 && Array.isArray(r.data) && r.data.some((n) => n.id === noteId));
+    r = await req('POST', '/api/notes', { text: '   ' });
+    check('notes: teks kosong ditolak', r.status === 400, 'status=' + r.status);
+    r = await req('DELETE', '/api/notes/' + encodeURIComponent(noteId));
+    const gnotes = await req('GET', '/api/notes');
+    check('notes: hapus per id', r.status === 200 && !(gnotes.data || []).some((n) => n.id === noteId));
+    await req('POST', '/api/notes', { text: 'satu lagi' });
+    r = await req('DELETE', '/api/notes');
+    const gnotes2 = await req('GET', '/api/notes');
+    check('notes: hapus semua (clear)', r.status === 200 && Array.isArray(gnotes2.data) && gnotes2.data.length === 0);
+
+    // --- v0.6.0: Jadwal Tugas (schedules CRUD + validasi) ---
+    r = await req('POST', '/api/schedules', { name: 'tes jadwal', processName: 'tidur', mode: 'daily', time: '03:33' });
+    check('schedules: buat jadwal daily', r.status === 201 && !!r.data.id && r.data.mode === 'daily' && r.data.time === '03:33' && r.data.enabled === true, JSON.stringify(r).slice(0, 200));
+    const schedId = r.data.id;
+    r = await req('POST', '/api/schedules', { processName: 'proses-hantu', mode: 'daily', time: '03:33' });
+    check('schedules: proses tak dikenal ditolak', r.status === 400, 'status=' + r.status);
+    r = await req('POST', '/api/schedules', { processName: 'tidur', mode: 'interval', intervalMinutes: 2 });
+    check('schedules: interval < 5 menit ditolak', r.status === 400, 'status=' + r.status);
+    r = await req('PUT', '/api/schedules/' + encodeURIComponent(schedId), { enabled: false });
+    check('schedules: toggle enabled via PUT', r.status === 200 && r.data.enabled === false, JSON.stringify(r.data).slice(0, 160));
+    r = await req('DELETE', '/api/schedules/' + encodeURIComponent(schedId));
+    const gsched = await req('GET', '/api/schedules');
+    check('schedules: hapus jadwal', r.status === 200 && !(gsched.data || []).some((j) => j.id === schedId));
+
+    // --- v0.6.0: wake lock — perilaku jujur dua bentuk terdokumentasi ---
+    r = await req('GET', '/api/system/wakelock');
+    check('wakelock: GET shape {state}', r.status === 200 && ['unknown', 'locked', 'unlocked'].includes(r.data.state), JSON.stringify(r.data));
+    r = await req('POST', '/api/system/wakelock', { action: 'acquire' });
+    check('wakelock: POST acquire -> ok/state ATAU error termux-api-not-available', r.status === 200 && ((r.data.ok === true && r.data.state === 'locked') || (r.data.ok === false && r.data.error === 'termux-api-not-available')), JSON.stringify(r.data).slice(0, 200));
+
+    // --- v0.6.0: Mode LAN ---
+    r = await req('GET', '/api/system/lan');
+    check('lan: GET shape {lanMode, effectiveHost}', r.status === 200 && typeof r.data.lanMode === 'boolean' && typeof r.data.effectiveHost === 'string', JSON.stringify(r.data));
+    r = await req('POST', '/api/system/lan', { lanMode: true });
+    const glan = await req('GET', '/api/system/lan');
+    const settingsRaw = JSON.parse(fs.readFileSync(path.join(configDir, 'settings.json'), 'utf8'));
+    check('lan: POST true tersimpan (GET + file settings.json)', r.status === 200 && r.data.lanMode === true && glan.data.lanMode === true && settingsRaw.lanMode === true, JSON.stringify(r.data));
+    r = await req('POST', '/api/system/lan', { lanMode: false });
+    check('lan: POST false tersimpan lagi', r.status === 200 && r.data.lanMode === false);
+
+    // --- v0.6.0: galeri — di env tes root storage tidak ada: exists:false, items kosong, tidak crash ---
+    r = await req('GET', '/api/gallery');
+    check('gallery: shape roots (3) + total + items', r.status === 200 && Array.isArray(r.data.roots) && r.data.roots.length === 3 && typeof r.data.total === 'number' && Array.isArray(r.data.items), JSON.stringify(r.data).slice(0, 200));
+    check('gallery: root tidak ada -> exists:false + items kosong', r.data.roots.every((x) => x.exists === false) && r.data.total === 0 && r.data.items.length === 0, JSON.stringify(r.data).slice(0, 200));
+
+    // --- v0.5.0: pencarian file, ZIP download, restart auth, aset navbar/tema ---
+    fs.mkdirSync(path.join(rootDir, 'docs'), { recursive: true });
+    fs.writeFileSync(path.join(rootDir, 'docs', 'laporan-keinode.txt'), 'isi laporan keinode');
+
+    r = await req('GET', '/api/files/search?q=' + encodeURIComponent('laporan'));
+    check('search: menemukan file dari substring nama', r.status === 200 && Array.isArray(r.data.results) && r.data.results.some((x) => x.path === 'docs/laporan-keinode.txt' && x.type === 'file'), JSON.stringify(r.data).slice(0, 200));
+    r = await req('GET', '/api/files/search?q=' + encodeURIComponent('LAPORAN'));
+    check('search: case-insensitive', r.status === 200 && r.data.results.some((x) => x.path === 'docs/laporan-keinode.txt'));
+    r = await req('GET', '/api/files/search?q=x&path=' + encodeURIComponent('../'));
+    check('search: path ../ keluar jail ditolak', r.status === 400, 'status=' + r.status);
+
+    {
+      const zres = await fetch(BASE + '/api/files/zip?path=' + encodeURIComponent('docs'), { headers: { Cookie: cookie } });
+      const zbuf = Buffer.from(await zres.arrayBuffer());
+      check('zip folder: 200 + magic PK', zres.status === 200 && zbuf.length > 22 && zbuf[0] === 0x50 && zbuf[1] === 0x4b, 'status=' + zres.status + ' len=' + zbuf.length);
+      check('zip folder: berisi folder + file di dalamnya', zbuf.includes('docs/') && zbuf.includes('laporan-keinode.txt') && zbuf.includes('isi laporan keinode'));
+      // Simpan untuk verifikasi eksternal (unzip -l) oleh penguji manual
+      fs.writeFileSync(path.join(tmp, 'folder-docs.zip'), zbuf);
+      const fres = await fetch(BASE + '/api/files/zip?path=' + encodeURIComponent('hello.txt'), { headers: { Cookie: cookie } });
+      const fbuf = Buffer.from(await fres.arrayBuffer());
+      check('zip file tunggal: PK + nama file', fres.status === 200 && fbuf[0] === 0x50 && fbuf[1] === 0x4b && fbuf.includes('hello.txt'));
+    }
+
+    {
+      const res = await fetch(BASE + '/api/system/restart', { method: 'POST' }); // tanpa cookie
+      check('restart tanpa auth ditolak 401', res.status === 401, 'status=' + res.status);
+    }
+
+    {
+      const hres = await fetch(BASE + '/');
+      const html = await hres.text();
+      check('aset: HTML memuat penanganan tema (keinode-theme)', hres.status === 200 && html.includes('keinode-theme') && html.includes('themeToggle'));
+      check('aset: HTML memuat navbar melayang (floatingNav)', html.includes('floatingNav') && html.includes('floating-nav'));
+    }
+
+    // --- v0.7.0: info sistem, log viewer, export, hapus riwayat, ikon FA ---
+    r = await req('GET', '/api/system/info');
+    check('system/info: name + version + nodeVersion', r.status === 200 && r.data.name === 'KeiNode' && r.data.version === require('../package.json').version && !!r.data.nodeVersion, JSON.stringify(r.data).slice(0, 160));
+    {
+      const res = await fetch(BASE + '/api/logs?source=server'); // tanpa cookie
+      check('logs tanpa auth ditolak 401', res.status === 401, 'status=' + res.status);
+    }
+    r = await req('GET', '/api/logs?source=server&lines=100');
+    check('logs: source=server -> {source, lines: array}', r.status === 200 && r.data.source === 'server' && Array.isArray(r.data.lines), JSON.stringify(r.data).slice(0, 160));
+    r = await req('GET', '/api/logs?source=tunnel');
+    check('logs: source=tunnel -> lines array', r.status === 200 && Array.isArray(r.data.lines));
+    r = await req('GET', '/api/logs?source=incidents');
+    check('logs: source=incidents -> lines array', r.status === 200 && Array.isArray(r.data.lines));
+    r = await req('GET', '/api/logs?source=bogus');
+    check('logs: source tidak dikenal ditolak 400', r.status === 400, 'status=' + r.status);
+    r = await req('POST', '/api/logs/clear', { source: 'tunnel' });
+    check('logs: clear selain server ditolak 400', r.status === 400, 'status=' + r.status);
+    r = await req('POST', '/api/logs/clear', { source: 'server' });
+    const glog = await req('GET', '/api/logs?source=server');
+    check('logs: clear server -> ok + GET kosong', r.status === 200 && r.data.ok === true && glog.status === 200 && Array.isArray(glog.data.lines) && glog.data.lines.length === 0, JSON.stringify(glog.data).slice(0, 160));
+
+    r = await req('GET', '/api/settings/export');
+    check('export: JSON berisi processes/schedules/notes/settings', r.status === 200 && Array.isArray(r.data.processes) && Array.isArray(r.data.schedules) && Array.isArray(r.data.notes) && !!r.data.settings && typeof r.data.settings.lanMode === 'boolean' && !!r.data.historySummary, JSON.stringify(r.data).slice(0, 200));
+    check('export: proses hanya definisi (tanpa status/pid runtime)', (r.data.processes || []).every((d) => typeof d.name === 'string' && Array.isArray(d.command) && !('pid' in d) && !('status' in d)), JSON.stringify(r.data.processes).slice(0, 200));
+
+    {
+      const before = await req('GET', '/api/history');
+      const del = await req('DELETE', '/api/history');
+      const after = await req('GET', '/api/history');
+      check('history: DELETE mengosongkan titik', del.status === 200 && del.data.ok === true && Array.isArray(after.data.points) && after.data.points.length <= Math.min(1, (before.data.points || []).length), `before=${(before.data.points || []).length} after=${(after.data.points || []).length}`);
+    }
+
+    {
+      const hres = await fetch(BASE + '/');
+      const html = await hres.text();
+      const fres = await fetch(BASE + '/fa-icons.js');
+      const faJs = await fres.text();
+      const ares = await fetch(BASE + '/app.js');
+      const appJs = await ares.text();
+      check('ikon: fa-icons.js tersaji + memuat Font Awesome & faIcon', fres.status === 200 && faJs.includes('Font Awesome') && faJs.includes('faIcon') && faJs.includes('gauge-high'));
+      check('ikon: tidak ada emoji folder/file di index.html & app.js', !html.includes('📁') && !html.includes('📄') && !appJs.includes('📁') && !appJs.includes('📄'));
+      check('ikon: index.html memuat fa-icons.js + placeholder data-fa', html.includes('fa-icons.js') && html.includes('data-fa='));
+      // --- v0.7.2: regresi audit mobile (CSS anti-luber + target sentuh) ---
+      const cssres = await fetch(BASE + '/style.css');
+      const css = await cssres.text();
+      check('mobile: style.css memuat .proc-meta + .logview + overflow:auto pada pre', css.includes('.proc-meta') && css.includes('.logview') && css.includes('overflow:auto'));
+      check('mobile: target sentuh tombol kecil minimum 36px', css.includes('min-height:36px'));
+      check('mobile: app.js memakai .proc-meta untuk command proses', appJs.includes('proc-meta'));
+      // --- v0.9.0: upgrade UI/UX (token desain, toast, skeleton) ---
+      check('ui v0.9.0: style.css memuat token desain + toast + skeleton', css.includes('--sp-4') && css.includes('--ease-out') && css.includes('.toast') && css.includes('.skel-line') && css.includes('.empty-state'));
+      check('ui v0.9.0: index.html memuat wadah toast', html.includes('toastBox'));
+      check('ui v0.9.0: app.js memakai toast() dan tidak ada alert() tersisa', appJs.includes('function toast(') && !appJs.includes('alert('));
+      // --- v0.11.3: koreksi v0.11.2 — terminal besar 68dvh, bantuan tetap lipat ---
+      check('terminal v0.11.3: bantuan panel lipat + TERTUTUP secara default (teks tetap ada, di dalam #termHelp)', html.includes('id="termHelpToggle"') && html.includes('id="termHelp" class="term-help hidden"') && html.indexOf('Terminal sungguhan (xterm.js)') > html.indexOf('id="termHelp"'));
+      check('terminal v0.11.3: .term-screen tinggi 68dvh + lantai 340px, aturan flex on-terminal hilang', css.includes('height:68dvh') && css.includes('min-height:340px') && css.includes('.term-meta') && css.includes('.term-help') && !css.includes('body.on-terminal{') && !css.includes('height:min(50dvh,440px)'));
+      check('terminal v0.11.3: app.js tanpa toggle on-terminal, handler Bantuan tetap ada', !appJs.includes('on-terminal') && appJs.includes('termHelpToggle'));
+      // --- v0.8.0: xterm.js vendored lokal untuk terminal ---
+      check('xterm: index.html mereferensikan aset vendor lokal', html.includes('vendor/xterm.min.js') && html.includes('vendor/addon-fit.min.js') && html.includes('vendor/xterm.min.css'));
+      check('xterm: renderer lama hilang (tidak ada termOut/termInput)', !html.includes('termOut') && !html.includes('termInput') && !appJs.includes('termAppend'));
+      const xres = await fetch(BASE + '/vendor/xterm.min.js');
+      const xjs = await xres.text();
+      check('xterm: vendor/xterm.min.js tersaji + memuat Terminal', xres.status === 200 && xjs.includes('Terminal') && xjs.includes('xterm'), 'status=' + xres.status + ' len=' + xjs.length);
+      const fres2 = await fetch(BASE + '/vendor/addon-fit.min.js');
+      const fjs = await fres2.text();
+      check('xterm: vendor/addon-fit.min.js tersaji + memuat FitAddon', fres2.status === 200 && fjs.includes('FitAddon'), 'status=' + fres2.status);
+      const cres = await fetch(BASE + '/vendor/xterm.min.css');
+      const ccss = await cres.text();
+      check('xterm: vendor/xterm.min.css tersaji + memuat .xterm', cres.status === 200 && ccss.includes('.xterm'), 'status=' + cres.status);
+    }
+
+    // --- v0.10.0: Link Berbagi per file ---
+    r = await req('POST', '/api/shares', { path: 'hello.txt', ttlHours: 24 });
+    check('shares: buat link -> token 32 hex + url /s/', r.status === 201 && /^[0-9a-f]{32}$/.test(r.data.token || '') && r.data.url === '/s/' + r.data.token && r.data.status === 'aktif', JSON.stringify(r).slice(0, 200));
+    const shareToken = r.data.token;
+    {
+      const pres = await fetch(BASE + '/s/' + shareToken); // TANPA cookie — rute publik
+      const ptext = await pres.text();
+      check('shares: GET publik tanpa login -> 200 + isi file benar', pres.status === 200 && ptext.includes('halo keinode'), 'status=' + pres.status);
+    }
+    r = await req('GET', '/api/shares');
+    const sh1 = (Array.isArray(r.data) ? r.data : []).find((x) => x.token === shareToken);
+    check('shares: unduhan publik tercatat (downloads=1, status aktif)', !!sh1 && sh1.downloads === 1 && sh1.status === 'aktif', JSON.stringify(sh1 || {}));
+    r = await req('POST', '/api/shares', { path: 'hello.txt', maxDownloads: 1 });
+    const onceToken = r.data.token;
+    {
+      const g1 = await fetch(BASE + '/s/' + onceToken);
+      await g1.text();
+      const g2 = await fetch(BASE + '/s/' + onceToken);
+      await g2.text();
+      check('shares: maxDownloads=1 -> unduhan kedua 404', g1.status === 200 && g2.status === 404, `g1=${g1.status} g2=${g2.status}`);
+    }
+    r = await req('POST', '/api/shares', { path: 'hello.txt', ttlHours: 0 });
+    const expToken = r.data.token;
+    {
+      const g = await fetch(BASE + '/s/' + expToken);
+      await g.text();
+      const l = await req('GET', '/api/shares');
+      const es = (Array.isArray(l.data) ? l.data : []).find((x) => x.token === expToken);
+      check('shares: ttlHours=0 -> langsung kedaluwarsa (GET publik 404 + status)', g.status === 404 && !!es && es.status === 'kedaluwarsa', 'status=' + g.status);
+    }
+    r = await req('POST', '/api/shares', { path: 'hello.txt' });
+    const revToken = r.data.token;
+    r = await req('DELETE', '/api/shares/' + revToken);
+    {
+      const g = await fetch(BASE + '/s/' + revToken);
+      await g.text();
+      const l = await req('GET', '/api/shares');
+      const rs = (Array.isArray(l.data) ? l.data : []).find((x) => x.token === revToken);
+      check('shares: dicabut -> GET publik 404 + status dicabut', r.status === 200 && g.status === 404 && !!rs && rs.status === 'dicabut', 'status=' + g.status);
+    }
+    r = await req('POST', '/api/shares', { path: 'docs' });
+    check('shares: folder ditolak 400 (saran ZIP)', r.status === 400, 'status=' + r.status);
+    r = await req('POST', '/api/shares', { path: '../config/auth.json' });
+    check('shares: path traversal keluar jail ditolak 400', r.status === 400, 'status=' + r.status);
+
+    // --- v0.10.0: Backup lengkap, restore, jadwal backup otomatis ---
+    r = await req('GET', '/api/backup/list');
+    check('backup: list -> {backups: array, schedule: off}', r.status === 200 && Array.isArray(r.data.backups) && r.data.schedule === 'off', JSON.stringify(r.data).slice(0, 160));
+    r = await req('POST', '/api/backup/schedule', { schedule: 'daily' });
+    const settingsRaw2 = JSON.parse(fs.readFileSync(path.join(configDir, 'settings.json'), 'utf8'));
+    check('backup: jadwal daily tersimpan (respons + settings.json, lanMode tetap ada)', r.status === 200 && r.data.backupSchedule === 'daily' && settingsRaw2.backupSchedule === 'daily' && typeof settingsRaw2.lanMode === 'boolean', JSON.stringify(settingsRaw2));
+    r = await req('POST', '/api/backup/schedule', { schedule: 'kadang-kadang' });
+    check('backup: jadwal tidak dikenal ditolak 400', r.status === 400, 'status=' + r.status);
+    r = await req('POST', '/api/backup/schedule', { schedule: 'off' });
+    check('backup: jadwal dimatikan lagi', r.status === 200 && r.data.backupSchedule === 'off');
+    {
+      // Unit lib/backup: retensi 7 + resolveBackupFile anti-traversal.
+      const { createBackup } = require('../lib/backup');
+      const bDir = path.join(tmp, 'bk-unit');
+      const bk = createBackup({ configDir: path.join(bDir, 'config'), dataDir: path.join(bDir, 'data'), version: 'tes' });
+      fs.mkdirSync(path.join(bDir, 'data', 'backups'), { recursive: true });
+      for (let i = 0; i < 9; i++) fs.writeFileSync(path.join(bDir, 'data', 'backups', `keinode-backup-2026010${i}-000000.zip`), 'dummy');
+      bk.runAutoBackup();
+      check('backup: backup otomatis + retensi menjaga 7 terbaru', bk.listBackups().length === 7, 'count=' + bk.listBackups().length);
+      let travOk = false;
+      try { bk.resolveBackupFile('../auth.json'); } catch { travOk = true; }
+      check('backup: download-file nama traversal ditolak', travOk);
+    }
+    let backupBuf = null;
+    {
+      const bres = await fetch(BASE + '/api/backup/download', { headers: { Cookie: cookie } });
+      backupBuf = Buffer.from(await bres.arrayBuffer());
+      check('backup: download -> 200 + ZIP (PK) berisi manifest & config/auth.json', bres.status === 200 && backupBuf[0] === 0x50 && backupBuf[1] === 0x4b && backupBuf.includes('keinode-backup.json') && backupBuf.includes('config/auth.json'), 'status=' + bres.status + ' len=' + backupBuf.length);
+      const { readZip } = require('../lib/zipread');
+      const entries = readZip(backupBuf);
+      const man = JSON.parse(entries.find((e) => e.name === 'keinode-backup.json').data.toString('utf8'));
+      check('backup: manifest app=KeiNode + contents memuat data/notes.json', man.app === 'KeiNode' && Array.isArray(man.contents) && man.contents.includes('data/notes.json'), JSON.stringify(man).slice(0, 160));
+    }
+    {
+      // Round-trip restore: A masuk backup, B dibuat sesudahnya, restore
+      // harus mengembalikan A dan membuang B.
+      await req('POST', '/api/notes', { text: 'penanda-backup-A' });
+      const bres = await fetch(BASE + '/api/backup/download', { headers: { Cookie: cookie } });
+      const bufA = Buffer.from(await bres.arrayBuffer());
+      await req('POST', '/api/notes', { text: 'penanda-backup-B' });
+      const rres = await fetch(BASE + '/api/backup/restore', { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/zip' }, body: bufA });
+      const rdata = await rres.json().catch(() => ({}));
+      check('backup: restore -> 200 ok + restartRequired', rres.status === 200 && rdata.ok === true && rdata.restartRequired === true, 'status=' + rres.status + ' ' + JSON.stringify(rdata).slice(0, 160));
+      const gn = await req('GET', '/api/notes');
+      const texts = (Array.isArray(gn.data) ? gn.data : []).map((n) => n.text);
+      check('backup: sesudah restore catatan kembali ke isi backup (A ada, B hilang)', texts.includes('penanda-backup-A') && !texts.includes('penanda-backup-B'), JSON.stringify(texts));
+      check('backup: snapshot pre-restore dibuat di data/', fs.readdirSync(dataDir).some((n) => n.startsWith('pre-restore-')));
+    }
+    {
+      const { createZip } = require('../lib/zip');
+      const evil = createZip([
+        { name: 'keinode-backup.json', data: Buffer.from(JSON.stringify({ app: 'KeiNode', version: 'x', createdAt: new Date().toISOString(), contents: [] })) },
+        { name: '../evil.txt', data: Buffer.from('jahat') },
+      ]);
+      const eres = await fetch(BASE + '/api/backup/restore', { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/zip' }, body: evil });
+      await eres.text();
+      check('backup: entri zip-slip ditolak 400 + file jahat tidak tertulis', eres.status === 400 && !fs.existsSync(path.join(tmp, 'evil.txt')), 'status=' + eres.status);
+    }
+
+    // --- Ganti password (v0.2.0) ---
+    r = await req('POST', '/api/change-password', { currentPassword: 'bukan-password-nya', newPassword: 'password-baru-kuat' });
+    check('ganti password: password lama salah ditolak', r.status === 400, JSON.stringify(r));
+    r = await req('POST', '/api/change-password', { currentPassword: 'password-tes-kuat', newPassword: 'password-baru-kuat' });
+    check('ganti password: berhasil', r.status === 200 && r.data.ok === true, JSON.stringify(r));
+    r = await req('POST', '/api/login', { username: 'keika', password: 'password-tes-kuat' });
+    check('login password lama ditolak setelah ganti', r.status === 400);
+    r = await req('POST', '/api/login', { username: 'keika', password: 'password-baru-kuat' });
+    check('login password baru berhasil', r.status === 200 && r.data.ok === true);
+
+    // --- Terminal WebSocket (v0.2.0) ---
+    const noAuth = await wsConnect(false);
+    check('WS tanpa auth ditolak 401', noAuth.status === 401, 'status=' + noAuth.status);
+    if (noAuth.socket) noAuth.socket.destroy();
+
+    const authed = await wsConnect(true);
+    check('WS dengan auth tersambung (101)', authed.status === 101 && !!authed.socket, 'status=' + authed.status);
+    if (authed.socket) {
+      const col = wsCollector(authed.socket);
+      await sleep(800); // beri waktu shell + prompt siap
+      wsSendText(authed.socket, 'echo KEINODE-WS-OK\n');
+      let ok = false;
+      for (let i = 0; i < 40 && !ok; i++) { if (col.text.includes('KEINODE-WS-OK')) ok = true; else await sleep(200); }
+      check('WS terminal: echo KEINODE-WS-OK kembali', ok, JSON.stringify(col.text.slice(-300)));
+      // v0.8.0: pesan kontrol resize JSON tidak boleh merusak sesi —
+      // setelah resize, input biasa harus tetap sampai ke shell.
+      wsSendText(authed.socket, JSON.stringify({ type: 'resize', cols: 100, rows: 40 }));
+      await sleep(400);
+      wsSendText(authed.socket, 'echo KEINODE-RESIZE-OK\n');
+      let ok2 = false;
+      for (let i = 0; i < 40 && !ok2; i++) { if (col.text.includes('KEINODE-RESIZE-OK')) ok2 = true; else await sleep(200); }
+      check('WS terminal: resize JSON diterima, echo tetap jalan sesudahnya', ok2, JSON.stringify(col.text.slice(-300)));
+      // Input mentah yang diawali '{' (bukan JSON kontrol) tetap diteruskan ke shell.
+      wsSendText(authed.socket, 'echo {bukan-json}\n');
+      let ok3 = false;
+      for (let i = 0; i < 40 && !ok3; i++) { if (col.text.includes('{bukan-json}')) ok3 = true; else await sleep(200); }
+      check('WS terminal: input diawali { non-JSON tetap sampai ke shell', ok3, JSON.stringify(col.text.slice(-300)));
+      authed.socket.destroy();
+    } else {
+      check('WS terminal: echo KEINODE-WS-OK kembali', false, 'tidak ada socket');
+    }
+
+    // --- v0.7.0: logout semua sesi (paling akhir — memutus sesi tes) ---
+    r = await req('POST', '/api/logout-all');
+    check('logout-all: 200 ok', r.status === 200 && r.data.ok === true, JSON.stringify(r));
+    // Cookie lama di `cookie` sengaja TIDAK diperbarui di sini — req() hanya
+    // menimpa cookie bila ada Set-Cookie session baru; respons logout-all
+    // mengirim cookie kosong yang tidak cocok pola, jadi cookie lama tetap
+    // terkirim dan harus DITOLAK server.
+    r = await req('GET', '/api/status');
+    check('logout-all: sesi lama tidak berlaku lagi (401)', r.status === 401, 'status=' + r.status);
+    cookie = '';
+    r = await req('POST', '/api/login', { username: 'keika', password: 'password-baru-kuat' });
+    check('logout-all: login lagi berhasil', r.status === 200 && r.data.ok === true);
+    r = await req('GET', '/api/status');
+    check('logout-all: sesi baru berfungsi', r.status === 200 && !!r.data.hostname);
+
+    // --- v0.11.1 (audit temuan 3): sesi kedaluwarsa di server (unit) ---
+    // Modul auth dipakai langsung; umur sesi dimanipulasi lewat Date.now
+    // (login saat "8 hari lalu", validasi pada waktu nyata -> harus gugur).
+    {
+      const { createAuth } = require('../lib/auth');
+      const aDir = fs.mkdtempSync(path.join(tmp, 'auth-unit-'));
+      const a = createAuth(aDir);
+      a.setup('tester', 'password-tes-kuat');
+      const realNow = Date.now;
+      Date.now = () => realNow() - 8 * 24 * 3600 * 1000;
+      const oldToken = await a.login('tester', 'password-tes-kuat', '127.0.0.1');
+      Date.now = realNow;
+      const sessOld = a.getSession({ headers: { cookie: 'keinode_session=' + oldToken } });
+      check('auth: sesi berumur > 7 hari ditolak getSession (kedaluwarsa server-side)', sessOld === null);
+      const newToken = await a.login('tester', 'password-tes-kuat', '127.0.0.1');
+      const sessNew = a.getSession({ headers: { cookie: 'keinode_session=' + newToken } });
+      check('auth: sesi baru tetap valid', !!sessNew && sessNew.username === 'tester');
+    }
+
+    // --- v0.11.1 (audit temuan 1 & 8): rate limiting login + oracle timing ---
+    // SENGAJA paling akhir: lockout 30 detik untuk kunci (IP + 'keika')
+    // tidak boleh mengganggu cek lain — dan memang tidak ada cek lain
+    // sesudah blok ini.
+    {
+      const badPass = await req('POST', '/api/login', { username: 'keika', password: 'bukan-password-nya' });
+      const badUser = await req('POST', '/api/login', { username: 'hantu-tak-ada', password: 'bukan-password-nya' });
+      check('auth: pesan error login identik untuk password salah vs username tak dikenal', badPass.status === 400 && badUser.status === 400 && !!badPass.data.error && badPass.data.error === badUser.data.error, JSON.stringify([badPass.data, badUser.data]));
+      // Reset penghitung 'keika' (baru 1 gagal dari cek di atas) via login sukses.
+      const okLogin = await req('POST', '/api/login', { username: 'keika', password: 'password-baru-kuat' });
+      let s4 = 0;
+      for (let i = 0; i < 4; i++) s4 = (await req('POST', '/api/login', { username: 'keika', password: 'salah-lagi-' + i })).status;
+      const fifth = await req('POST', '/api/login', { username: 'keika', password: 'salah-lagi-5' });
+      check('auth: lockout — 4 gagal pertama 400, kegagalan ke-5 -> 429 + retryAfterSeconds', okLogin.status === 200 && s4 === 400 && fifth.status === 429 && typeof fifth.data.retryAfterSeconds === 'number' && fifth.data.retryAfterSeconds >= 1, `s4=${s4} fifth=${fifth.status} ${JSON.stringify(fifth.data)}`);
+      const during = await req('POST', '/api/login', { username: 'keika', password: 'password-baru-kuat' });
+      check('auth: password BENAR selama lockout tetap ditolak 429', during.status === 429, 'status=' + during.status);
+    }
+  } finally {
+    server.kill('SIGTERM');
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  console.log(`\nHasil: ${passed} PASS, ${failed} FAIL`);
+  process.exit(failed ? 1 : 0);
+}
+main().catch((e) => { console.error('Smoke test error:', e); process.exit(1); });

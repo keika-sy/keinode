@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KeiNode</title>
+<script>
+  // Terapkan tema SEBELUM paint pertama supaya tidak ada kedipan terang->gelap.
+  try { document.documentElement.dataset.theme = localStorage.getItem('keinode-theme') || 'light'; } catch (e) { document.documentElement.dataset.theme = 'light'; }
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;900&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="vendor/xterm.min.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="logo">KEI<span>NODE</span></div>
+  <div class="top-actions">
+    <button id="themeToggle" class="btn small iconbtn" title="Ganti tema terang/gelap" aria-label="Ganti tema">
+      <i data-fa="sun" class="ic ic-sun"></i>
+      <i data-fa="moon" class="ic ic-moon"></i>
+    </button>
+    <button id="logViewBtn" class="btn small iconbtn hidden" title="Lihat log" aria-label="Lihat log"><i data-fa="file-lines" class="ic"></i></button>
+    <button id="settingsBtn" class="btn small iconbtn hidden" title="Pengaturan" aria-label="Pengaturan"><i data-fa="gear" class="ic"></i></button>
+    <div id="userBox" class="hidden"><i data-fa="user" class="ic ic-inline"></i> <span id="userName"></span> <button id="logoutBtn" class="btn small"><i data-fa="right-from-bracket" class="ic ic-inline"></i> Logout</button></div>
+  </div>
+</header>
+
+<!-- Setup / Login -->
+<section id="authView" class="card auth-card hidden">
+  <h1 id="authTitle">Login</h1>
+  <p id="authHint" class="muted"></p>
+  <label>Username <input id="authUser" autocomplete="username"></label>
+  <label>Password <input id="authPass" type="password" autocomplete="current-password"></label>
+  <button id="authBtn" class="btn yellow">Masuk</button>
+  <p id="authError" class="error"></p>
+</section>
+
+<!-- App -->
+<main id="appView" class="hidden">
+
+  <section id="tab-dashboard" class="tabpage">
+    <div id="statusCards" class="grid"></div>
+    <div class="card">
+      <h3><i data-fa="clock" class="ic ic-inline"></i> Riwayat (1 jam terakhir)</h3>
+      <div class="hist-block">
+        <div class="row"><strong>CPU %</strong><span id="histCpuMeta" class="muted">memuat…</span></div>
+        <svg id="histCpu" class="spark" viewBox="0 0 300 60" preserveAspectRatio="none" aria-label="Grafik CPU"></svg>
+      </div>
+      <div class="hist-block">
+        <div class="row"><strong>RAM %</strong><span id="histRamMeta" class="muted">memuat…</span></div>
+        <svg id="histRam" class="spark" viewBox="0 0 300 60" preserveAspectRatio="none" aria-label="Grafik RAM"></svg>
+      </div>
+      <div class="hist-block">
+        <div class="row"><strong>Baterai %</strong><span id="histBattMeta" class="muted">memuat…</span></div>
+        <svg id="histBatt" class="spark" viewBox="0 0 300 60" preserveAspectRatio="none" aria-label="Grafik baterai"></svg>
+      </div>
+      <p class="muted">Sampel diambil tiap 30 detik dan disimpan di perangkat (maks 24 jam). Nilai yang tidak terbaca (mis. baterai tanpa Termux:API) digambar sebagai celah, bukan angka karangan.</p>
+    </div>
+    <div class="card">
+      <h3><i data-fa="bolt" class="ic ic-inline"></i> Quick Actions</h3>
+      <div class="row">
+        <button id="restartBtn" class="btn pink"><i data-fa="rotate-right" class="ic ic-inline"></i> Restart Server</button>
+        <span id="restartMsg" class="muted"></span>
+      </div>
+      <p class="muted">Restart menjalankan ulang proses KeiNode (proses baru di-spawn, lalu proses lama keluar). Dashboard akan memuat ulang sendiri begitu server menjawab lagi. Tunnel ikut berhenti — nyalakan lagi manual bila perlu.</p>
+      <h4>Wake Lock (Termux)</h4>
+      <div class="row">
+        <button id="wlLock" class="btn small yellow"><i data-fa="lock" class="ic ic-inline"></i> Kunci (Wake Lock)</button>
+        <button id="wlUnlock" class="btn small"><i data-fa="lock-open" class="ic ic-inline"></i> Lepas</button>
+        <span id="wlState" class="muted">memuat…</span>
+      </div>
+      <p class="muted">Wake lock menahan Android menidurkan Termux. Status di atas adalah <em>status asumsi (dari aksi terakhir di dashboard)</em> — Android tidak menyediakan cara menanyakan status aslinya.</p>
+      <h4>Mode LAN</h4>
+      <div class="row">
+        <button id="lanToggle" class="btn small">Mode LAN: …</button>
+        <span id="lanState" class="muted">memuat…</span>
+      </div>
+      <div id="lanUrlBox" class="lan-url hidden">
+        <span>Akses dari perangkat lain (WiFi yang sama):</span>
+        <strong id="lanUrl"></strong>
+        <button id="lanCopy" class="btn small">Salin alamat</button>
+      </div>
+      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Mode LAN membuat dashboard bisa diakses perangkat lain di WiFi yang sama (login tetap wajib). Matikan lagi bila selesai. Perubahan Mode LAN <strong>baru berlaku setelah restart server</strong> — pakai tombol Restart Server di atas setelah mengubahnya.</p>
+    </div>
+    <div class="card">
+      <h3><i data-fa="note-sticky" class="ic ic-inline"></i> Papan Tempel</h3>
+      <p class="muted">Tempel teks dari mana saja — tersimpan di KeiNode (maks 50 catatan), gampang disalin dari perangkat lain yang login.</p>
+      <label>Catatan baru <textarea id="noteText" rows="3" placeholder="Tempel / ketik teks di sini…" maxlength="10000"></textarea></label>
+      <button id="noteAdd" class="btn yellow">Simpan Catatan</button>
+      <p id="noteMsg"></p>
+      <div id="notesList"></div>
+    </div>
+  </section>
+
+  <section id="tab-terminal" class="tabpage hidden">
+    <div class="card term-card">
+      <div id="termWrap" class="term-wrap">
+      <div id="termScreen" class="term-screen"></div>
+      <div id="termKeys" class="term-keys">
+        <button class="tkey" data-k="esc">Esc</button>
+        <button class="tkey" data-k="tab">Tab</button>
+        <button class="tkey tmod" data-k="ctrl" aria-pressed="false">Ctrl</button>
+        <button class="tkey tmod" data-k="alt" aria-pressed="false">Alt</button>
+        <button class="tkey" data-k="up">↑</button>
+        <button class="tkey" data-k="down">↓</button>
+        <button class="tkey" data-k="left">←</button>
+        <button class="tkey" data-k="right">→</button>
+        <button class="tkey" data-k="home">Home</button>
+        <button class="tkey" data-k="end">End</button>
+        <button class="tkey" data-k="pgup">PgUp</button>
+        <button class="tkey" data-k="pgdn">PgDn</button>
+        <button class="tkey" data-k="pipe">|</button>
+        <button class="tkey" data-k="tilde">~</button>
+        <button class="tkey" data-k="slash">/</button>
+        <button class="tkey" data-k="dash">-</button>
+        <button class="tkey" data-k="underscore">_</button>
+        <button class="tkey" data-k="colon">:</button>
+        <button class="tkey" data-k="dot">.</button>
+      </div>
+      <div class="term-controls-main">
+        <button id="termConnect" class="btn yellow">Hubungkan</button>
+        <button id="termDisconnect" class="btn pink" disabled>Putuskan</button>
+      </div>
+      <div class="term-controls-sub">
+        <button id="termCtrlC" class="btn small">Ctrl+C</button>
+        <button id="termCopy" class="btn small"><i data-fa="copy" class="ic ic-inline"></i> Salin</button>
+        <button id="termPaste" class="btn small"><i data-fa="paste" class="ic ic-inline"></i> Tempel</button>
+        <button id="termFontDown" class="btn small" title="Perkecil font terminal">A−</button>
+        <button id="termFontUp" class="btn small" title="Perbesar font terminal">A+</button>
+        <button id="termFull" class="btn small"><i data-fa="expand" class="ic ic-inline"></i> Layar Penuh</button>
+      </div>
+      <div class="term-meta">
+        <span id="termStatus" class="muted term-status">belum tersambung</span>
+        <button id="termHelpToggle" class="term-help-toggle" type="button" aria-expanded="false" aria-controls="termHelp">Bantuan</button>
+      </div>
+      <div id="termHelp" class="term-help hidden">
+        <p class="muted">Terminal sungguhan (xterm.js): aplikasi full-screen seperti vim/top/nano/htop kini dirender penuh selama shell berjalan di mode PTY. Ketuk layar terminal untuk membuka keyboard di HP; bar tombol di bawah layar menggantikan tombol yang tidak ada di keyboard HP (Esc/Tab/Ctrl/Alt/panah). Tombol <strong>Layar Penuh</strong> membuat terminal memenuhi layar (bar tombol tetap di bawah). Ctrl &amp; Alt bersifat <em>sticky</em>: ketuk sekali, lalu ketik hurufnya (mis. Ctrl lalu C = Ctrl+C). Salin = pilih teks di layar lalu tombol Salin; Tempel membaca clipboard (izin browser diperlukan).</p>
+      </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-files" class="tabpage hidden">
+    <div class="card">
+      <div class="row"><strong>Path:</strong> <span id="filePath">/</span>
+        <button id="fileUp" class="btn small"><i data-fa="arrow-up" class="ic ic-inline"></i> Up</button>
+        <button id="mkdirBtn" class="btn small pink"><i data-fa="folder-plus" class="ic ic-inline"></i> Folder</button>
+        <button id="zipCurrentBtn" class="btn small"><i data-fa="file-zipper" class="ic ic-inline"></i> ZIP folder ini</button>
+        <label class="btn small yellow upload-label"><i data-fa="upload" class="ic ic-inline"></i> Upload <input id="uploadInput" type="file" multiple hidden></label>
+      </div>
+      <div id="uploadList"></div>
+      <div class="row">
+        <input id="searchInput" placeholder="Cari nama file/folder (rekursif dari folder ini)…" autocomplete="off" style="flex:1">
+        <button id="searchBtn" class="btn small yellow"><i data-fa="magnifying-glass" class="ic ic-inline"></i> Cari</button>
+        <button id="searchClear" class="btn small pink hidden"><i data-fa="xmark" class="ic ic-inline"></i> hasil pencarian</button>
+      </div>
+      <p id="searchInfo" class="muted hidden"></p>
+      <div class="row">
+        <button id="viewListBtn" class="btn small active"><i data-fa="list-ul" class="ic ic-inline"></i> Daftar</button>
+        <button id="viewGalleryBtn" class="btn small"><i data-fa="image" class="ic ic-inline"></i> Galeri</button>
+        <span class="muted">Galeri memindai folder foto standar Android (DCIM/Camera, Pictures, Screenshots).</span>
+      </div>
+      <div id="fileList"></div>
+      <div id="galleryView" class="hidden">
+        <div id="galleryRoots" class="row"></div>
+        <p id="galleryInfo" class="muted"></p>
+        <div id="galleryGrid" class="gal-grid"></div>
+        <div class="row" style="margin-top:10px"><button id="galleryMore" class="btn small yellow hidden">Muat lebih banyak</button></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3><i data-fa="link" class="ic ic-inline"></i> Link Berbagi</h3>
+      <div id="sharePanel" class="hidden">
+        <p>Bagikan file: <strong id="shareTarget"></strong></p>
+        <label>Kedaluwarsa
+          <select id="shareTtl">
+            <option value="1">1 jam</option>
+            <option value="24" selected>24 jam</option>
+            <option value="168">7 hari</option>
+            <option value="">Tanpa batas</option>
+          </select>
+        </label>
+        <label>Maks unduhan (kosongkan = tanpa batas) <input id="shareMaxDl" type="number" min="1" step="1" placeholder="tanpa batas"></label>
+        <div class="row">
+          <button id="shareCreate" class="btn yellow"><i data-fa="link" class="ic ic-inline"></i> Buat Link</button>
+          <button id="shareClose" class="btn small">Tutup</button>
+        </div>
+        <div id="shareResult" class="hidden">
+          <div class="row">
+            <input id="shareUrl" readonly style="flex:1">
+            <button id="shareCopy" class="btn small"><i data-fa="copy" class="ic ic-inline"></i> Salin</button>
+          </div>
+        </div>
+      </div>
+      <div id="shareList"><p class="muted">Memuat…</p></div>
+      <p class="muted">Link berbagi bersifat publik (tanpa login) dan hanya berfungsi selama server bisa dijangkau dari perangkat pembuka — lewat localhost, WiFi yang sama (Mode LAN), atau tunnel yang sedang aktif. Siapa pun yang memegang link bisa mengunduh file-nya sampai link dicabut / kedaluwarsa / kuota unduhannya habis.</p>
+    </div>
+    <div id="galleryOverlay" class="gal-overlay hidden">
+      <img id="galleryFull" alt="Foto ukuran penuh">
+      <div class="row">
+        <strong id="galleryName" style="color:#fff"></strong>
+        <a id="galleryDownload" class="btn small yellow" href="#"><i data-fa="download" class="ic ic-inline"></i> Download</a>
+        <button id="galleryClose" class="btn small pink">Tutup</button>
+      </div>
+      <p class="muted" style="color:#ddd">Pratinjau memakai file asli (belum ada thumbnail server-side) — foto besar bisa lambat dimuat.</p>
+    </div>
+    <div id="editorCard" class="card hidden">
+      <div class="row"><strong id="editorName"></strong>
+        <button id="editorSave" class="btn small yellow"><i data-fa="floppy-disk" class="ic ic-inline"></i> Simpan</button>
+        <button id="editorClose" class="btn small">Tutup</button></div>
+      <textarea id="editorText" rows="16" spellcheck="false"></textarea>
+    </div>
+  </section>
+
+  <section id="tab-processes" class="tabpage hidden">
+    <div class="card">
+      <h3><i data-fa="plus" class="ic ic-inline"></i> Tambah Proses</h3>
+      <label>Nama <input id="procName" placeholder="contoh: webku"></label>
+      <label>Command (JSON array) <input id="procCmd" placeholder='["node","app.js"]'></label>
+      <label>CWD (opsional) <input id="procCwd" placeholder=""></label>
+      <label class="checkrow"><input type="checkbox" id="procAutostart"> Autostart — jalankan otomatis saat KeiNode menyala</label>
+      <label class="checkrow"><input type="checkbox" id="procWatchdog"> Watchdog — restart otomatis bila proses mati sendiri (backoff 5/15/30 dtk, maks 5x per 10 menit)</label>
+      <button id="procAdd" class="btn yellow">Tambah</button>
+      <p class="muted">Upload file manager bersifat raw-body (bukan multipart) — lihat README. Proses dijalankan tanpa shell.</p>
+    </div>
+    <div id="procList"></div>
+    <div class="card">
+      <h3><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Insiden Terakhir</h3>
+      <div id="incidentList"><p class="muted">Memuat…</p></div>
+      <p class="muted">Catatan watchdog: proses yang mati sendiri, di-restart otomatis, atau menyerah (maks 5 restart per 10 menit).</p>
+    </div>
+    <div class="card">
+      <h3><i data-fa="calendar-days" class="ic ic-inline"></i> Jadwal Tugas</h3>
+      <div id="schedList"><p class="muted">Memuat…</p></div>
+      <h4>Tambah Jadwal</h4>
+      <label>Nama (opsional) <input id="schedName" placeholder="contoh: backup malam"></label>
+      <label>Proses <select id="schedProcess"></select></label>
+      <label>Mode
+        <select id="schedMode">
+          <option value="daily">Harian — pukul tertentu</option>
+          <option value="interval">Interval — tiap sekian menit</option>
+        </select>
+      </label>
+      <label id="schedTimeRow">Pukul (HH:MM) <input id="schedTime" type="time" value="07:30"></label>
+      <label id="schedIntervalRow" class="hidden">Interval (menit, min 5) <input id="schedInterval" type="number" min="5" step="1" value="60"></label>
+      <button id="schedAdd" class="btn yellow">Tambah Jadwal</button>
+      <p id="schedMsg"></p>
+      <p class="muted">Jadwal menjalankan proses terdaftar. Bila prosesnya sedang berjalan saat jadwal tiba, run itu dilewati.</p>
+    </div>
+    <div id="logCard" class="card hidden"><h3 id="logTitle">Logs</h3><pre id="logText"></pre></div>
+  </section>
+
+  <section id="tab-tunnel" class="tabpage hidden">
+    <div class="warnbox">
+      <strong><i data-fa="triangle-exclamation" class="ic ic-inline"></i> PERINGATAN — TUNNEL MEMBUKA AKSES DARI INTERNET</strong>
+      <p>Tunnel membuat dashboard ini bisa diakses dari internet. Halaman login akan terbuka publik — pastikan password kamu kuat. Tunnel mati otomatis saat server berhenti dan <strong>tidak menyala sendiri</strong> saat server start; menyalakannya selalu keputusan manual kamu.</p>
+    </div>
+    <div class="card">
+      <h3>Cloudflare Tunnel (Quick Tunnel)</h3>
+      <div class="row"><span class="muted">cloudflared:</span> <span id="tunInstalled">—</span></div>
+      <div class="row"><span class="muted">Status:</span> <span id="tunStatus" class="badge">—</span></div>
+      <div class="row" id="tunUrlRow"><span class="muted">URL publik:</span>
+        <a id="tunUrl" href="#" target="_blank" rel="noopener" class="hidden"></a>
+        <span id="tunNoUrl" class="muted">belum ada (tunnel belum online)</span>
+        <button id="tunCopy" class="btn small yellow hidden"><i data-fa="copy" class="ic ic-inline"></i> Salin URL</button>
+      </div>
+      <div id="tunNotInstalled" class="hidden">
+        <p><strong>cloudflared belum terpasang.</strong> Pasang dulu di Termux:</p>
+        <pre>pkg install cloudflared</pre>
+        <p class="muted">Setelah terpasang, muat ulang halaman ini — tombol Start akan aktif.</p>
+      </div>
+      <div class="row">
+        <button id="tunStart" class="btn yellow"><i data-fa="play" class="ic ic-inline"></i> Start Tunnel</button>
+        <button id="tunStop" class="btn pink"><i data-fa="stop" class="ic ic-inline"></i> Stop Tunnel</button>
+      </div>
+      <p id="tunMsg"></p>
+      <h4>Log cloudflared</h4>
+      <pre id="tunLogs">(belum ada log)</pre>
+    </div>
+  </section>
+
+  <section id="tab-apps" class="tabpage hidden">
+    <div class="row"><button id="appsRefresh" class="btn yellow"><i data-fa="rotate-right" class="ic ic-inline"></i> Refresh Status</button>
+      <span class="muted">Status di sini hasil probe/cek langsung — bukan label statis.</span></div>
+    <div id="appList" class="grid"></div>
+    <p class="muted">Immich tidak dapat dijalankan di Termux (butuh Docker + ekstensi database khusus) — detailnya di docs/app-installer-research.md.</p>
+  </section>
+
+  <section id="tab-log" class="tabpage hidden">
+    <div class="card">
+      <h3><i data-fa="file-lines" class="ic ic-inline"></i> Log</h3>
+      <div class="row">
+        <button class="btn small logsrc active" data-source="server">Server</button>
+        <button class="btn small logsrc" data-source="tunnel">Tunnel</button>
+        <button class="btn small logsrc" data-source="incidents">Insiden</button>
+        <label style="margin:0">Baris
+          <select id="logLinesSel" style="width:auto;margin:0">
+            <option value="100">100</option>
+            <option value="300" selected>300</option>
+            <option value="1000">1000</option>
+          </select>
+        </label>
+        <label class="checkrow" style="margin:0"><input type="checkbox" id="logAutoRefresh"> Auto-refresh 5 dtk</label>
+      </div>
+      <div class="row">
+        <button id="logDownload" class="btn small yellow"><i data-fa="download" class="ic ic-inline"></i> Download .txt</button>
+        <button id="logClear" class="btn small pink"><i data-fa="eraser" class="ic ic-inline"></i> Bersihkan log</button>
+        <span id="logMsg" class="muted"></span>
+      </div>
+      <p id="logNote" class="muted hidden"></p>
+      <div id="logEmpty" class="empty-state hidden"><i data-fa="file-lines" class="ic"></i><p>Belum ada baris log untuk sumber ini.</p></div>
+      <pre id="logViewPre" class="logview">(belum ada log)</pre>
+      <p class="muted">Log server berasal dari file <code>data/keinode.log</code>. Hanya log server yang bisa dibersihkan dari sini; log tunnel &amp; insiden bersifat catatan berjalan.</p>
+    </div>
+  </section>
+
+  <section id="tab-settings" class="tabpage hidden">
+    <div class="card">
+      <h3><i data-fa="user" class="ic ic-inline"></i> Akun</h3>
+      <p>Login sebagai: <strong id="setUserName">—</strong></p>
+      <h4>Ganti Password</h4>
+      <label>Password saat ini <input id="cpCurrent" type="password" autocomplete="current-password"></label>
+      <label>Password baru (min 8) <input id="cpNew" type="password" autocomplete="new-password"></label>
+      <button id="cpBtn" class="btn yellow">Ganti Password</button>
+      <p id="cpMsg"></p>
+    </div>
+    <div class="card">
+      <h3><i data-fa="server" class="ic ic-inline"></i> Server</h3>
+      <p id="setSysInfo" class="muted">memuat…</p>
+      <h4>Mode LAN</h4>
+      <div class="row">
+        <button id="setLanToggle" class="btn small">Mode LAN: …</button>
+        <span id="setLanState" class="muted">memuat…</span>
+      </div>
+      <div id="setLanUrlBox" class="lan-url hidden">
+        <span>Akses dari perangkat lain (WiFi yang sama):</span>
+        <strong id="setLanUrl"></strong>
+        <button id="setLanCopy" class="btn small">Salin alamat</button>
+      </div>
+      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Mode LAN membuat dashboard bisa diakses perangkat lain di WiFi yang sama (login tetap wajib). Perubahan <strong>baru berlaku setelah restart server</strong> (tombol Restart ada di Dashboard &gt; Quick Actions). Pengaturan ini sama dengan kontrol Mode LAN di Dashboard.</p>
+    </div>
+    <div class="card">
+      <h3><i data-fa="hard-drive" class="ic ic-inline"></i> Data</h3>
+      <div class="row">
+        <a id="exportBtn" class="btn yellow" href="/api/settings/export"><i data-fa="download" class="ic ic-inline"></i> Export Backup (JSON)</a>
+      </div>
+      <p class="muted">Backup berisi definisi proses, jadwal tugas, catatan Papan Tempel, pengaturan, dan ringkasan riwayat. Tidak termasuk password / data auth.</p>
+      <h4>Backup Lengkap &amp; Restore (ZIP)</h4>
+      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Backup lengkap berisi <strong>SELURUH config — termasuk hash password — dan seluruh data</strong> KeiNode. Simpan file-nya di tempat pribadi; siapa pun yang memegang file ini memegang seluruh isi server. Restore mengganti config &amp; data saat ini (kondisi sekarang otomatis disimpan dulu ke <code>data/pre-restore-*</code>) dan <strong>wajib restart server</strong> sesudahnya.</p>
+      <div class="row">
+        <a class="btn yellow" href="/api/backup/download"><i data-fa="download" class="ic ic-inline"></i> Unduh Backup Lengkap</a>
+        <label class="btn pink upload-label"><i data-fa="upload" class="ic ic-inline"></i> Restore dari file… <input id="restoreInput" type="file" accept=".zip,application/zip" hidden></label>
+      </div>
+      <h4>Backup Otomatis</h4>
+      <label>Jadwal backup otomatis
+        <select id="backupScheduleSel">
+          <option value="off">Mati</option>
+          <option value="daily">Harian</option>
+          <option value="weekly">Mingguan</option>
+        </select>
+      </label>
+      <p class="muted">Backup otomatis disimpan di <code>data/backups/</code> (7 file terbaru disimpan, sisanya dihapus).</p>
+      <div id="backupList"><p class="muted">Memuat…</p></div>
+      <h4>Zona berbahaya</h4>
+      <div class="row">
+        <button id="clearHistoryBtn" class="btn small pink"><i data-fa="trash" class="ic ic-inline"></i> Hapus riwayat grafik</button>
+        <button id="clearNotesBtn" class="btn small pink"><i data-fa="trash" class="ic ic-inline"></i> Hapus semua catatan</button>
+      </div>
+      <p id="dataMsg"></p>
+    </div>
+    <div class="card">
+      <h3><i data-fa="right-from-bracket" class="ic ic-inline"></i> Sesi</h3>
+      <p class="muted">Logout semua sesi memutuskan login di SEMUA perangkat/browser, termasuk sesi ini. Kamu harus login lagi setelahnya.</p>
+      <button id="logoutAllBtn" class="btn pink"><i data-fa="right-from-bracket" class="ic ic-inline"></i> Logout semua sesi</button>
+    </div>
+    <div class="card">
+      <h3><i data-fa="gear" class="ic ic-inline"></i> Tentang</h3>
+      <p id="aboutInfo" class="muted">memuat…</p>
+      <p><strong>KeiNode</strong> — HP Android (Termux) jadi mini server / personal cloud / AI gateway. Dibangun dari nol, zero dependency (hanya Node.js builtins), semua kode readable tanpa obfuscation.</p>
+      <p class="muted">Ikon: Font Awesome Free 6.5.2 (CC BY 4.0), dibenamkan lokal di <code>public/fa-icons.js</code>.</p>
+    </div>
+  </section>
+
+  <!-- Navbar melayang ala iOS (dock) — menggantikan baris tab lama di atas -->
+  <nav id="floatingNav" class="floating-nav" aria-label="Navigasi utama">
+    <button data-tab="dashboard" class="tab fnav active">
+      <i data-fa="gauge-high" class="ic"></i>
+      <span class="flabel">Dashboard</span>
+    </button>
+    <button data-tab="files" class="tab fnav">
+      <i data-fa="folder" class="ic"></i>
+      <span class="flabel">Files</span>
+    </button>
+    <button data-tab="terminal" class="tab fnav">
+      <i data-fa="terminal" class="ic"></i>
+      <span class="flabel">Terminal</span>
+    </button>
+    <button data-tab="processes" class="tab fnav">
+      <i data-fa="list-ul" class="ic"></i>
+      <span class="flabel">Processes</span>
+    </button>
+    <button data-tab="apps" class="tab fnav">
+      <i data-fa="table-cells-large" class="ic"></i>
+      <span class="flabel">Apps</span>
+    </button>
+    <button data-tab="tunnel" class="tab fnav">
+      <i data-fa="globe" class="ic"></i>
+      <span class="flabel">Tunnel</span>
+    </button>
+  </nav>
+</main>
+<!-- Toast: wadah notifikasi kecil pengganti alert() (diisi app.js: toast()) -->
+<div id="toastBox" class="toast-box" aria-live="polite"></div>
+<script src="vendor/xterm.min.js"></script>
+<script src="vendor/addon-fit.min.js"></script>
+<script src="fa-icons.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

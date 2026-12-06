@@ -1,0 +1,6 @@
+config/auth.json
+config/settings.json
+data/
+node_modules/
+*.log
+audit-shots/

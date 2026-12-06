@@ -1,0 +1,1170 @@
+'use strict';
+// Dashboard KeiNode — vanilla JS, fetch API saja.
+const $ = (id) => document.getElementById(id);
+let currentPath = '';
+let editorPath = '';
+let statusTimer = null;
+let historyTimer = null;
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtBytes = (n) => { if (n == null) return '—'; const u = ['B','KB','MB','GB','TB']; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return n.toFixed(1) + ' ' + u[i]; };
+
+// ---------- Toast (pengganti alert) ----------
+// Notifikasi kecil neobrutalism menumpuk di atas navbar melayang, hilang
+// sendiri ~3,5 detik. type: 'success' (kuning) | 'error' (pink) | 'info'
+// (kartu biasa). Konfirmasi destruktif TETAP memakai confirm() bawaan.
+function toast(msg, type = 'info') {
+  const box = $('toastBox');
+  if (!box) return;
+  const el = document.createElement('div');
+  el.className = 'toast' + (type !== 'info' ? ' ' + type : '');
+  const ic = type === 'error' ? 'triangle-exclamation' : type === 'success' ? 'check' : 'bolt';
+  el.innerHTML = faIcon(ic, 'ic ic-inline') + ' ' + esc(msg);
+  box.appendChild(el);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
+  setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 320); }, 3500);
+}
+
+// ---------- Keadaan kosong ----------
+// Ikon FA besar redup + satu baris arahan, menggantikan teks polos
+// "belum ada …" yang tersebar di tiap daftar.
+function emptyState(icon, text) {
+  return `<div class="empty-state">${faIcon(icon, 'ic')}<p>${esc(text)}</p></div>`;
+}
+
+// ---------- Auth ----------
+let currentUsername = '';
+async function checkAuth() {
+  const s = await api('/api/setup/status');
+  if (!s.authenticated) {
+    $('appView').classList.add('hidden'); $('userBox').classList.add('hidden');
+    $('logViewBtn').classList.add('hidden'); $('settingsBtn').classList.add('hidden');
+    $('authView').classList.remove('hidden');
+    $('authTitle').textContent = s.setup ? 'Login KeiNode' : 'Setup Pertama KeiNode';
+    $('authHint').textContent = s.setup ? 'Masuk dengan akun yang sudah dibuat.' : 'Belum ada akun. Buat username + password pertama (minimal 8 karakter). Password hanya disimpan sebagai hash.';
+    $('authBtn').textContent = s.setup ? 'Masuk' : 'Buat Akun & Masuk';
+    $('authBtn').onclick = async () => {
+      try {
+        await api(s.setup ? '/api/login' : '/api/setup', { method: 'POST', body: JSON.stringify({ username: $('authUser').value, password: $('authPass').value }) });
+        checkAuth();
+      } catch (e) { $('authError').textContent = e.message; }
+    };
+    return;
+  }
+  $('authView').classList.add('hidden'); $('appView').classList.remove('hidden'); $('userBox').classList.remove('hidden');
+  $('logViewBtn').classList.remove('hidden'); $('settingsBtn').classList.remove('hidden');
+  currentUsername = s.username || '';
+  $('userName').textContent = s.username;
+  if (!statusLoadedOnce) renderStatusSkeleton();
+  loadStatus(); loadFiles(''); loadProcesses(); loadApps();
+  loadHistory(); loadNotes(); loadWakelock(); loadLan(); loadShares();
+  clearInterval(statusTimer); statusTimer = setInterval(loadStatus, 5000);
+  // Riwayat cukup diambil tiap 30 detik (sesuai irama sampler di server).
+  clearInterval(historyTimer); historyTimer = setInterval(loadHistory, 30000);
+}
+$('logoutBtn').onclick = async () => { await api('/api/logout', { method: 'POST' }); location.reload(); };
+
+// ---------- Tema terang/gelap ----------
+// Tema awal sudah diterapkan script kecil di <head> (dari localStorage
+// 'keinode-theme'); tombol ini tinggal membaliknya + menyimpan pilihan.
+$('themeToggle').onclick = () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem('keinode-theme', next); } catch { /* mode privat dsb */ }
+};
+
+// ---------- Tabs & views ----------
+// Navbar bawah = 6 tab utama. Log & Pengaturan adalah VIEW tambahan yang
+// dibuka dari tombol ikon di header — saat keduanya aktif, tidak ada tab
+// navbar yang menyala; klik tab navbar mana pun kembali seperti biasa.
+function showView(name) {
+  document.querySelectorAll('.tabpage').forEach((x) => x.classList.add('hidden'));
+  $('tab-' + name).classList.remove('hidden');
+  if (name === 'tunnel') loadTunnel();
+  if (name === 'apps') loadApps();
+  if (name === 'files') loadShares();
+  if (name === 'processes') loadProcesses();
+  if (name === 'log') loadLogs();
+  if (name === 'settings') loadSettings();
+  // Terminal: kontainer baru saja terlihat — sesuaikan cols/rows xterm.
+  if (name === 'terminal' && typeof fitTerm === 'function') setTimeout(fitTerm, 60);
+}
+document.querySelectorAll('.tab').forEach((t) => t.onclick = () => {
+  document.querySelectorAll('.tab').forEach((x) => x.classList.remove('active'));
+  t.classList.add('active');
+  showView(t.dataset.tab);
+});
+$('logViewBtn').onclick = () => {
+  document.querySelectorAll('.tab').forEach((x) => x.classList.remove('active'));
+  showView('log');
+};
+$('settingsBtn').onclick = () => {
+  document.querySelectorAll('.tab').forEach((x) => x.classList.remove('active'));
+  showView('settings');
+};
+
+// ---------- Dashboard ----------
+// Kelas ambang meter: '' (pink) | 'warn' (amber) | 'hot' (merah).
+// Normal: warn >= 70%, hot >= 90%. Terbalik (baterai — yang bahaya justru
+// sisa kecil): warn <= 40%, hot <= 20%.
+function meterTone(pct, invert) {
+  if (invert) return pct <= 20 ? 'hot' : pct <= 40 ? 'warn' : '';
+  return pct >= 90 ? 'hot' : pct >= 70 ? 'warn' : '';
+}
+function statCard(title, big, sub, wide, icon, opts = {}) {
+  const m = /^(\d{1,3})%$/.exec(String(big));
+  const pct = m ? Math.min(100, Number(m[1])) : null;
+  const bar = m ? `<div class="meter"><div class="meter-fill ${meterTone(pct, opts.invert)}" style="width:${pct}%"></div></div>` : '';
+  const ic = icon ? faIcon(icon, 'ic ic-inline') + ' ' : '';
+  const dot = opts.dot ? '<span class="live-dot" title="Status terakhir berhasil dimuat"></span>' : '';
+  return `<div class="card stat${wide ? ' wide' : ''}"><div class="muted">${dot}${ic}${esc(title)}</div><div class="big">${esc(big)}</div>${bar}<div class="muted">${esc(sub || '')}</div></div>`;
+}
+// Skeleton kartu status selama /api/status pertama masih dalam perjalanan —
+// diganti data asli begitu jawaban pertama tiba (atau tetap bila gagal).
+let statusLoadedOnce = false;
+function renderStatusSkeleton() {
+  const one = (wide) => `<div class="card stat${wide ? ' wide' : ''}" aria-hidden="true"><div class="skel-line" style="width:38%"></div><div class="skel-line skel-big"></div><div class="skel-line" style="width:82%"></div></div>`;
+  $('statusCards').innerHTML = [one(true), one(true), one(false), one(false), one(false), one(false), one(true)].join('');
+}
+async function loadStatus() {
+  try {
+    const s = await api('/api/status');
+    const dev = s.device || {};
+    const devText = dev.model ? ` · ${dev.model}${dev.androidVersion ? ' · Android ' + dev.androidVersion : ''}` : '';
+    const ifs = [...((s.network && s.network.interfaces) || [])].sort((a, b) => {
+      const prio = (n) => n.startsWith('wlan') ? 0 : /^(rmnet|ccmni|eth)/.test(n) ? 1 : /^(tun|tap|wg|vpn)/.test(n) ? 9 : 5;
+      return prio(a.name) - prio(b.name);
+    });
+    const wifi = s.network && s.network.wifi;
+    const wifiOn = wifi && (wifi.ssid || wifi.ip);
+    const netBig = ifs.length ? ifs[0].address : (wifi && wifi.ip) || '—';
+    const netSub = [
+      ...ifs.map((i) => `${i.name}: ${i.address}`),
+      wifiOn ? `WiFi: ${wifi.ssid || ''}${wifi.ip ? ' · ' + wifi.ip : ''}` : 'WiFi: tidak terhubung',
+    ].filter(Boolean).join(' · ') || 'tidak tersedia di perangkat ini';
+    const cards = [
+      statCard('Host', s.hostname, `${s.platform}/${s.arch} · Node ${s.nodeVersion}${devText}`, true, 'server', { dot: true }),
+      statCard('Jaringan', netBig, netSub, true, 'wifi'),
+      statCard('CPU', s.cpu.usagePercent != null ? s.cpu.usagePercent + '%' : (s.cpu.loadavg[0] ?? 0).toFixed(2) + ' load', `${s.cpu.count} core · load ${(s.cpu.loadavg[0] ?? 0).toFixed(2)}${s.cpu.model ? ' · ' + s.cpu.model : ''}`, false, 'microchip'),
+      statCard('RAM', s.memory.usedPercent + '%', `${fmtBytes(s.memory.used)} / ${fmtBytes(s.memory.total)}`, false, 'memory'),
+      statCard('Disk', s.disk ? s.disk.usedPercent + '%' : '—', s.disk ? `${fmtBytes(s.disk.used)} / ${fmtBytes(s.disk.total)}` : 'tidak tersedia', false, 'hard-drive'),
+      statCard('Baterai', s.battery && s.battery.available ? (s.battery.percentage + '%') : '—', s.battery && s.battery.available ? `${s.battery.status || ''} ${s.battery.temperature != null ? '· ' + s.battery.temperature + '°C' : ''}` : (s.battery && s.battery.reason === 'termux-api-not-installed' ? 'Termux:API belum terpasang — pkg install termux-api + pasang app Termux:API' : 'tidak tersedia di perangkat ini'), false, 'battery-three-quarters', { invert: true }),
+      statCard('Uptime', Math.floor(s.uptimeSeconds / 3600) + ' jam', `proses KeiNode ${s.processUptimeSeconds}s`, true, 'clock'),
+    ];
+    $('statusCards').innerHTML = cards.join('');
+    if (!statusLoadedOnce) {
+      // Stagger masuk hanya untuk render pertama; polling berikutnya diam.
+      statusLoadedOnce = true;
+      $('statusCards').classList.add('stagger');
+      setTimeout(() => $('statusCards').classList.remove('stagger'), 800);
+    }
+  } catch (e) {
+    // Polling gagal (sesi habis dsb): titik status di kartu Host memerah.
+    const dot = document.querySelector('.live-dot');
+    if (dot) dot.classList.add('off');
+  }
+}
+
+// ---------- Riwayat / grafik (sparkline SVG, vanilla) ----------
+function drawSpark(svgId, metaId, points, key) {
+  const svg = $(svgId);
+  const meta = $(metaId);
+  const vals = points.filter((pt) => pt[key] != null);
+  if (vals.length < 2) { svg.innerHTML = ''; meta.textContent = 'belum ada data'; return; }
+  const W = 300, H = 60, PAD = 5;
+  let min = Math.min(...vals.map((pt) => pt[key]));
+  let max = Math.max(...vals.map((pt) => pt[key]));
+  if (max - min < 1) { max = min + 1; } // garis datar tetap tergambar di tengah rentang sempit
+  const t0 = points[0].t, t1 = points[points.length - 1].t || t0 + 1;
+  // Pecah jadi segmen per rangkaian nilai non-null (null = celah, bukan garis karangan).
+  const segs = [];
+  let cur = [];
+  for (const pt of points) {
+    if (pt[key] == null) { if (cur.length) segs.push(cur); cur = []; continue; }
+    const x = PAD + ((pt.t - t0) / Math.max(1, t1 - t0)) * (W - 2 * PAD);
+    const y = H - PAD - ((pt[key] - min) / (max - min)) * (H - 2 * PAD);
+    cur.push(x.toFixed(1) + ',' + y.toFixed(1));
+  }
+  if (cur.length) segs.push(cur);
+  svg.innerHTML = segs.filter((s) => s.length > 1).map((s) => `<polyline points="${s.join(' ')}" fill="none" stroke="#FF90E8" stroke-width="2" stroke-linejoin="round"/>`).join('');
+  const last = vals[vals.length - 1][key];
+  meta.textContent = `min ${min}% · maks ${max}% · terakhir ${last}%`;
+}
+async function loadHistory() {
+  try {
+    const d = await api('/api/history');
+    const cutoff = Date.now() - 60 * 60 * 1000;
+    const pts = (d.points || []).filter((pt) => pt.t >= cutoff);
+    drawSpark('histCpu', 'histCpuMeta', pts, 'cpuUsage');
+    drawSpark('histRam', 'histRamMeta', pts, 'ramPercent');
+    drawSpark('histBatt', 'histBattMeta', pts, 'batteryPercent');
+  } catch (e) { /* sesi habis dsb — abaikan */ }
+}
+
+// ---------- Wake Lock & Mode LAN (Quick Actions) ----------
+async function loadWakelock() {
+  try {
+    const d = await api('/api/system/wakelock');
+    $('wlState').textContent = `Status: ${d.state} (status asumsi — dari aksi terakhir di dashboard)`;
+  } catch { /* abaikan */ }
+}
+async function wakelockAction(action) {
+  try {
+    const d = await api('/api/system/wakelock', { method: 'POST', body: JSON.stringify({ action }) });
+    if (d.ok === false) { toast('Wake lock gagal: ' + (d.error === 'termux-api-not-available' ? 'perintah termux-wake-lock tidak ditemukan di perangkat ini' : d.error), 'error'); return; }
+    loadWakelock();
+  } catch (e) { toast(e.message, 'error'); }
+}
+$('wlLock').onclick = () => wakelockAction('acquire');
+$('wlUnlock').onclick = () => wakelockAction('release');
+
+let lanCurrent = false;
+function renderLan(d) {
+  lanCurrent = !!d.lanMode;
+  $('lanToggle').textContent = 'Mode LAN: ' + (d.lanMode ? 'ON' : 'OFF');
+  $('lanState').textContent = `host efektif sekarang: ${d.effectiveHost}${d.restartRequired ? ' — perubahan tersimpan, restart server untuk menerapkan' : ''}`;
+  // Alamat akses perangkat lain — ditampilkan HANYA saat server benar-benar
+  // sudah bind LAN (lanUrl dari server), lengkap dengan tombol salin.
+  const show = !!d.lanUrl;
+  for (const [box, url] of [['lanUrlBox', 'lanUrl'], ['setLanUrlBox', 'setLanUrl']]) {
+    const b = $(box);
+    if (!b) continue;
+    b.classList.toggle('hidden', !show);
+    if (show) $(url).textContent = d.lanUrl;
+  }
+}
+async function copyLanUrl() {
+  const url = $('lanUrl').textContent;
+  if (!url) return;
+  try { await navigator.clipboard.writeText(url); }
+  catch { await copyTextFallback(url); }
+  toast('Alamat LAN tersalin', 'success');
+}
+$('lanCopy').onclick = (e) => copyLanUrl(e.currentTarget);
+$('setLanCopy').onclick = (e) => copyLanUrl(e.currentTarget);
+async function loadLan() {
+  try { renderLan(await api('/api/system/lan')); } catch { /* abaikan */ }
+}
+$('lanToggle').onclick = async () => {
+  try { renderLan(await api('/api/system/lan', { method: 'POST', body: JSON.stringify({ lanMode: !lanCurrent }) })); }
+  catch (e) { toast(e.message, 'error'); }
+};
+
+// ---------- Papan Tempel ----------
+async function loadNotes() {
+  try {
+    const notes = await api('/api/notes');
+    $('notesList').innerHTML = notes.map((n) => `
+      <div class="note-item">
+        <div class="note-text">${esc(n.text)}</div>
+        <div class="row" style="margin-top:6px">
+          <span class="muted">${esc(new Date(n.createdAt).toLocaleString('id-ID'))}</span>
+          <button class="btn small yellow" data-note="copy" data-id="${esc(n.id)}">${faIcon('copy', 'ic ic-inline')} Salin</button>
+          <button class="btn small pink" data-note="del" data-id="${esc(n.id)}">${faIcon('trash', 'ic ic-inline')} Hapus</button>
+        </div>
+      </div>`).join('') || emptyState('note-sticky', 'Belum ada catatan. Tulis catatan pertama lewat kolom di atas.');
+    $('notesList').querySelectorAll('[data-note]').forEach((b) => b.onclick = async () => {
+      const note = notes.find((x) => x.id === b.dataset.id);
+      if (b.dataset.note === 'copy' && note) {
+        try { await navigator.clipboard.writeText(note.text); b.innerHTML = faIcon('check', 'ic ic-inline') + ' Tersalin'; setTimeout(() => { b.innerHTML = faIcon('copy', 'ic ic-inline') + ' Salin'; }, 1500); }
+        catch { prompt('Salin manual teks ini:', note.text); }
+      }
+      if (b.dataset.note === 'del' && confirm('Hapus catatan ini?')) {
+        try { await api('/api/notes/' + encodeURIComponent(b.dataset.id), { method: 'DELETE' }); } catch (e) { toast(e.message, 'error'); }
+        loadNotes();
+      }
+    });
+  } catch { /* abaikan */ }
+}
+$('noteAdd').onclick = async () => {
+  const text = $('noteText').value;
+  if (!text.trim()) { $('noteMsg').textContent = 'Teks masih kosong.'; $('noteMsg').className = 'error'; return; }
+  try {
+    await api('/api/notes', { method: 'POST', body: JSON.stringify({ text }) });
+    $('noteText').value = ''; $('noteMsg').textContent = 'Tersimpan.'; $('noteMsg').className = '';
+    loadNotes();
+  } catch (e) { $('noteMsg').textContent = e.message; $('noteMsg').className = 'error'; }
+};
+
+// ---------- Files ----------
+// Satu renderer baris dipakai daftar folder biasa DAN hasil pencarian,
+// supaya aksi (edit/download/zip/hapus + klik nama) konsisten di keduanya.
+// Hasil pencarian tidak punya field `name` terpisah — tampilkan path penuhnya.
+function fileRowHtml(e) {
+  const label = e.name || e.path;
+  return `
+    <div class="filerow">
+      <span class="name" data-path="${esc(e.path)}" data-type="${e.type}">${e.type === 'dir' ? faIcon('folder', 'ic ic-folder') : faIcon('file', 'ic ic-file')} ${esc(label)}</span>
+      <div class="filemeta">
+      <span class="muted">${e.type === 'file' ? fmtBytes(e.size) : ''}</span>
+      <span class="fileactions">
+        ${e.type === 'file' ? `<button class="btn small" data-act="edit" data-path="${esc(e.path)}">${faIcon('pen', 'ic ic-inline')} Edit</button>
+        <a class="btn small" href="/api/files/download?path=${encodeURIComponent(e.path)}">${faIcon('download', 'ic ic-inline')} Download</a>
+        <button class="btn small" data-act="share" data-path="${esc(e.path)}">${faIcon('link', 'ic ic-inline')} Bagikan</button>` : `<a class="btn small" href="/api/files/zip?path=${encodeURIComponent(e.path)}">${faIcon('file-zipper', 'ic ic-inline')} ZIP</a>`}
+        <button class="btn small pink" data-act="del" data-path="${esc(e.path)}">${faIcon('trash', 'ic ic-inline')} Hapus</button>
+      </span>
+      </div>
+    </div>`;
+}
+function bindFileRows() {
+  $('fileList').querySelectorAll('.name').forEach((el) => el.onclick = () => { clearSearch(); if (el.dataset.type === 'dir') loadFiles(el.dataset.path); else openEditor(el.dataset.path); });
+  $('fileList').querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
+    if (b.dataset.act === 'edit') openEditor(b.dataset.path);
+    if (b.dataset.act === 'share') openSharePanel(b.dataset.path);
+    if (b.dataset.act === 'del' && confirm('Hapus ' + b.dataset.path + '?')) { await api('/api/files/delete', { method: 'POST', body: JSON.stringify({ path: b.dataset.path }) }); loadFiles(currentPath); }
+  });
+}
+async function loadFiles(p) {
+  clearSearch();
+  const data = await api('/api/files?path=' + encodeURIComponent(p));
+  currentPath = data.path;
+  $('filePath').textContent = '/' + data.path;
+  $('fileList').innerHTML = data.entries.map(fileRowHtml).join('') || emptyState('folder', 'Folder ini kosong. Upload file atau buat folder baru untuk mulai.');
+  bindFileRows();
+}
+// ---------- Pencarian file (rekursif, dari folder yang sedang dibuka) ----------
+function clearSearch() {
+  $('searchClear').classList.add('hidden');
+  $('searchInfo').classList.add('hidden');
+}
+async function runSearch() {
+  const q = $('searchInput').value.trim();
+  if (!q) return;
+  try {
+    const data = await api('/api/files/search?q=' + encodeURIComponent(q) + '&path=' + encodeURIComponent(currentPath));
+    $('searchInfo').textContent = `${data.results.length} hasil untuk "${q}" di /${data.path}${data.truncated ? ' (dibatasi 200 hasil pertama)' : ''}`;
+    $('searchInfo').classList.remove('hidden');
+    $('searchClear').classList.remove('hidden');
+    $('fileList').innerHTML = data.results.map(fileRowHtml).join('') || emptyState('magnifying-glass', 'Tidak ada file yang cocok dengan pencarian itu. Coba kata kunci lain.');
+    bindFileRows();
+  } catch (e) { toast(e.message, 'error'); }
+}
+// ---------- Link Berbagi per file (v0.10.0) ----------
+let shareTargetPath = '';
+function openSharePanel(p) {
+  shareTargetPath = p;
+  $('shareTarget').textContent = p;
+  $('shareResult').classList.add('hidden');
+  $('sharePanel').classList.remove('hidden');
+  $('sharePanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+$('shareClose').onclick = () => $('sharePanel').classList.add('hidden');
+$('shareCreate').onclick = async () => {
+  try {
+    const ttlVal = $('shareTtl').value;
+    const maxVal = $('shareMaxDl').value.trim();
+    const d = await api('/api/shares', {
+      method: 'POST',
+      body: JSON.stringify({
+        path: shareTargetPath,
+        ttlHours: ttlVal === '' ? null : Number(ttlVal),
+        maxDownloads: maxVal === '' ? null : Number(maxVal),
+      }),
+    });
+    $('shareUrl').value = location.origin + d.url;
+    $('shareResult').classList.remove('hidden');
+    toast('Link berbagi dibuat', 'success');
+    loadShares();
+  } catch (e) { toast(e.message, 'error'); }
+};
+$('shareCopy').onclick = async (e) => {
+  const url = $('shareUrl').value;
+  if (!url) return;
+  try { await navigator.clipboard.writeText(url); }
+  catch { await copyTextFallback(url); }
+  toast('Alamat link tersalin', 'success');
+};
+const SHARE_STATUS_LABEL = { aktif: 'Aktif', kedaluwarsa: 'Kedaluwarsa', habis: 'Kuota habis', dicabut: 'Dicabut' };
+async function loadShares() {
+  try {
+    const list = await api('/api/shares');
+    $('shareList').innerHTML = (list || []).map((s) => `
+      <div class="filerow">
+        <span class="name">${faIcon('file', 'ic ic-file')} ${esc(s.path)}</span>
+        <div class="filemeta">
+          <span class="muted">${esc(SHARE_STATUS_LABEL[s.status] || s.status)} · diunduh ${s.downloads}${s.maxDownloads != null ? ' / ' + s.maxDownloads : ''} · ${s.expiresAt ? 's.d. ' + esc(new Date(s.expiresAt).toLocaleString('id-ID')) : 'tanpa batas waktu'}</span>
+          <span class="fileactions">
+            ${s.status === 'aktif' ? `<button class="btn small pink" data-revoke="${esc(s.token)}">${faIcon('xmark', 'ic ic-inline')} Cabut</button>` : ''}
+          </span>
+        </div>
+      </div>`).join('') || emptyState('link', 'Belum ada link berbagi. Pakai tombol Bagikan pada file untuk membuat yang pertama.');
+    $('shareList').querySelectorAll('[data-revoke]').forEach((b) => b.onclick = async () => {
+      if (!confirm('Cabut link berbagi ini? Link langsung berhenti bekerja.')) return;
+      try { await api('/api/shares/' + b.dataset.revoke, { method: 'DELETE' }); toast('Link dicabut', 'success'); loadShares(); }
+      catch (e) { toast(e.message, 'error'); }
+    });
+  } catch { /* abaikan — daftar dicoba lagi saat tab dibuka */ }
+}
+
+$('searchBtn').onclick = runSearch;
+$('searchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearch(); });
+$('searchClear').onclick = () => loadFiles(currentPath);
+$('zipCurrentBtn').onclick = () => { location.href = '/api/files/zip?path=' + encodeURIComponent(currentPath); };
+async function openEditor(p) {
+  try { const d = await api('/api/files/read?path=' + encodeURIComponent(p)); editorPath = d.path; $('editorName').textContent = d.path; $('editorText').value = d.content; $('editorCard').classList.remove('hidden'); }
+  catch (e) { toast(e.message, 'error'); }
+}
+$('editorSave').onclick = async () => {
+  try {
+    await api('/api/files/write', { method: 'POST', body: JSON.stringify({ path: editorPath, content: $('editorText').value }) });
+    toast('File tersimpan', 'success');
+    loadFiles(currentPath);
+  } catch (e) { toast(e.message, 'error'); }
+};
+$('editorClose').onclick = () => $('editorCard').classList.add('hidden');
+$('fileUp').onclick = () => { const parts = currentPath.split('/').filter(Boolean); parts.pop(); loadFiles(parts.join('/')); };
+$('mkdirBtn').onclick = async () => { const n = prompt('Nama folder baru:'); if (n) { await api('/api/files/mkdir', { method: 'POST', body: JSON.stringify({ path: (currentPath ? currentPath + '/' : '') + n }) }); loadFiles(currentPath); } };
+// ---------- Upload multi-file + progress (XHR per file, berurutan) ----------
+// Endpoint server tetap raw-body (?name=) — XHR dipakai supaya dapat
+// event progress per file. File diunggah SATU PER SATU (antre) agar
+// progres jelas dan koneksi HP tidak jebol.
+function uploadOne(file, row) {
+  return new Promise((resolve) => {
+    const bar = row.querySelector('.meter-fill');
+    const label = row.querySelector('.upload-status');
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/files/upload?path=' + encodeURIComponent(currentPath) + '&name=' + encodeURIComponent(file.name));
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) { const pct = Math.round((e.loaded / e.total) * 100); bar.style.width = pct + '%'; label.textContent = pct + '%'; }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) { bar.style.width = '100%'; label.innerHTML = faIcon('check', 'ic ic-inline') + ' selesai'; }
+      else { let msg = 'HTTP ' + xhr.status; try { msg = JSON.parse(xhr.responseText).error || msg; } catch { /* abaikan */ } label.innerHTML = faIcon('xmark', 'ic ic-inline') + ' ' + esc(msg); }
+      resolve();
+    };
+    xhr.onerror = () => { label.innerHTML = faIcon('xmark', 'ic ic-inline') + ' koneksi gagal'; resolve(); };
+    xhr.send(file);
+  });
+}
+$('uploadInput').onchange = async (ev) => {
+  const files = [...(ev.target.files || [])];
+  ev.target.value = '';
+  if (!files.length) return;
+  const list = $('uploadList');
+  for (const f of files) {
+    const row = document.createElement('div');
+    row.className = 'upload-row';
+    row.innerHTML = `<div class="row" style="margin-bottom:0"><span>${faIcon('upload', 'ic ic-inline')} ${esc(f.name)}</span><span class="muted">${fmtBytes(f.size)}</span><span class="upload-status muted">antre…</span></div><div class="meter"><div class="meter-fill" style="width:0%"></div></div>`;
+    list.appendChild(row);
+    await uploadOne(f, row);
+  }
+  loadFiles(currentPath);
+};
+
+// ---------- Galeri foto (di dalam tab Files) ----------
+let galleryRootSel = null; // null = pilihan server (root pertama yang ada)
+let galleryOffset = 0;
+let galleryTotal = 0;
+const GALLERY_PAGE = 60;
+function galleryViewUrl(it) {
+  return '/api/gallery/view?root=' + it.root + '&path=' + encodeURIComponent(it.path);
+}
+async function loadGallery(reset) {
+  if (reset) { galleryOffset = 0; $('galleryGrid').innerHTML = ''; }
+  try {
+    const qs = `?limit=${GALLERY_PAGE}&offset=${galleryOffset}` + (galleryRootSel != null ? '&root=' + galleryRootSel : '');
+    const d = await api('/api/gallery' + qs);
+    galleryTotal = d.total;
+    // Chips root (dinonaktifkan bila foldernya tidak ada di perangkat)
+    $('galleryRoots').innerHTML = d.roots.map((r) => `<button class="btn small chip" data-root="${r.index}" ${r.exists ? '' : 'disabled'}>${esc(r.name)}${r.exists ? '' : ' (tidak ada)'}</button>`).join('');
+    $('galleryRoots').querySelectorAll('[data-root]').forEach((b) => {
+      if (Number(b.dataset.root) === d.root) b.classList.add('active');
+      b.onclick = () => { galleryRootSel = Number(b.dataset.root); loadGallery(true); };
+    });
+    $('galleryInfo').textContent = d.total ? `${d.total} foto di ${esc(d.roots[d.root] ? d.roots[d.root].name : '')} — menampilkan ${Math.min(galleryOffset + GALLERY_PAGE, d.total)}` : 'Tidak ada foto di folder ini (atau foldernya tidak ada di perangkat).';
+    if (reset && d.total === 0) $('galleryGrid').innerHTML = emptyState('image', 'Tidak ada foto di folder ini — foldernya kosong atau tidak ada di perangkat.');
+    $('galleryGrid').innerHTML += d.items.map((it) => `
+      <button class="gal-item" data-gpath="${esc(it.path)}" data-groot="${it.root}" data-gname="${esc(it.name)}" aria-label="${esc(it.name)}"><img loading="lazy" src="${galleryViewUrl(it)}" alt="${esc(it.name)}"></button>`).join('');
+    $('galleryGrid').querySelectorAll('.gal-item').forEach((el) => el.onclick = () => {
+      const it = { root: Number(el.dataset.groot), path: el.dataset.gpath, name: el.dataset.gname };
+      $('galleryFull').src = galleryViewUrl(it);
+      $('galleryName').textContent = it.name;
+      $('galleryDownload').href = galleryViewUrl(it) + '&dl=1';
+      $('galleryOverlay').classList.remove('hidden');
+    });
+    galleryOffset += d.items.length;
+    $('galleryMore').classList.toggle('hidden', galleryOffset >= galleryTotal);
+  } catch (e) { $('galleryInfo').textContent = 'Gagal memuat galeri: ' + e.message; }
+}
+$('galleryMore').onclick = () => loadGallery(false);
+$('galleryClose').onclick = () => { $('galleryOverlay').classList.add('hidden'); $('galleryFull').src = ''; };
+$('viewListBtn').onclick = () => {
+  $('viewListBtn').classList.add('active'); $('viewGalleryBtn').classList.remove('active');
+  $('galleryView').classList.add('hidden'); $('fileList').classList.remove('hidden');
+};
+$('viewGalleryBtn').onclick = () => {
+  $('viewGalleryBtn').classList.add('active'); $('viewListBtn').classList.remove('active');
+  $('fileList').classList.add('hidden'); $('galleryView').classList.remove('hidden');
+  loadGallery(true);
+};
+
+// ---------- Processes ----------
+let lastProcList = [];
+async function loadProcesses() {
+  const list = await api('/api/processes');
+  lastProcList = list;
+  $('procList').innerHTML = list.map((pr) => `
+    <div class="card"><div class="row"><strong>${esc(pr.name)}</strong> <span class="badge ${esc(pr.status)}">${esc(pr.status)}${pr.pid ? ' · pid ' + pr.pid : ''}</span>${pr.autostart ? ' <span class="badge manual">autostart</span>' : ''}${pr.watchdog ? ' <span class="badge manual">watchdog</span>' : ''}${pr.restartCount ? ` <span class="badge">restart ${pr.restartCount}×</span>` : ''}</div>
+    <div class="muted proc-meta">${esc(pr.command.join(' '))} · cwd: ${esc(pr.cwd)}${pr.lastExit ? ` · terakhir mati: code ${pr.lastExit.code == null ? '?' : pr.lastExit.code}${pr.lastExit.signal ? ' ' + esc(pr.lastExit.signal) : ''}` : ''}</div>
+    <div class="row">
+      <button class="btn small yellow" data-act="start" data-name="${esc(pr.name)}">${faIcon('play', 'ic ic-inline')} Start</button>
+      <button class="btn small" data-act="stop" data-name="${esc(pr.name)}">${faIcon('stop', 'ic ic-inline')} Stop</button>
+      <button class="btn small" data-act="restart" data-name="${esc(pr.name)}">${faIcon('rotate-right', 'ic ic-inline')} Restart</button>
+      <button class="btn small" data-act="autostart" data-name="${esc(pr.name)}" data-on="${pr.autostart ? '1' : ''}">${pr.autostart ? 'Autostart: ON' : 'Autostart: OFF'}</button>
+      <button class="btn small" data-act="watchdog" data-name="${esc(pr.name)}" data-on="${pr.watchdog ? '1' : ''}">${pr.watchdog ? 'Watchdog: ON' : 'Watchdog: OFF'}</button>
+      <button class="btn small pink" data-act="logs" data-name="${esc(pr.name)}">${faIcon('file-lines', 'ic ic-inline')} Logs</button>
+      <button class="btn small pink" data-act="del" data-name="${esc(pr.name)}">${faIcon('trash', 'ic ic-inline')} Hapus</button>
+    </div></div>`).join('') || '<div class="card">' + emptyState('list-ul', 'Belum ada proses terdaftar. Tambah proses lewat formulir di atas.') + '</div>';
+  $('procList').querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
+    const name = b.dataset.name;
+    try {
+      if (b.dataset.act === 'logs') { const d = await api('/api/processes/logs?name=' + encodeURIComponent(name)); $('logTitle').textContent = 'Logs: ' + name; $('logText').textContent = d.logs.join('\n') || '(kosong — proses belum jalan / sudah berhenti)'; $('logCard').classList.remove('hidden'); }
+      else if (b.dataset.act === 'del') { await api('/api/processes', { method: 'DELETE', body: JSON.stringify({ name }) }); }
+      else if (b.dataset.act === 'autostart') { await api('/api/processes', { method: 'PUT', body: JSON.stringify({ name, autostart: !b.dataset.on }) }); }
+      else if (b.dataset.act === 'watchdog') { await api('/api/processes', { method: 'PUT', body: JSON.stringify({ name, watchdog: !b.dataset.on }) }); }
+      else await api('/api/processes/' + b.dataset.act, { method: 'POST', body: JSON.stringify({ name }) });
+    } catch (e) { toast(e.message, 'error'); }
+    loadProcesses();
+  });
+  loadIncidents();
+  loadSchedules();
+}
+$('procAdd').onclick = async () => {
+  try {
+    const command = JSON.parse($('procCmd').value);
+    await api('/api/processes', { method: 'POST', body: JSON.stringify({ name: $('procName').value.trim(), command, cwd: $('procCwd').value.trim() || undefined, autostart: $('procAutostart').checked, watchdog: $('procWatchdog').checked }) });
+    toast('Proses ditambahkan', 'success');
+    loadProcesses();
+  } catch (e) { toast('Command harus JSON array valid. ' + e.message, 'error'); }
+};
+
+// ---------- Insiden watchdog ----------
+async function loadIncidents() {
+  try {
+    const list = await api('/api/processes/incidents');
+    const last5 = (Array.isArray(list) ? list : []).slice(-5).reverse();
+    $('incidentList').innerHTML = last5.map((i) => `
+      <div class="incident-row"><span class="badge">${esc(i.event)}</span> <strong>${esc(i.process)}</strong>
+      <span class="muted">${esc(new Date(i.t).toLocaleString('id-ID'))}</span><br><span class="muted">${esc(i.detail)}</span></div>`).join('') || emptyState('triangle-exclamation', 'Belum ada insiden tercatat.');
+  } catch { /* abaikan */ }
+}
+
+// ---------- Jadwal Tugas ----------
+function schedDesc(j) {
+  return j.mode === 'daily' ? `harian · pukul ${j.time}` : `interval · tiap ${j.intervalMinutes} menit`;
+}
+async function loadSchedules() {
+  try {
+    const jobs = await api('/api/schedules');
+    $('schedList').innerHTML = jobs.map((j) => `
+      <div class="sched-row"><strong>${esc(j.name)}</strong> → ${esc(j.processName)} <span class="badge ${j.enabled ? 'online' : 'stopped'}">${j.enabled ? 'aktif' : 'nonaktif'}</span><br>
+      <span class="muted">${esc(schedDesc(j))}${j.lastRunAt ? ' · terakhir jalan: ' + esc(new Date(j.lastRunAt).toLocaleString('id-ID')) : ''}</span>
+      <div class="row" style="margin-top:4px">
+        <button class="btn small" data-sched="toggle" data-id="${esc(j.id)}" data-on="${j.enabled ? '1' : ''}">${j.enabled ? 'Nonaktifkan' : 'Aktifkan'}</button>
+        <button class="btn small pink" data-sched="del" data-id="${esc(j.id)}">Hapus</button>
+      </div></div>`).join('') || emptyState('calendar-days', 'Belum ada jadwal. Tambah jadwal lewat formulir di bawah.');
+    $('schedList').querySelectorAll('[data-sched]').forEach((b) => b.onclick = async () => {
+      try {
+        if (b.dataset.sched === 'toggle') await api('/api/schedules/' + encodeURIComponent(b.dataset.id), { method: 'PUT', body: JSON.stringify({ enabled: !b.dataset.on }) });
+        else if (b.dataset.sched === 'del' && confirm('Hapus jadwal ini?')) await api('/api/schedules/' + encodeURIComponent(b.dataset.id), { method: 'DELETE' });
+      } catch (e) { toast(e.message, 'error'); }
+      loadSchedules();
+    });
+    // Isi dropdown proses dari registry terakhir yang dimuat.
+    const sel = $('schedProcess');
+    const prev = sel.value;
+    sel.innerHTML = lastProcList.map((pr) => `<option value="${esc(pr.name)}">${esc(pr.name)}</option>`).join('') || '<option value="">(belum ada proses terdaftar)</option>';
+    if (prev) sel.value = prev;
+  } catch { /* abaikan */ }
+}
+$('schedMode').onchange = () => {
+  const daily = $('schedMode').value === 'daily';
+  $('schedTimeRow').classList.toggle('hidden', !daily);
+  $('schedIntervalRow').classList.toggle('hidden', daily);
+};
+$('schedAdd').onclick = async () => {
+  const mode = $('schedMode').value;
+  const body = {
+    name: $('schedName').value.trim() || undefined,
+    processName: $('schedProcess').value,
+    mode,
+    time: mode === 'daily' ? $('schedTime').value : undefined,
+    intervalMinutes: mode === 'interval' ? Number($('schedInterval').value) : undefined,
+  };
+  try {
+    await api('/api/schedules', { method: 'POST', body: JSON.stringify(body) });
+    $('schedMsg').textContent = 'Jadwal tersimpan.'; $('schedMsg').className = '';
+    loadSchedules();
+  } catch (e) { $('schedMsg').textContent = e.message; $('schedMsg').className = 'error'; }
+};
+
+// ---------- Quick Actions: Restart Server ----------
+$('restartBtn').onclick = async () => {
+  if (!confirm('Restart server KeiNode sekarang? Dashboard akan terputus sebentar.')) return;
+  const msg = $('restartMsg');
+  try { await api('/api/system/restart', { method: 'POST' }); }
+  catch (e) { /* koneksi bisa putus tepat saat server keluar — itu justru tanda restart jalan */ }
+  msg.textContent = 'server restart, tunggu 3 detik…';
+  $('restartBtn').disabled = true;
+  // Polling sampai server baru menjawab, lalu muat ulang halaman.
+  const t0 = Date.now();
+  const poll = setInterval(async () => {
+    try {
+      const res = await fetch('/api/setup/status');
+      if (res.ok) { clearInterval(poll); location.reload(); return; }
+    } catch { /* server belum naik */ }
+    if (Date.now() - t0 > 30000) { clearInterval(poll); msg.textContent = 'Server belum menjawab setelah 30 detik — cek manual / lewat CLI keinode.'; $('restartBtn').disabled = false; }
+  }, 1000);
+};
+
+// ---------- Ganti Password ----------
+$('cpBtn').onclick = async () => {
+  const msg = $('cpMsg');
+  try {
+    await api('/api/change-password', { method: 'POST', body: JSON.stringify({ currentPassword: $('cpCurrent').value, newPassword: $('cpNew').value }) });
+    msg.textContent = 'Password berhasil diganti. Sesi lain sudah diputus; sesi ini tetap login.';
+    msg.className = ''; $('cpCurrent').value = ''; $('cpNew').value = '';
+  } catch (e) { msg.textContent = e.message; msg.className = 'error'; }
+};
+
+// ---------- Terminal (xterm.js vendored lokal + WebSocket) ----------
+// Renderer = xterm.js (public/vendor/, MIT) — emulator terminal penuh:
+// ANSI lengkap, aplikasi full-screen (vim/top/nano/htop) dirender benar
+// selama shell berjalan di mode PTY (lewat `script`, lihat lib/terminal.js).
+// Protokol WS: string = input mentah; JSON {"type":"resize",cols,rows} =
+// kontrol ukuran (server me-resize PTY beneran via stty). Output server
+// selalu text mentah -> term.write().
+let term = null;        // instance Terminal xterm.js
+let fitAddon = null;    // instance FitAddon
+let termWs = null;
+let ctrlArmed = false;  // sticky Ctrl: input berikutnya diubah jadi karakter kontrol
+let altArmed = false;   // sticky Alt: input berikutnya didahului ESC
+
+let termFontSize = 13;
+try {
+  const saved = parseInt(localStorage.getItem('keinode-term-font'), 10);
+  if (Number.isFinite(saved)) termFontSize = Math.max(10, Math.min(20, saved));
+} catch { /* mode privat dsb */ }
+
+function termSend(data) { if (termWs && termWs.readyState === WebSocket.OPEN) termWs.send(data); }
+function termSendResize() {
+  if (term) termSend(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+}
+function fitTerm() {
+  if (!term || !fitAddon) return;
+  try { fitAddon.fit(); } catch { /* kontainer lagi hidden — abaikan */ }
+  termSendResize();
+}
+
+// Ubah satu chunk input seolah Ctrl ditahan: a-z -> \x01-\x1a, spasi -> \x00,
+// [ -> ESC, \ -> \x1c, ] -> \x1d, ^ -> \x1e, _ -> \x1f, ? -> \x7f.
+function ctrlTransform(data) {
+  const map = { ' ': '\x00', '[': '\x1b', '\\': '\x1c', ']': '\x1d', '^': '\x1e', '_': '\x1f', '?': '\x7f' };
+  return String(data).split('').map((ch) => {
+    const c = ch.toLowerCase();
+    if (c >= 'a' && c <= 'z') return String.fromCharCode(c.charCodeAt(0) - 96);
+    return map[ch] !== undefined ? map[ch] : ch;
+  }).join('');
+}
+
+// Satu-satunya jalur input dari xterm (onData) — menerapkan sticky Ctrl/Alt.
+function termKeyInput(data) {
+  let out = String(data);
+  if (ctrlArmed) { ctrlArmed = false; out = ctrlTransform(out); }
+  if (altArmed) { altArmed = false; out = '\x1b' + out; }
+  syncModButtons();
+  termSend(out);
+}
+
+// Jalur input dari tombol bar ekstra. ctrlSeq = varian bila sticky Ctrl aktif
+// (mis. panah -> \x1b[1;5A); tanpa varian, karakter tunggal ditransform biasa.
+function termKeyButton(seq, ctrlSeq) {
+  let out = seq;
+  if (ctrlArmed) {
+    ctrlArmed = false;
+    out = ctrlSeq !== undefined ? ctrlSeq : (seq.length === 1 ? ctrlTransform(seq) : seq);
+  }
+  if (altArmed) { altArmed = false; out = '\x1b' + out; }
+  syncModButtons();
+  termSend(out);
+  if (term) term.focus();
+}
+
+function syncModButtons() {
+  document.querySelectorAll('#termKeys .tmod').forEach((b) => {
+    const armed = b.dataset.k === 'ctrl' ? ctrlArmed : altArmed;
+    b.classList.toggle('armed', armed);
+    b.setAttribute('aria-pressed', armed ? 'true' : 'false');
+  });
+}
+
+const TERM_KEYS = {
+  esc: ['\x1b'], tab: ['\t'],
+  up: ['\x1b[A', '\x1b[1;5A'], down: ['\x1b[B', '\x1b[1;5B'],
+  right: ['\x1b[C', '\x1b[1;5C'], left: ['\x1b[D', '\x1b[1;5D'],
+  home: ['\x1b[H', '\x1b[1;5H'], end: ['\x1b[F', '\x1b[1;5F'],
+  pgup: ['\x1b[5~'], pgdn: ['\x1b[6~'],
+  pipe: ['|'], tilde: ['~'], slash: ['/'], dash: ['-'],
+  underscore: ['_'], colon: [':'], dot: ['.'],
+};
+document.querySelectorAll('#termKeys .tkey').forEach((b) => {
+  b.onclick = () => {
+    if (b.dataset.k === 'ctrl') { ctrlArmed = !ctrlArmed; syncModButtons(); if (term) term.focus(); return; }
+    if (b.dataset.k === 'alt') { altArmed = !altArmed; syncModButtons(); if (term) term.focus(); return; }
+    const def = TERM_KEYS[b.dataset.k];
+    if (def) termKeyButton(def[0], def[1]);
+  };
+});
+
+// Buat instance xterm sekali saja (lazy, saat pertama kali Hubungkan).
+// Return false + tampilkan pesan jujur bila file vendor gagal dimuat —
+// layar tidak boleh jadi kotak kosong tanpa penjelasan.
+function initTerm() {
+  if (term) return true;
+  const TerminalCtor = window.Terminal;
+  const FitCtor = window.FitAddon && (window.FitAddon.FitAddon || window.FitAddon);
+  if (!TerminalCtor || !FitCtor) {
+    $('termScreen').innerHTML = '<p class="error" style="padding:14px">xterm gagal dimuat — file vendor/xterm.min.js atau vendor/addon-fit.min.js tidak terbaca dari server. Terminal tidak bisa jalan tanpa library itu; coba muat ulang halaman, dan bila tetap gagal periksa folder public/vendor/ di instalasi KeiNode.</p>';
+    $('termStatus').textContent = 'xterm gagal dimuat';
+    return false;
+  }
+  term = new TerminalCtor({
+    fontFamily: "ui-monospace, Menlo, Consolas, 'Liberation Mono', monospace",
+    fontSize: termFontSize,
+    scrollback: 5000,
+    cursorBlink: true,
+    theme: {
+      background: '#16130e', foreground: '#e6f2d8', cursor: '#ffc900', cursorAccent: '#16130e',
+      selectionBackground: '#ff90e8', selectionForeground: '#16130e',
+      black: '#3a342a', red: '#ff6b6b', green: '#69db7c', yellow: '#ffd43b',
+      blue: '#74c0fc', magenta: '#e599f7', cyan: '#66d9e8', white: '#f1f3f5',
+      brightBlack: '#868e96', brightRed: '#ff8787', brightGreen: '#8ce99a', brightYellow: '#ffe066',
+      brightBlue: '#91caff', brightMagenta: '#eebefa', brightCyan: '#99e9f2', brightWhite: '#ffffff',
+    },
+  });
+  fitAddon = new FitCtor();
+  term.loadAddon(fitAddon);
+  term.open($('termScreen'));
+  term.onData((data) => termKeyInput(data));
+  term.onResize(() => termSendResize());
+  return true;
+}
+
+$('termConnect').onclick = () => {
+  if (termWs) return;
+  if (!initTerm()) return;
+  const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+  termWs = new WebSocket(proto + location.host + '/ws/terminal');
+  $('termStatus').textContent = 'menghubungkan…';
+  termWs.onopen = () => {
+    $('termStatus').textContent = 'tersambung';
+    $('termConnect').disabled = true; $('termDisconnect').disabled = false;
+    fitTerm();
+    term.focus();
+  };
+  termWs.onmessage = (ev) => { if (term) term.write(String(ev.data)); };
+  termWs.onclose = () => {
+    if (term) term.write('\r\n[KeiNode] koneksi terminal tertutup.\r\n');
+    $('termStatus').textContent = 'terputus';
+    $('termConnect').disabled = false; $('termDisconnect').disabled = true;
+    ctrlArmed = false; altArmed = false; syncModButtons();
+    termWs = null;
+  };
+  termWs.onerror = () => { $('termStatus').textContent = 'error koneksi'; };
+};
+$('termDisconnect').onclick = () => { if (termWs) termWs.close(); };
+// Layar penuh: #termWrap (layar + bar tombol + kontrol) jadi elemen fullscreen
+// supaya bar tombol tetap kelihatan di bawah terminal. Keluar/masuk fullscreen
+// mengubah ukuran kontainer -> fit ulang + kirim resize ke server.
+$('termFull').onclick = () => {
+  const wrap = $('termWrap');
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else if (wrap.requestFullscreen) wrap.requestFullscreen().catch(() => {});
+};
+document.addEventListener('fullscreenchange', () => {
+  const fs = !!document.fullscreenElement;
+  $('termFull').innerHTML = fs
+    ? faIcon('compress', 'ic ic-inline') + ' Keluar Layar Penuh'
+    : faIcon('expand', 'ic ic-inline') + ' Layar Penuh';
+  setTimeout(fitTerm, 60);
+});
+// Bantuan terminal: teks penjelasan yang dulu selalu tampil sebagai
+// paragraf panjang di bawah kontrol kini panel lipat (default tertutup).
+// Membuka/menutup panel mengubah tinggi #termScreen -> fit ulang xterm.
+$('termHelpToggle').onclick = () => {
+  const open = $('termHelp').classList.toggle('hidden') === false;
+  $('termHelpToggle').setAttribute('aria-expanded', String(open));
+  setTimeout(fitTerm, 50);
+};
+$('termCtrlC').onclick = () => { ctrlArmed = false; altArmed = false; syncModButtons(); termSend('\x03'); if (term) term.focus(); };
+
+function setTermFont(size) {
+  termFontSize = Math.max(10, Math.min(20, size));
+  try { localStorage.setItem('keinode-term-font', String(termFontSize)); } catch { /* abaikan */ }
+  if (term) { term.options.fontSize = termFontSize; fitTerm(); }
+}
+$('termFontUp').onclick = () => setTermFont(termFontSize + 1);
+$('termFontDown').onclick = () => setTermFont(termFontSize - 1);
+
+async function copyTextFallback(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); } catch { /* abaikan */ }
+  ta.remove();
+}
+$('termCopy').onclick = async () => {
+  if (!term) { $('termStatus').textContent = 'terminal belum dibuat — klik Hubungkan dulu'; return; }
+  const sel = term.getSelection();
+  if (!sel) { $('termStatus').textContent = 'tidak ada teks terpilih di terminal'; return; }
+  try { await navigator.clipboard.writeText(sel); $('termStatus').textContent = 'teks tersalin ke clipboard'; }
+  catch { await copyTextFallback(sel); $('termStatus').textContent = 'teks tersalin (fallback)'; }
+};
+$('termPaste').onclick = async () => {
+  if (!term) { $('termStatus').textContent = 'terminal belum dibuat — klik Hubungkan dulu'; return; }
+  let text = '';
+  try { text = await navigator.clipboard.readText(); }
+  catch { text = window.prompt('Izin clipboard ditolak browser. Tempel teksnya di sini, lalu OK untuk mengirim ke terminal:') || ''; }
+  if (!text) return;
+  // term.paste() menghormati bracketed-paste aplikasi (vim dkk.); fallback kirim mentah.
+  if (typeof term.paste === 'function') term.paste(text); else termSend(text);
+  term.focus();
+};
+
+// Ukuran terminal mengikuti kontainer: resize jendela / rotasi HP.
+window.addEventListener('resize', () => { if (term && !$('tab-terminal').classList.contains('hidden')) fitTerm(); });
+window.addEventListener('orientationchange', () => setTimeout(() => { if (term) fitTerm(); }, 150));
+
+// ---------- Tunnel (Cloudflare, opt-in) ----------
+let tunnelState = null;
+function renderTunnel(s) {
+  tunnelState = s;
+  $('tunInstalled').textContent = s.installed ? ('Terpasang' + (s.version ? ' · ' + s.version : '')) : 'Tidak terpasang';
+  const badge = $('tunStatus');
+  badge.textContent = s.status;
+  badge.style.background = s.status === 'online' ? 'var(--yellow)' : (s.status === 'error' ? 'var(--pink)' : '');
+  if (s.url) {
+    $('tunUrl').textContent = s.url; $('tunUrl').href = s.url;
+    $('tunUrl').classList.remove('hidden'); $('tunCopy').classList.remove('hidden'); $('tunNoUrl').classList.add('hidden');
+  } else {
+    $('tunUrl').classList.add('hidden'); $('tunCopy').classList.add('hidden'); $('tunNoUrl').classList.remove('hidden');
+  }
+  $('tunNotInstalled').classList.toggle('hidden', !!s.installed);
+  $('tunStart').disabled = !s.installed || s.status === 'starting' || s.status === 'online';
+  $('tunStop').disabled = s.status === 'stopped';
+  $('tunLogs').textContent = (s.logs && s.logs.length) ? s.logs.join('\n') : '(belum ada log)';
+  $('tunLogs').scrollTop = $('tunLogs').scrollHeight;
+}
+async function loadTunnel() {
+  try { renderTunnel(await api('/api/tunnel')); } catch (e) { /* sesi habis dsb */ }
+}
+$('tunStart').onclick = async () => {
+  try { const s = await api('/api/tunnel/start', { method: 'POST' }); if (s && s.ok === false) $('tunMsg').textContent = 'Gagal: ' + (s.error || 'tidak diketahui'); else $('tunMsg').textContent = ''; loadTunnel(); }
+  catch (e) { $('tunMsg').textContent = e.message; $('tunMsg').className = 'error'; }
+};
+$('tunStop').onclick = async () => {
+  try { await api('/api/tunnel/stop', { method: 'POST' }); $('tunMsg').textContent = ''; loadTunnel(); }
+  catch (e) { $('tunMsg').textContent = e.message; $('tunMsg').className = 'error'; }
+};
+$('tunCopy').onclick = async () => {
+  if (!tunnelState || !tunnelState.url) return;
+  try { await navigator.clipboard.writeText(tunnelState.url); $('tunMsg').textContent = 'URL tersalin.'; }
+  catch { $('tunMsg').textContent = 'Gagal menyalin otomatis — salin manual: ' + tunnelState.url; }
+};
+// Polling tunnel: tiap 5 dtk selama tab Tunnel aktif ATAU tunnel sedang starting/online.
+setInterval(() => {
+  const tabActive = !$('tab-tunnel').classList.contains('hidden');
+  const busy = tunnelState && (tunnelState.status === 'starting' || tunnelState.status === 'online');
+  if (tabActive || busy) loadTunnel();
+}, 5000);
+
+// ---------- Apps ----------
+const APP_STATUS_LABEL = { online: 'online', offline: 'offline', running: 'berjalan', stopped: 'berhenti', planned: 'planned', 'not-installed': 'belum terpasang', installing: 'memasang…', 'install-failed': 'gagal pasang' };
+const NC_STAGE_LABEL = { idle: 'belum', running: 'berjalan…', done: 'selesai', failed: 'gagal' };
+const installPollers = {}; // id app -> interval polling install-status
+
+function stopInstallPoll(id) {
+  if (installPollers[id]) { clearInterval(installPollers[id]); delete installPollers[id]; }
+}
+function startInstallPoll(id) {
+  stopInstallPoll(id);
+  installPollers[id] = setInterval(async () => {
+    if ($('tab-apps').classList.contains('hidden')) { stopInstallPoll(id); return; }
+    try {
+      const s = await api('/api/apps/install-status?id=' + encodeURIComponent(id));
+      const stageEl = document.querySelector(`[data-install-stage="${id}"]`);
+      if (stageEl) stageEl.textContent = s.stageLabel || s.state;
+      const pre = document.querySelector(`[data-install-log="${id}"]`);
+      if (pre) { pre.textContent = (s.logTail || []).join('\n'); pre.scrollTop = pre.scrollHeight; }
+      if (s.state !== 'running') {
+        stopInstallPoll(id);
+        if (s.state === 'failed') toast('Instalasi gagal — lihat log di kartu app', 'error');
+        else if (s.installed) toast('Instalasi selesai — app terpasang', 'success');
+        else toast('Tahap instalasi selesai', 'success');
+        loadApps();
+      }
+    } catch { /* polling gagal sesaat — abaikan, coba lagi siklus berikut */ }
+  }, 2000);
+}
+
+async function doInstall(id, body) {
+  try {
+    await api('/api/apps/install', { method: 'POST', body: JSON.stringify({ id, ...body }) });
+    toast('Instalasi dimulai — progres tampil di kartu app', 'success');
+  } catch (e) { toast(e.message, 'error'); }
+  loadApps();
+}
+
+// Form password admin (Filebrowser & tahap 3 Nextcloud): password dibuat
+// pemilik saat memasang — tidak ada password bawaan di mana pun.
+function installFormHtml(formKey, appId, label) {
+  return `<div class="install-form hidden" id="iform-${formKey}">
+    <label>${esc(label)} <input type="password" id="ipass-${formKey}" autocomplete="new-password"></label>
+    <div class="row">
+      <button class="btn small yellow" data-install-go="${formKey}">${faIcon('download', 'ic ic-inline')} Mulai Pasang</button>
+      <button class="btn small" data-install-cancel="${formKey}">Batal</button>
+    </div></div>`;
+}
+
+function installableHtml(a) {
+  const ins = a.install || {};
+  const parts = [];
+  if (a.warning) parts.push(`<p class="muted">${faIcon('triangle-exclamation', 'ic ic-inline')} ${esc(a.warning)}</p>`);
+  if (ins.installed) {
+    parts.push(`<div class="row">
+      <button class="btn small yellow" data-appact="start" data-id="${esc(a.id)}" ${a.status === 'running' ? 'disabled' : ''}>${faIcon('play', 'ic ic-inline')} Start</button>
+      <button class="btn small pink" data-appact="stop" data-id="${esc(a.id)}" ${a.status === 'running' ? '' : 'disabled'}>${faIcon('stop', 'ic ic-inline')} Stop</button>
+      <button class="btn small" data-uninstall="${esc(a.id)}" data-name="${esc(a.name)}">${faIcon('trash', 'ic ic-inline')} Hapus instalan</button>
+    </div>`);
+    return parts.join('');
+  }
+  if (a.status === 'installing') {
+    parts.push(`<p>Tahap: <strong data-install-stage="${esc(a.id)}">${esc(ins.stageLabel || 'memasang…')}</strong></p>
+    <pre class="install-log" data-install-log="${esc(a.id)}">${esc((ins.logTail || []).join('\n'))}</pre>
+    <p class="muted">Instalasi berjalan di server — halaman ini memutakhirkan log tiap 2 detik. Jangan restart server di tengah instalasi.</p>`);
+    return parts.join('');
+  }
+  // Belum terpasang (atau gagal): tombol pasang / coba lagi.
+  if (a.status === 'install-failed') {
+    parts.push(`<p class="error">${faIcon('triangle-exclamation', 'ic ic-inline')} Instalasi gagal: ${esc(ins.error || 'tidak diketahui')}</p>
+    <pre class="install-log">${esc((ins.logTail || []).join('\n'))}</pre>`);
+  }
+  const btnLabel = a.status === 'install-failed' ? 'Coba lagi' : 'Pasang';
+  if (ins.kind === 'staged') {
+    const labels = Array.isArray(ins.stages) ? ins.stages : [];
+    const states = ins.stageStates || {};
+    const anyRunning = [1, 2, 3].some((n) => (states[n] || {}).state === 'running');
+    parts.push(labels.map((lab, i) => {
+      const n = i + 1;
+      const st = (states[n] || {}).state || 'idle';
+      const prereqOk = n === 1 || ((states[n - 1] || {}).state === 'done');
+      const canRun = prereqOk && !anyRunning;
+      return `<div class="stage-row">
+        <span class="badge ${st === 'done' ? 'running' : st === 'failed' ? 'install-failed' : st === 'running' ? 'installing' : 'not-installed'}">Tahap ${n}: ${esc(NC_STAGE_LABEL[st] || st)}</span>
+        <span>${esc(lab)}</span>
+        ${canRun ? `<button class="btn small yellow" data-ncstage="${n}">${st === 'failed' ? 'Ulangi tahap ' + n : 'Jalankan tahap ' + n}</button>` : ''}
+      </div>`;
+    }).join(''));
+    parts.push(installFormHtml('nextcloud-3', a.id, 'Password admin Nextcloud (min 10 karakter) — untuk login web Nextcloud'));
+  } else if (ins.kind === 'download') {
+    parts.push(`<div class="row"><button class="btn small yellow" data-install="${esc(a.id)}">${faIcon('download', 'ic ic-inline')} ${btnLabel}</button></div>`);
+    parts.push(installFormHtml(a.id, a.id, `Password admin ${a.name} (min 12 karakter, aturan Filebrowser) — kamu yang menentukan, tidak ada password bawaan`));
+  } else {
+    parts.push(`<div class="row"><button class="btn small yellow" data-install="${esc(a.id)}">${faIcon('download', 'ic ic-inline')} ${btnLabel}</button></div>`);
+  }
+  return parts.join('');
+}
+
+async function loadApps() {
+  // Jangan render ulang saat pemilik sedang mengetik password di form
+  // install — innerHTML baru akan menghapus ketikannya.
+  const ae = document.activeElement;
+  if (ae && ae.type === 'password' && $('appList').contains(ae)) return;
+  const apps = await api('/api/apps');
+  $('appList').innerHTML = apps.map((a) => {
+    const label = APP_STATUS_LABEL[a.status] || a.status;
+    const controllable = a.kind === 'managed' || (a.kind === 'installable' && a.install && a.install.installed);
+    const canOpen = !!a.url && ((a.kind === 'detected' && a.status === 'online') || (controllable && a.status === 'running'));
+    return `
+    <div class="card"><h3>${esc(a.name)}</h3><p>${esc(a.description)}</p>
+    <span class="badge ${esc(a.status)}">${esc(label)}</span> <span class="muted">${esc(a.kind)} · port ${a.port}</span>
+    ${canOpen ? `<p><a class="btn small yellow" href="${esc(a.url)}" target="_blank" rel="noopener">Buka</a></p>` : ''}
+    ${a.kind === 'managed' ? `<div class="row">
+      <button class="btn small yellow" data-appact="start" data-id="${esc(a.id)}" ${a.status === 'running' ? 'disabled' : ''}>${faIcon('play', 'ic ic-inline')} Start</button>
+      <button class="btn small pink" data-appact="stop" data-id="${esc(a.id)}" ${a.status === 'running' ? '' : 'disabled'}>${faIcon('stop', 'ic ic-inline')} Stop</button>
+    </div>` : ''}
+    ${a.kind === 'installable' ? installableHtml(a) : ''}
+    ${a.homepage ? `<p><a href="${esc(a.homepage)}" target="_blank" rel="noopener">${esc(a.homepage)}</a></p>` : ''}</div>`;
+  }).join('') || '<div class="card">' + emptyState('table-cells-large', 'Katalog aplikasi kosong.') + '</div>';
+  $('appList').querySelectorAll('[data-appact]').forEach((b) => b.onclick = async () => {
+    try { await api(`/api/apps/${encodeURIComponent(b.dataset.id)}/${b.dataset.appact}`, { method: 'POST' }); }
+    catch (e) { toast(e.message, 'error'); }
+    loadApps();
+  });
+  $('appList').querySelectorAll('[data-install]').forEach((b) => b.onclick = () => {
+    const form = $('iform-' + b.dataset.install);
+    if (form) form.classList.remove('hidden'); // app unduhan: minta password admin dulu
+    else doInstall(b.dataset.install, {});
+  });
+  $('appList').querySelectorAll('[data-ncstage]').forEach((b) => b.onclick = () => {
+    const n = Number(b.dataset.ncstage);
+    if (n === 3) { const f = $('iform-nextcloud-3'); if (f) f.classList.remove('hidden'); }
+    else doInstall('nextcloud', { stage: n });
+  });
+  $('appList').querySelectorAll('[data-install-cancel]').forEach((b) => b.onclick = () => {
+    const f = $('iform-' + b.dataset.installCancel);
+    if (f) f.classList.add('hidden');
+  });
+  $('appList').querySelectorAll('[data-install-go]').forEach((b) => b.onclick = () => {
+    const key = b.dataset.installGo;
+    const input = $('ipass-' + key);
+    const pw = input ? input.value : '';
+    // Minimum mengikuti aturan upstream: Filebrowser 12, Nextcloud 10.
+    const min = key === 'nextcloud-3' ? 10 : 12;
+    if (!pw || pw.length < min) { toast(`Password admin minimal ${min} karakter`, 'error'); return; }
+    if (key === 'nextcloud-3') doInstall('nextcloud', { stage: 3, adminPassword: pw });
+    else doInstall(key, { adminPassword: pw });
+  });
+  $('appList').querySelectorAll('[data-uninstall]').forEach((b) => b.onclick = async () => {
+    if (!confirm(`Hapus instalan ${b.dataset.name}? Semua file di folder app ini (termasuk data & databasenya) akan dihapus. Tindakan ini tidak bisa dibatalkan.`)) return;
+    try { await api(`/api/apps/${encodeURIComponent(b.dataset.uninstall)}/uninstall`, { method: 'POST' }); toast('Instalan dihapus', 'success'); }
+    catch (e) { toast(e.message, 'error'); }
+    loadApps();
+  });
+  // Polling progres untuk app yang sedang dipasang.
+  apps.forEach((a) => { if (a.status === 'installing') startInstallPoll(a.id); });
+}
+$('appsRefresh').onclick = () => loadApps();
+
+// ---------- Log (view dari header) ----------
+let logSource = 'server';
+let logTimer = null;
+async function loadLogs() {
+  try {
+    const d = await api(`/api/logs?source=${logSource}&lines=${encodeURIComponent($('logLinesSel').value)}`);
+    const hasLines = !!(d.lines && d.lines.length);
+    $('logViewPre').textContent = hasLines ? d.lines.join('\n') : '';
+    $('logViewPre').classList.toggle('hidden', !hasLines);
+    $('logEmpty').classList.toggle('hidden', hasLines);
+    $('logViewPre').scrollTop = $('logViewPre').scrollHeight;
+    if (d.note) { $('logNote').textContent = d.note; $('logNote').classList.remove('hidden'); }
+    else $('logNote').classList.add('hidden');
+    // Hanya log server yang bisa dibersihkan.
+    $('logClear').disabled = logSource !== 'server';
+    $('logMsg').textContent = `${(d.lines || []).length} baris · sumber: ${logSource}`;
+  } catch (e) { $('logMsg').textContent = e.message; }
+}
+document.querySelectorAll('.logsrc').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('.logsrc').forEach((x) => x.classList.remove('active'));
+  b.classList.add('active');
+  logSource = b.dataset.source;
+  loadLogs();
+});
+$('logLinesSel').onchange = () => loadLogs();
+$('logAutoRefresh').onchange = () => {
+  clearInterval(logTimer); logTimer = null;
+  if ($('logAutoRefresh').checked) logTimer = setInterval(() => { if (!$('tab-log').classList.contains('hidden')) loadLogs(); }, 5000);
+};
+$('logDownload').onclick = () => {
+  const blob = new Blob([$('logViewPre').textContent], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `keinode-log-${logSource}.txt`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+$('logClear').onclick = async () => {
+  if (logSource !== 'server') return;
+  if (!confirm('Bersihkan (kosongkan) file log server sekarang?')) return;
+  try {
+    await api('/api/logs/clear', { method: 'POST', body: JSON.stringify({ source: 'server' }) });
+    toast('Log server dibersihkan', 'success');
+    loadLogs();
+  } catch (e) { toast(e.message, 'error'); }
+};
+
+// ---------- Pengaturan (view dari header) ----------
+async function loadSettings() {
+  $('setUserName').textContent = currentUsername || '—';
+  try {
+    const info = await api('/api/system/info');
+    $('setSysInfo').textContent = `Host efektif: ${info.host} · Port: ${info.port} · Uptime server: ${info.uptimeSeconds} dtk`;
+    $('aboutInfo').textContent = `${info.name} v${info.version} · Node ${info.nodeVersion}`;
+  } catch { /* abaikan */ }
+  try {
+    const d = await api('/api/system/lan');
+    $('setLanToggle').textContent = 'Mode LAN: ' + (d.lanMode ? 'ON' : 'OFF');
+    $('setLanState').textContent = `host efektif sekarang: ${d.effectiveHost}${d.restartRequired ? ' — perubahan tersimpan, restart server untuk menerapkan' : ''}`;
+    renderLan(d); // sinkronkan kotak alamat LAN di Dashboard + Pengaturan
+  } catch { /* abaikan */ }
+  loadBackups();
+}
+$('setLanToggle').onclick = async () => {
+  try {
+    const cur = await api('/api/system/lan');
+    await api('/api/system/lan', { method: 'POST', body: JSON.stringify({ lanMode: !cur.lanMode }) });
+    loadSettings(); loadLan(); // jaga kontrol di Dashboard tetap sinkron
+  } catch (e) { toast(e.message, 'error'); }
+};
+$('clearHistoryBtn').onclick = async () => {
+  if (!confirm('Hapus semua data riwayat grafik (CPU/RAM/baterai)?')) return;
+  try {
+    const d = await api('/api/history', { method: 'DELETE' });
+    $('dataMsg').textContent = `Riwayat dihapus (${d.cleared ?? 0} titik).`;
+    $('dataMsg').className = '';
+    loadHistory();
+  } catch (e) { $('dataMsg').textContent = e.message; $('dataMsg').className = 'error'; }
+};
+$('clearNotesBtn').onclick = async () => {
+  if (!confirm('Hapus SEMUA catatan Papan Tempel?')) return;
+  try {
+    await api('/api/notes', { method: 'DELETE' });
+    $('dataMsg').textContent = 'Semua catatan dihapus.';
+    $('dataMsg').className = '';
+    loadNotes();
+  } catch (e) { $('dataMsg').textContent = e.message; $('dataMsg').className = 'error'; }
+};
+// ---------- Backup Lengkap, Restore & Backup Otomatis (v0.10.0) ----------
+async function loadBackups() {
+  try {
+    const d = await api('/api/backup/list');
+    $('backupScheduleSel').value = d.schedule || 'off';
+    $('backupList').innerHTML = (d.backups || []).map((b) => `
+      <div class="row">
+        <span>${faIcon('file-zipper', 'ic ic-inline')} ${esc(b.name)}</span>
+        <span class="muted">${fmtBytes(b.size)} · ${esc(new Date(b.mtime).toLocaleString('id-ID'))}</span>
+        <a class="btn small" href="/api/backup/download-file?name=${encodeURIComponent(b.name)}">${faIcon('download', 'ic ic-inline')} Download</a>
+      </div>`).join('') || '<p class="muted">Belum ada backup otomatis.</p>';
+  } catch { /* abaikan */ }
+}
+$('backupScheduleSel').onchange = async () => {
+  try {
+    const d = await api('/api/backup/schedule', { method: 'POST', body: JSON.stringify({ schedule: $('backupScheduleSel').value }) });
+    toast('Jadwal backup otomatis: ' + d.backupSchedule, 'success');
+  } catch (e) { toast(e.message, 'error'); }
+};
+$('restoreInput').onchange = async (ev) => {
+  const f = (ev.target.files || [])[0];
+  ev.target.value = '';
+  if (!f) return;
+  if (!confirm('RESTORE backup dari file "' + f.name + '"?\n\nPERINGATAN: config & data saat ini akan DIGANTI dengan isi backup. Kondisi sekarang disimpan dulu ke data/pre-restore-* sebagai cadangan. Setelah restore kamu WAJIB restart server.\n\nLanjutkan?')) return;
+  try {
+    const res = await fetch('/api/backup/restore', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: f });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || ('HTTP ' + res.status));
+    toast('Restore selesai (snapshot: ' + (d.snapshot || '-') + ') — restart server untuk menerapkan', 'success');
+  } catch (e) { toast(e.message, 'error'); }
+};
+$('logoutAllBtn').onclick = async () => {
+  if (!confirm('Logout SEMUA sesi (termasuk perangkat lain)? Kamu harus login lagi.')) return;
+  try { await api('/api/logout-all', { method: 'POST' }); } catch { /* sesi memang diputus */ }
+  location.reload();
+};
+
+checkAuth();

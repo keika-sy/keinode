@@ -1,0 +1,279 @@
+/* KeiNode — neobrutalism dengan variabel tema (terang/gelap).
+   Tema dipilih lewat atribut data-theme di <html> (lihat script kecil di
+   <head> index.html + tombol #themeToggle di app.js; tersimpan di
+   localStorage 'keinode-theme').
+
+   v0.9.0 — token desain terpusat di :root: skala spasi (--sp-*), radius
+   (--radius*), bayangan keras (--sh-*), skala tipe (--fs-*), easing
+   (--ease-*). Identitas TIDAK berubah: krem, border tinta 2px, bayangan
+   keras offset, kuning #FFC900 + pink #FF90E8, Archivo + Space Grotesk. */
+:root{
+  /* Palet tema terang */
+  --bg:#FFF6E9; --ink:#16130e; --card:#fffdf7; --yellow:#FFC900; --pink:#FF90E8; --blue:#90d8ff;
+  --input-bg:#fff; --dashed:#ccc; --badge-idle:#ddd; --error:#b00020;
+  --nav-bg:rgba(255,253,247,.88);
+  /* Teks redup sebagai WARNA (bukan opacity) supaya keterbacaannya bisa
+     diatur per tema — di tema gelap opacity di atas kartu gelap keruh. */
+  --faded:rgba(22,19,14,.68);
+  /* Warna bayangan keras dipisah dari --ink: di tema gelap tinta itu krem,
+     dan bayangan krem di atas latar gelap terlihat kotor. */
+  --shadow-color:#16130e;
+  --focus:#0b6bcb;
+  /* Warna ambang meter + titik status */
+  --amber:#FF9F1C; --red:#E5383B; --green:#2FBF71;
+  /* Skala spasi (kelipatan 4) */
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-6:24px;
+  /* Skala radius — identitas KeiNode siku tajam; pill hanya untuk dock. */
+  --radius:0; --radius-pill:999px;
+  /* Skala bayangan keras (offset, tanpa blur) */
+  --sh-sm:3px 3px 0 var(--shadow-color);
+  --sh-md:4px 4px 0 var(--shadow-color);
+  --sh-lg:5px 5px 0 var(--shadow-color);
+  --sh-press:1px 1px 0 var(--shadow-color);
+  /* Skala tipe */
+  --fs-xs:12px; --fs-sm:13px; --fs-md:13.5px; --fs-big:26px; --fs-logo:30px;
+  /* Easing gerak (kurva kuat, bukan bawaan browser yang lemah) */
+  --ease-out:cubic-bezier(0.23,1,0.32,1);
+  --ease-in-out:cubic-bezier(0.77,0,0.175,1);
+}
+[data-theme="dark"]{
+  --bg:#17140f; --ink:#f3e9d2; --card:#241f18;
+  --input-bg:#2c2619; --dashed:#4a4232; --badge-idle:#3a3427; --error:#ff8f9e;
+  --nav-bg:rgba(36,31,24,.88);
+  --faded:rgba(243,233,210,.74);
+  --shadow-color:#050403;
+  --focus:#90d8ff;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:rgba(255,201,0,.35)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;padding:var(--sp-4);padding-bottom:120px;max-width:1000px;margin:0 auto;transition:background-color .25s ease,color .25s ease}
+h1,h2,h3,.logo{font-family:'Archivo',system-ui,sans-serif}
+.topbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:var(--sp-2) 10px;margin-bottom:var(--sp-4)}
+.top-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-end;min-width:0}
+#userBox{display:flex;align-items:center;gap:var(--sp-2);min-width:0}
+#userName{max-width:36vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:560px){.logo{font-size:23px}}
+.logo{font-weight:900;font-size:var(--fs-logo);letter-spacing:-1px}
+.logo span{background:var(--yellow);border:2px solid var(--ink);box-shadow:var(--sh-sm);padding:0 6px;color:#16130e}
+.card{background:var(--card);border:2px solid var(--ink);box-shadow:var(--sh-lg);padding:var(--sp-4);margin-bottom:var(--sp-4);transition:background-color .25s ease}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.stat .big{font-family:'Archivo';font-weight:900;font-size:var(--fs-big);font-variant-numeric:tabular-nums}
+#statusCards{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-3);margin-bottom:var(--sp-4)}
+#statusCards .card{margin-bottom:0;padding:var(--sp-3);box-shadow:var(--sh-md)}
+#statusCards .stat.wide{grid-column:1/-1}
+#statusCards .muted{font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
+.meter{height:10px;border:2px solid var(--ink);background:var(--card);margin:6px 0 var(--sp-2)}
+.meter-fill{height:100%;background:var(--pink);transition:width .5s ease,background-color .3s ease}
+/* Ambang meter: normal pink -> amber >= 70% -> merah >= 90%.
+   Untuk meter terbalik (baterai) kelas yang sama dipakai dari sisi bawah:
+   warn = sisa <= 40%, hot = sisa <= 20% (lihat meterTone di app.js). */
+.meter-fill.warn{background:var(--amber)}
+.meter-fill.hot{background:var(--red)}
+.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-family:'Space Grotesk';font-weight:700;background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-sm);padding:var(--sp-2) 14px;cursor:pointer;transition:transform 120ms var(--ease-out),box-shadow 120ms var(--ease-out),background-color .25s ease,color .25s ease}
+.btn:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
+.btn.yellow{background:var(--yellow);color:#16130e} .btn.pink{background:var(--pink);color:#16130e} .btn.small{padding:7px 10px;font-size:var(--fs-sm);min-height:36px}
+.btn:disabled{opacity:.55;cursor:default}
+.iconbtn{display:inline-flex;align-items:center;justify-content:center;padding:var(--sp-2) 10px;min-height:36px;min-width:36px}
+.ic{width:20px;height:20px;display:block}
+/* Ikon Font Awesome (SVG inline, fill currentColor) di dalam teks/tombol. */
+.ic-inline{display:inline-block;width:15px;height:15px;vertical-align:-2.5px}
+h3 .ic-inline,h4 .ic-inline{width:17px;height:17px}
+.btn .ic-inline{margin-right:2px}
+.filerow .name .ic{width:16px;height:16px;display:inline-block;vertical-align:-3px;margin-right:5px}
+.ic-folder{color:#e3a008}
+.ic-file{opacity:.75}
+/* Tab Log: chip sumber aktif + area log lebih tinggi */
+.logsrc.active{background:var(--pink);color:#16130e}
+.logview{max-height:55vh}
+#themeToggle .ic{width:18px;height:18px}
+/* Di tema terang tampilkan bulan (klik = gelap); di tema gelap tampilkan matahari. */
+#themeToggle .ic-sun{display:none}
+[data-theme="dark"] #themeToggle .ic-sun{display:block}
+[data-theme="dark"] #themeToggle .ic-moon{display:none}
+label{display:block;margin:10px 0;font-weight:700}
+input,textarea{width:100%;padding:9px;border:2px solid var(--ink);background:var(--input-bg);color:var(--ink);font-family:inherit;margin-top:var(--sp-1);transition:background-color .25s ease}
+textarea{font-family:ui-monospace,monospace;font-size:var(--fs-sm)}
+.hidden{display:none!important}
+.muted{color:var(--faded);font-size:var(--fs-sm)} .error{color:var(--error);font-weight:700}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.filerow{display:flex;flex-direction:column;gap:6px;padding:10px 6px;border-bottom:2px dashed var(--dashed)}
+.filerow .name{cursor:pointer;font-weight:700;overflow-wrap:anywhere;line-height:1.35}
+.filerow .filemeta{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);flex-wrap:wrap}
+.filerow .muted{flex:0 0 auto}
+.filerow .fileactions{display:flex;flex:1 1 auto;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}
+.filerow .fileactions .btn{white-space:nowrap}
+@media (max-width:480px){.filerow .fileactions{justify-content:flex-start}}
+.badge{display:inline-block;border:2px solid var(--ink);padding:1px var(--sp-2);font-size:var(--fs-xs);font-weight:700;background:var(--blue);color:#16130e}
+.badge.planned{background:var(--badge-idle);color:var(--ink)} .badge.manual{background:var(--yellow)}
+.badge.online,.badge.running{background:var(--yellow)} .badge.offline,.badge.stopped{background:var(--badge-idle);color:var(--ink)}
+.badge.installing{background:var(--yellow)} .badge.not-installed{background:var(--badge-idle);color:var(--ink)} .badge.install-failed{background:var(--pink)}
+.install-log{max-height:220px;white-space:pre-wrap;word-break:break-word;margin:var(--sp-2) 0}
+.stage-row{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin:var(--sp-2) 0}
+.install-form{margin-top:var(--sp-2)}
+label.checkrow{display:flex;align-items:center;gap:var(--sp-2)}
+label.checkrow input{width:18px;height:18px;margin:0;flex:0 0 auto}
+pre{background:#16130e;color:#d6ffd6;padding:var(--sp-3);overflow:auto;max-height:300px;font-size:var(--fs-xs)}
+/* --- v0.11.3: koreksi v0.11.2 — layar terminal BESAR (68dvh), halaman scroll ---
+   v0.11.2 memaksa view Terminal pas satu viewport lewat rantai flex
+   body.on-terminal (body 100dvh, .term-screen flex:1 menyerap sisa ruang).
+   Halaman memang berhenti scroll, tapi jatah layar xterm di HP pemilik
+   MENYUSUT (terukur headless 241px pada 390x844) dan pemilik menolaknya:
+   prioritasnya area terminal yang besar; scroll halaman untuk mencapai
+   kontrol di bawah DITERIMA (perilaku pra-v0.11.2 — tidak pernah
+   dikeluhkan; keluhan awalnya hanya paragraf bantuan yang panjang).
+   Karena itu rantai flex on-terminal DIHAPUS total (aturan CSS di sini +
+   toggle kelasnya di showView app.js) dan .term-screen kembali ke tinggi
+   proporsional tetap, tapi lebih besar dari era pra-v0.11.2 (dulu
+   min(50dvh,440px)): height:68dvh dengan lantai min-height:340px.
+   Yang dipertahankan dari v0.11.2: panel Bantuan lipat (tertutup secara
+   default) + baris meta ringkas + semua pemicu fit ulang xterm.
+   Aturan :fullscreen di bawah SENGAJA tidak diubah: di mode layar penuh
+   .term-screen tetap mengisi layar (height:auto + flex:1 di sana menimpa
+   68dvh ini). */
+.term-wrap{display:flex;flex-direction:column}
+.term-screen{background:#16130e;border:2px solid var(--ink);box-shadow:var(--sh-lg);height:68dvh;min-height:340px;padding:var(--sp-2);overflow:hidden}
+.term-wrap:fullscreen{background:var(--bg);padding:var(--sp-2);overflow:auto}
+.term-wrap:fullscreen .term-screen{flex:1 1 auto;height:auto;min-height:0}
+.lan-url{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-top:10px;padding:10px;border:2px dashed var(--dashed)}
+.lan-url strong{font-size:16px;overflow-wrap:anywhere}
+.lan-url.hidden{display:none}
+.term-controls-main{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin-top:10px}
+.term-controls-main .btn{width:100%}
+.term-controls-sub{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-2);margin-top:var(--sp-2)}
+.term-controls-sub .btn{width:100%;justify-content:center}
+/* Baris meta ringkas tepat di bawah kontrol: status satu baris + tombol
+   Bantuan yang membuka panel teks penjelasan (tertutup secara default). */
+.term-meta{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);margin-top:var(--sp-2)}
+.term-status{flex:1 1 auto;min-width:0;font-size:12px;overflow-wrap:anywhere}
+.term-help-toggle{flex:0 0 auto;background:none;border:0;box-shadow:none;color:var(--ink);font-family:inherit;font-weight:700;font-size:12.5px;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px 2px;min-height:30px}
+.term-help{margin-top:var(--sp-2);max-height:32dvh;overflow:auto}
+.term-help p{margin:0;line-height:1.5}
+.term-screen .xterm{height:100%}
+/* Bar tombol ekstra terminal (pengganti tombol keyboard HP yang tidak ada) */
+.term-keys{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:10px 0 0}
+.term-keys .tkey{min-height:38px;padding:6px 2px;background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-sm);font-family:'Space Grotesk',monospace;font-weight:700;font-size:var(--fs-sm);cursor:pointer;text-align:center;transition:transform 120ms var(--ease-out),box-shadow 120ms var(--ease-out),background-color .25s ease}
+.term-keys .tkey:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
+.term-keys .tkey.armed{background:var(--pink);color:#16130e}
+.term-fontctl{display:inline-flex;gap:6px}
+.upload-label{display:inline-block}
+.warnbox{background:var(--yellow);color:#16130e;border:2px solid var(--ink);box-shadow:5px 5px 0 var(--pink);padding:14px var(--sp-4);margin-bottom:var(--sp-4)}
+.warnbox p{margin:6px 0 0}
+#tunUrl{font-weight:700;word-break:break-all}
+
+/* --- Navbar melayang ala iOS (dock bawah) — v0.5.0 ---
+   Fixed di tengah bawah, kaca buram (backdrop blur) dengan fallback solid,
+   tapi identitas neobrutalism dipertahankan: border tinta 2px + bayangan
+   keras offset. Item aktif = pill pink di dalam bar. */
+.floating-nav{
+  position:fixed;left:50%;transform:translateX(-50%);
+  bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;
+  display:flex;gap:2px;width:fit-content;max-width:94vw;padding:6px;
+  background:var(--nav-bg);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  border:2px solid var(--ink);border-radius:var(--radius-pill);box-shadow:var(--sh-md);
+  transition:background-color .25s ease;
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .floating-nav{background:var(--card)}
+}
+.fnav{
+  display:flex;flex-direction:column;align-items:center;gap:1px;
+  background:transparent;border:0;box-shadow:none;border-radius:var(--radius-pill);
+  padding:6px 10px;cursor:pointer;color:var(--ink);
+  font-family:'Space Grotesk',system-ui,sans-serif;font-weight:700;
+  transition:background-color 180ms var(--ease-out),color 180ms var(--ease-out);
+}
+.fnav .ic{width:21px;height:21px}
+.fnav .flabel{font-size:10.5px;line-height:1.15;white-space:nowrap}
+.fnav.active{background:var(--pink);color:#16130e;box-shadow:inset 0 0 0 2px var(--ink)}
+[data-theme="dark"] .fnav.active{box-shadow:inset 0 0 0 2px #16130e}
+@media (max-width:400px){
+  .fnav{padding:6px 6px}
+  .fnav .ic{width:20px;height:20px}
+  .fnav .flabel{font-size:9.5px}
+}
+
+/* --- v0.6.0: grafik riwayat, galeri, upload progress, papan tempel, jadwal --- */
+select{width:100%;padding:9px;border:2px solid var(--ink);background:var(--input-bg);color:var(--ink);font-family:inherit;margin-top:var(--sp-1);transition:background-color .25s ease}
+.hist-block{margin-bottom:14px}
+.hist-block .row{margin-bottom:var(--sp-1)}
+.spark{width:100%;height:60px;display:block;background:var(--input-bg);border:2px solid var(--ink)}
+.gal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:var(--sp-2)}
+.gal-item{aspect-ratio:1/1;overflow:hidden;border:2px solid var(--ink);box-shadow:var(--sh-sm);cursor:pointer;padding:0;background:var(--card);transition:transform 120ms var(--ease-out),box-shadow 120ms var(--ease-out)}
+.gal-item:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
+.gal-item img{width:100%;height:100%;object-fit:cover;display:block}
+.gal-overlay{position:fixed;inset:0;background:rgba(10,8,5,.88);z-index:80;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:var(--sp-4)}
+.gal-overlay img{max-width:100%;max-height:72vh;object-fit:contain;border:2px solid #fff}
+#viewListBtn.active,#viewGalleryBtn.active{background:var(--pink);color:#16130e}
+.chip.active{background:var(--yellow);color:#16130e}
+.upload-row{margin:var(--sp-2) 0}
+.upload-row .meter{margin:var(--sp-1) 0 2px}
+.note-item{border:2px dashed var(--dashed);padding:var(--sp-2) 10px;margin-bottom:var(--sp-2)}
+.note-item .note-text{white-space:pre-wrap;word-break:break-word;font-size:var(--fs-md);max-height:120px;overflow:auto}
+.incident-row,.sched-row{padding:6px var(--sp-1);border-bottom:2px dashed var(--dashed);font-size:var(--fs-md)}
+.badge.crashed{background:var(--pink)}
+
+/* --- v0.7.2: audit mobile 390px — teks data pengguna (command, path, nama
+   file, detail insiden) tidak boleh meluber keluar kartu/halaman. Token
+   panjang tanpa spasi harus patah di dalam kotaknya sendiri. --- */
+.proc-meta{overflow-wrap:anywhere}
+#procList .row strong{overflow-wrap:anywhere;min-width:0}
+#editorName{overflow-wrap:anywhere;min-width:0}
+#filePath{overflow-wrap:anywhere}
+.upload-row span{overflow-wrap:anywhere}
+#galleryName{overflow-wrap:anywhere}
+.incident-row span,.incident-row strong,.sched-row span,.sched-row strong{overflow-wrap:anywhere}
+
+/* --- v0.9.0: gerak, toast, skeleton, status hidup, keadaan kosong, a11y --- */
+
+/* Transisi ganti view: animasi CSS murni — jalan tiap .hidden dilepas dari
+   .tabpage (display berubah -> animasi mulai dari awal). Halus & pendek. */
+.tabpage{animation:viewIn .22s var(--ease-out)}
+@keyframes viewIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+
+/* Stagger masuk kartu status — HANYA render pertama (kelas .stagger dipasang
+   sekali oleh app.js lalu dilepas), bukan tiap polling 5 detik. */
+#statusCards.stagger .card{animation:cardIn .34s var(--ease-out) both}
+#statusCards.stagger .card:nth-child(2){animation-delay:40ms}
+#statusCards.stagger .card:nth-child(3){animation-delay:80ms}
+#statusCards.stagger .card:nth-child(4){animation-delay:110ms}
+#statusCards.stagger .card:nth-child(5){animation-delay:140ms}
+#statusCards.stagger .card:nth-child(6){animation-delay:170ms}
+#statusCards.stagger .card:nth-child(7){animation-delay:200ms}
+@keyframes cardIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+/* Skeleton kartu status selama /api/status pertama masih terbang. */
+.skel-line{height:12px;background:var(--badge-idle);margin:var(--sp-2) 0;position:relative;overflow:hidden}
+.skel-line::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.5),transparent);transform:translateX(-100%);animation:shimmer 1.3s ease-in-out infinite}
+[data-theme="dark"] .skel-line::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.14),transparent)}
+.skel-big{height:26px;width:55%}
+@keyframes shimmer{to{transform:translateX(100%)}}
+
+/* Titik status hidup di kartu Host: hijau berdenyut selama polling status
+   berhasil; .off (merah, diam) dipasang app.js saat polling gagal. */
+.live-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--green);border:2px solid var(--ink);margin-right:6px;vertical-align:1px;animation:dotPulse 2.2s ease-in-out infinite}
+.live-dot.off{background:var(--red);animation:none}
+@keyframes dotPulse{0%,100%{box-shadow:0 0 0 0 rgba(47,191,113,.45)}50%{box-shadow:0 0 0 5px rgba(47,191,113,0)}}
+
+/* Toast — pengganti alert(). Menumpuk di atas navbar melayang, masuk dari
+   bawah (transisi, bukan keyframes, supaya bisa disela tumpukan cepat),
+   hilang sendiri ~3,5 detik (logika di app.js: toast()). */
+.toast-box{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));z-index:90;display:flex;flex-direction:column;gap:var(--sp-2);align-items:center;width:max-content;max-width:92vw;pointer-events:none}
+.toast{background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-md);padding:10px 14px;font-weight:700;font-size:var(--fs-md);max-width:92vw;overflow-wrap:anywhere;opacity:0;transform:translateY(8px);transition:opacity .25s ease,transform .25s var(--ease-out);pointer-events:auto}
+.toast.show{opacity:1;transform:translateY(0)}
+.toast.success{background:var(--yellow);color:#16130e}
+.toast.error{background:var(--pink);color:#16130e}
+
+/* Keadaan kosong: ikon FA besar redup + satu baris arahan. */
+.empty-state{display:flex;flex-direction:column;align-items:center;gap:var(--sp-2);text-align:center;padding:var(--sp-6) var(--sp-3)}
+.empty-state .ic{width:34px;height:34px;opacity:.5}
+.empty-state p{margin:0;font-size:var(--fs-md);color:var(--faded);max-width:42ch;line-height:1.45}
+.gal-grid .empty-state{grid-column:1/-1}
+
+/* Fokus keyboard yang terlihat — cincin aksen di semua elemen interaktif. */
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+
+/* Kurangi gerak: matikan animasi/transform, sisakan perubahan warna sekejap
+   (sesuai panduan prefers-reduced-motion — lebih lembut, bukan nol total). */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}

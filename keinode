@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# CLI KeiNode: start (background + pidfile) | stop | status | logs
+set -e
+cd "$(dirname "$0")"
+mkdir -p data
+PIDFILE="data/keinode.pid"
+LOGFILE="data/keinode.log"
+
+case "${1:-}" in
+  start)
+    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+      echo "KeiNode sudah jalan (pid $(cat "$PIDFILE"))"; exit 0
+    fi
+    nohup node server.js >> "$LOGFILE" 2>&1 &
+    echo $! > "$PIDFILE"
+    echo "KeiNode jalan di background (pid $!) — http://127.0.0.1:${PORT:-8080}"
+    ;;
+  stop)
+    if [ -f "$PIDFILE" ]; then kill "$(cat "$PIDFILE")" 2>/dev/null || true; rm -f "$PIDFILE"; echo "KeiNode berhenti."; else echo "Tidak ada pidfile."; fi
+    ;;
+  status)
+    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then echo "running (pid $(cat "$PIDFILE"))"; else echo "stopped"; fi
+    ;;
+  logs) tail -n "${2:-100}" -f "$LOGFILE" ;;
+  *) echo "Pakai: keinode {start|stop|status|logs}" ;;
+esac
