@@ -4,7 +4,7 @@
 
 **Mini-server pribadi untuk HP Android — ubah ponselmu jadi personal cloud kecil, langsung dari Termux.**
 
-[![Version](https://img.shields.io/badge/version-0.12.1-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
+[![Version](https://img.shields.io/badge/version-0.12.2-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
 [![License](https://img.shields.io/badge/license-MIT-FF90E8?style=for-the-badge&labelColor=17140f)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-built--in_only-339933?style=for-the-badge&labelColor=17140f&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-00C2A8?style=for-the-badge&labelColor=17140f)](package.json)
@@ -29,8 +29,18 @@ Server yang bisa menjalankan perintah, membaca file, dan membuka akses jaringan 
 ## 📜 Changelog
 
 <details>
-<summary><b>Riwayat versi lengkap (v0.1.0 – v0.12.1)</b> — klik untuk membuka</summary>
+<summary><b>Riwayat versi lengkap (v0.1.0 – v0.12.2)</b> — klik untuk membuka</summary>
 
+
+### v0.12.2
+
+Perbaikan isolasi tes Hosting — **tidak ada perubahan perilaku produk**. Di HP pemilik suite turun ke 203/207: keempat kegagalannya di cek Hosting, karena server tes mengambil port alokasi otomatis 8100 yang di HP itu sedang dipakai situs asli pemilik ("mycheck", dilayani instans produksi) — jawaban HTTP yang dinilai datang dari server asing itu, bukan fixture. Kode produk & allocator terbukti benar; tesnya yang tidak terisolasi dari data pemakaian asli. Sekarang:
+
+- **Kondisi HP direproduksi di suite** — di awal blok Hosting, snapshot store diambil, lalu situs dummy "pemilik" ditanam lewat API di port 8100 dan listener-nya dinyalakan; blok itu menegaskan port 8100 diduduki **server asing ber konten non-fixture** (di HP: instans produksinya sendiri), persis keadaan yang menggagalkan run di sana.
+- **Cek HTTP pindah ke port kustom khusus** — situs uji memakai port bebas hasil probing di rentang 18900–18919 (ditegaskan bebas sebelum start), dan index fixture memuat **marker acak unik per run**; cek GET/CSS/HEAD menegaskan isi fixture persis (termasuk Content-Length == ukuran fixture), jadi server asing tidak bisa menghasilkan lulus palsu. Cek port-tutup memakai port uji itu sendiri, dan listener dummy ditegaskan tetap hidup sesudahnya.
+- **Alokasi otomatis tanpa asumsi nilai** — hanya ditegaskan: port di rentang 8100–8199, unik terhadap semua situs di store, dan tidak menabrak situs lama/dummy.
+- **Cleanup terisolasi** — blok Hosting & blok v0.12.1 hanya menghapus situs buatannya sendiri (berdasarkan id) dan di akhir menegaskan store kembali **persis** seperti snapshot awal blok; dummy dibersihkan terakhir.
+- Smoke test: 220 pemeriksaan (207 sebelumnya; blok Hosting ditulis ulang + cek isolasi baru).
 
 ### v0.12.1
 

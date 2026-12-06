@@ -5,6 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
+const net = require('net');
 const crypto = require('crypto');
 
 const PORT = 18099;
@@ -829,7 +830,24 @@ async function main() {
       check('WS terminal: echo KEINODE-WS-OK kembali', false, 'tidak ada socket');
     }
 
-    // --- v0.12.0: Hosting (cPanel mini situs statis) ---
+    // --- v0.12.0 + v0.12.2: Hosting (cPanel mini situs statis) ---
+    // v0.12.2 — ISOLASI TES. Suite ini juga dijalankan di HP pemilik, di
+    // mana instans KeiNode PRODUKSI sedang melayani situs asli pemilik
+    // (mis. "mycheck") di port 8100. Versi lama mengarahkan cek HTTP ke
+    // port hasil alokasi otomatis (8100 di store tes yang kosong) —
+    // jawaban yang datang justru dari site-server ASLI pemilik, bukan
+    // fixture (index 108.916 byte; MIME, Content-Length & cek port-tutup
+    // ikut salah nilai). Sekarang kondisi itu direproduksi & diisolasi:
+    //  - snapshot store diambil di awal blok; situs yang sudah ada
+    //    tidak boleh berubah / terhapus oleh cek apa pun di blok ini;
+    //  - situs dummy "pemilik" ditanam di port 8100 DAN listener-nya
+    //    dinyalakan (konten asing, tanpa marker) — tiruan situs asli;
+    //  - semua cek perilaku HTTP memakai situs uji berport kustom
+    //    khusus (18900–18919, diprobe bebas dulu) yang index-nya
+    //    memuat MARKER acak unik per run — server asing tidak bisa
+    //    menghasilkan lulus palsu maupun kegagalan membingungkan;
+    //  - cek alokasi otomatis hanya menegaskan rentang + keunikan,
+    //    tidak pernah mengasumsikan nilai port tertentu.
     {
       // Permintaan HTTP mentah (path dikirim apa adanya, tanpa normalisasi
       // URL oleh fetch) — untuk uji traversal terenkode ke site-server.
@@ -842,22 +860,79 @@ async function main() {
         rq.on('error', () => resolve({ status: 0, headers: {}, body: '' }));
         rq.end();
       });
+      // Port benar-benar bebas? (coba listen sesaat lalu tutup)
+      const portFree = (port) => new Promise((resolve) => {
+        const srv = net.createServer();
+        srv.once('error', () => resolve(false));
+        srv.once('listening', () => srv.close(() => resolve(true)));
+        srv.listen(port, '127.0.0.1');
+      });
+      // Isi URL sebagai teks ('' bila koneksi ditolak)
+      const fetchBody = async (url) => {
+        try { const rr = await fetch(url); return await rr.text(); } catch { return ''; }
+      };
 
       const noAuthSites = await fetch(BASE + '/api/sites');
       await noAuthSites.text();
       check('sites: API tanpa login ditolak 401', noAuthSites.status === 401, 'status=' + noAuthSites.status);
 
-      // Siapkan dua folder situs di dalam jail + satu symlink kabur.
+      // Snapshot store SEBELUM blok ini membuat apa pun — situs yang
+      // sudah ada (di harness: kosong) adalah milik "pemilik" dan
+      // tidak boleh berubah oleh blok ini.
+      r = await req('GET', '/api/sites');
+      const preSites = r.status === 200 && Array.isArray(r.data) ? r.data : [];
+      const preIds = preSites.map((s) => s.id).sort();
+      // Marker acak unik per run untuk fixture situs uji (didefinisikan
+      // di awal — cek "server asing" di bawah ikut memakainya).
+      const marker = 'KEINODE-TEST-' + crypto.randomBytes(6).toString('hex');
+      const INDEX_UJI = `<h1>Halo Situs Uji</h1>\n<!-- ${marker} -->\n`;
+
+      // --- Reproduksi kondisi HP: situs "pemilik" hidup di port 8100 ---
+      // Bila store sudah punya situs di 8100, situs itulah yang dianggap
+      // milik pemilik (tidak disentuh sama sekali); selain itu tanam
+      // dummy lewat API + nyalakan listener-nya.
+      let dummy = preSites.find((s) => s.port === 8100) || null;
+      let dummySeeded = false;
+      if (!dummy) {
+        fs.mkdirSync(path.join(rootDir, 'situs-dummy'), { recursive: true });
+        fs.writeFileSync(path.join(rootDir, 'situs-dummy', 'index.html'), '<h1>Situs Asli Pemilik</h1>');
+        r = await req('POST', '/api/sites', { name: 'Situs Dummy Pemilik', path: 'situs-dummy', port: 8100 });
+        check('sites v0.12.2: dummy pemilik ditanam di port 8100', r.status === 201 && r.data.port === 8100, JSON.stringify(r).slice(0, 200));
+        dummy = r.data;
+        dummySeeded = true;
+        // Nyalakan listener dummy. Di mesin yang 8100-nya SUDAH diduduki
+        // server asing (HP: instans produksi), proses dummy gagal bind
+        // dan mati — hasil akhir yang sama-sama sah untuk reproduksi
+        // ini. Yang ditegaskan: 8100 menjawab konten NON-fixture.
+        await req('POST', `/api/sites/${dummy.id}/start`);
+        let foreignBody = '';
+        for (let i = 0; i < 25 && !foreignBody; i++) {
+          const b = await fetchBody('http://127.0.0.1:8100/');
+          if (b) foreignBody = b; else await sleep(200);
+        }
+        check('sites v0.12.2: port 8100 diduduki server asing (konten non-fixture)', foreignBody !== '' && !foreignBody.includes(marker), foreignBody.slice(0, 60));
+      }
+      const dummyId = dummy ? dummy.id : null;
+
+      // --- Fixture situs-situs tes ---
       fs.mkdirSync(path.join(rootDir, 'situs-a'), { recursive: true });
       fs.writeFileSync(path.join(rootDir, 'situs-a', 'index.html'), '<h1>Halo Situs A</h1>');
-      fs.writeFileSync(path.join(rootDir, 'situs-a', 'gaya.css'), 'body{color:red}');
-      try { fs.symlinkSync(path.join(rootDir, 'hello.txt'), path.join(rootDir, 'situs-a', 'tautan.txt')); } catch { /* platform tanpa symlink — cek terkait dilewati */ }
       fs.mkdirSync(path.join(rootDir, 'situs-b'), { recursive: true });
       fs.writeFileSync(path.join(rootDir, 'situs-b', 'index.html'), '<h1>Situs B</h1>');
+      // Fixture situs uji HTTP memakai marker yang didefinisikan di
+      // awal blok — hanya site-server fixture yang bisa menjawabnya.
+      fs.mkdirSync(path.join(rootDir, 'situs-uji'), { recursive: true });
+      fs.writeFileSync(path.join(rootDir, 'situs-uji', 'index.html'), INDEX_UJI);
+      fs.writeFileSync(path.join(rootDir, 'situs-uji', 'gaya.css'), 'body{color:red}');
+      try { fs.symlinkSync(path.join(rootDir, 'hello.txt'), path.join(rootDir, 'situs-uji', 'tautan.txt')); } catch { /* platform tanpa symlink — cek terkait dilewati */ }
 
+      // --- Alokasi otomatis: rentang + keunikan saja (v0.12.2) ---
+      // Tidak ada asumsi nilai: di store yang sudah berisi situs
+      // pemilik/dummy, port pertama yang bebas memang bukan 8100.
       r = await req('POST', '/api/sites', { name: 'Situs A', path: 'situs-a' });
-      check('sites: buat situs A -> 201 + port 8100-8199 + status stopped', r.status === 201 && r.data.port >= 8100 && r.data.port <= 8199 && r.data.status === 'stopped' && r.data.root === 'situs-a', JSON.stringify(r).slice(0, 220));
+      check('sites: buat situs A -> 201 + port otomatis 8100-8199 + status stopped', r.status === 201 && r.data.port >= 8100 && r.data.port <= 8199 && r.data.status === 'stopped' && r.data.root === 'situs-a', JSON.stringify(r).slice(0, 220));
       const siteA = r.data;
+      check('sites v0.12.2: port otomatis A tidak menabrak situs lama/dummy', !!siteA && siteA.port !== 8100 && !preSites.some((s) => s.port === siteA.port), 'port=' + (siteA && siteA.port));
       r = await req('POST', '/api/sites', { name: 'situs a', path: 'situs-b' });
       check('sites: nama duplikat (beda kapital) ditolak 400', r.status === 400, 'status=' + r.status);
       r = await req('POST', '/api/sites', { name: 'Kabur', path: '../' });
@@ -867,31 +942,43 @@ async function main() {
       r = await req('POST', '/api/sites', { name: 'Hantu', path: 'folder-tidak-ada' });
       check('sites: folder tidak ada ditolak 400', r.status === 400, 'status=' + r.status);
       r = await req('POST', '/api/sites', { name: 'Situs B', path: 'situs-b' });
-      check('sites: buat situs B -> port unik (beda dari A)', r.status === 201 && r.data.port !== siteA.port, JSON.stringify(r).slice(0, 200));
+      check('sites: buat situs B -> port unik (beda dari A & dummy)', r.status === 201 && r.data.port !== siteA.port && r.data.port !== 8100, JSON.stringify(r).slice(0, 200));
       const siteB = r.data;
+      r = await req('GET', '/api/sites');
+      const allPorts = (Array.isArray(r.data) ? r.data : []).map((s) => s.port);
+      check('sites v0.12.2: semua port di store unik satu sama lain', new Set(allPorts).size === allPorts.length, allPorts.join(','));
 
-      // Start situs A, lalu uji server statisnya langsung di port-nya.
-      r = await req('POST', `/api/sites/${siteA.id}/start`);
-      check('sites: start situs A -> running + pid + proses hosting-* terdaftar', r.status === 200 && r.data.status === 'running' && !!r.data.pid && r.data.processName === 'hosting-' + siteA.id, JSON.stringify(r.data).slice(0, 220));
-      const SB = `http://127.0.0.1:${siteA.port}`;
+      // --- Situs uji HTTP di port kustom khusus (v0.12.2) ---
+      let testPort = 0;
+      for (let p = 18900; p <= 18919 && !testPort; p++) { if (await portFree(p)) testPort = p; }
+      check('sites v0.12.2: port uji bebas ditemukan di rentang 18900-18919', testPort > 0, 'testPort=' + testPort);
+      r = await req('POST', '/api/sites', { name: 'Situs Uji', path: 'situs-uji', port: testPort });
+      check('sites v0.12.2: situs uji dibuat tepat di port kustomnya', r.status === 201 && r.data.port === testPort, JSON.stringify(r).slice(0, 200));
+      const siteU = r.data;
+      check('sites v0.12.2: port uji ditegaskan bebas sebelum start', testPort > 0 && (await portFree(testPort)));
+      r = await req('POST', `/api/sites/${siteU.id}/start`);
+      check('sites: start situs uji -> running + pid + proses hosting-* terdaftar', r.status === 200 && r.data.status === 'running' && !!r.data.pid && r.data.processName === 'hosting-' + siteU.id, JSON.stringify(r.data).slice(0, 220));
+      const SB = `http://127.0.0.1:${testPort}`;
+      // Poll sampai MARKER fixture yang menjawab — bukti yang melayani
+      // adalah site-server fixture sendiri, bukan server asing.
       let idxBody = '';
       let idxCache = '';
-      for (let i = 0; i < 25 && !idxBody; i++) {
+      for (let i = 0; i < 25 && !idxBody.includes(marker); i++) {
         try {
           const rr = await fetch(SB + '/');
           if (rr.status === 200) { idxBody = await rr.text(); idxCache = rr.headers.get('cache-control') || ''; }
-          else await sleep(200);
-        } catch { await sleep(200); }
+        } catch { /* belum naik */ }
+        if (!idxBody.includes(marker)) await sleep(200);
       }
-      check('site-server: GET / melayani index.html + Cache-Control no-cache', idxBody.includes('Halo Situs A') && idxCache.includes('no-cache'), idxBody.slice(0, 80) + ' | ' + idxCache);
+      check('site-server: GET / melayani index fixture (marker unik) + Cache-Control no-cache', idxBody.includes(marker) && idxCache.includes('no-cache'), idxBody.slice(0, 90) + ' | ' + idxCache);
       const cssRes = await fetch(SB + '/gaya.css');
       const cssType = cssRes.headers.get('content-type') || '';
       const cssCache = cssRes.headers.get('cache-control') || '';
-      await cssRes.text();
-      check('site-server: MIME .css text/css + cache aset 1 jam', cssRes.status === 200 && cssType.includes('text/css') && cssCache.includes('max-age=3600'), cssType + ' | ' + cssCache);
-      const trav = await rawHttp(siteA.port, '/..%2fhello.txt');
+      const cssBody = await cssRes.text();
+      check('site-server: MIME .css text/css + cache aset 1 jam + isi fixture persis', cssRes.status === 200 && cssType.includes('text/css') && cssCache.includes('max-age=3600') && cssBody === 'body{color:red}', cssType + ' | ' + cssCache + ' | ' + cssBody.slice(0, 40));
+      const trav = await rawHttp(testPort, '/..%2fhello.txt');
       check('site-server: traversal terenkode ke luar root situs -> 404', trav.status === 404, 'status=' + trav.status + ' body=' + trav.body.slice(0, 60));
-      const sym = await rawHttp(siteA.port, '/tautan.txt');
+      const sym = await rawHttp(testPort, '/tautan.txt');
       check('site-server: symlink kabur dari root situs -> 404', sym.status === 404, 'status=' + sym.status);
       const missing = await fetch(SB + '/tidak-ada.html');
       await missing.text();
@@ -901,7 +988,25 @@ async function main() {
       check('site-server: POST -> 405', postRes.status === 405, 'status=' + postRes.status);
       const headRes = await fetch(SB + '/', { method: 'HEAD' });
       const headBody = await headRes.text();
-      check('site-server: HEAD -> 200 + Content-Length benar + body kosong', headRes.status === 200 && Number(headRes.headers.get('content-length')) === '<h1>Halo Situs A</h1>'.length && headBody === '', 'status=' + headRes.status + ' len=' + headRes.headers.get('content-length'));
+      check('site-server: HEAD -> 200 + Content-Length == ukuran fixture + body kosong', headRes.status === 200 && Number(headRes.headers.get('content-length')) === Buffer.byteLength(INDEX_UJI) && headBody === '', 'status=' + headRes.status + ' len=' + headRes.headers.get('content-length') + ' expect=' + Buffer.byteLength(INDEX_UJI));
+
+      // Stop situs uji: port kustomnya harus benar-benar tutup, dan
+      // listener dummy pemilik di 8100 TIDAK boleh ikut mati.
+      r = await req('POST', `/api/sites/${siteU.id}/stop`);
+      check('sites: stop situs uji -> status stopped', r.status === 200 && r.data.status === 'stopped', JSON.stringify(r.data).slice(0, 160));
+      let uDown = false;
+      for (let i = 0; i < 15 && !uDown; i++) {
+        if ((await fetchBody(SB + '/')) === '') uDown = true; else await sleep(200);
+      }
+      check('sites v0.12.2: port uji tutup sesudah stop', uDown);
+      const afterStop8100 = await fetchBody('http://127.0.0.1:8100/');
+      check('sites v0.12.2: penghuni asing port 8100 tetap hidup sesudah situs uji stop', afterStop8100 !== '' && !afterStop8100.includes(marker), afterStop8100.slice(0, 60));
+      r = await req('DELETE', `/api/sites/${siteU.id}`);
+      check('sites: hapus situs uji (cleanup) -> 200 ok', r.status === 200 && r.data.ok === true, JSON.stringify(r).slice(0, 120));
+
+      // --- Situs A: start + autostart + stop + hapus (tanpa cek HTTP) ---
+      r = await req('POST', `/api/sites/${siteA.id}/start`);
+      check('sites: start situs A -> running + pid + proses hosting-* terdaftar', r.status === 200 && r.data.status === 'running' && !!r.data.pid && r.data.processName === 'hosting-' + siteA.id, JSON.stringify(r.data).slice(0, 220));
 
       // Autostart: tersimpan di store DAN sinkron ke definisi proses.
       r = await req('PUT', `/api/sites/${siteA.id}`, { autostart: true });
@@ -911,16 +1016,9 @@ async function main() {
       const hostProc = r.data.find((x) => x.name === 'hosting-' + siteA.id);
       check('sites: autostart persisten di sites.json + sinkron ke proses', sitesRaw.sites.some((s) => s.id === siteA.id && s.autostart === true) && !!hostProc && hostProc.autostart === true, JSON.stringify(hostProc || {}).slice(0, 160));
 
-      // Stop: status berhenti dan port benar-benar tutup.
+      // Stop & hapus: proses dicabut dari registry, folder TIDAK terhapus.
       r = await req('POST', `/api/sites/${siteA.id}/stop`);
       check('sites: stop situs A -> status stopped', r.status === 200 && r.data.status === 'stopped', JSON.stringify(r.data).slice(0, 160));
-      let aDown = false;
-      for (let i = 0; i < 10 && !aDown; i++) {
-        try { await fetch(SB + '/'); await sleep(200); } catch { aDown = true; }
-      }
-      check('sites: port situs A tutup sesudah stop', aDown);
-
-      // Hapus: proses dicabut dari registry, folder TIDAK ikut terhapus.
       r = await req('DELETE', `/api/sites/${siteA.id}`);
       check('sites: hapus situs A -> 200 ok', r.status === 200 && r.data.ok === true, JSON.stringify(r).slice(0, 120));
       r = await req('GET', '/api/processes');
@@ -928,12 +1026,30 @@ async function main() {
       check('sites: folder situs TIDAK ikut terhapus', fs.existsSync(path.join(rootDir, 'situs-a', 'index.html')));
       r = await req('DELETE', `/api/sites/${siteB.id}`);
       check('sites: hapus situs B (cleanup) -> 200', r.status === 200 && r.data.ok === true, JSON.stringify(r).slice(0, 120));
+
+      // --- Isolasi: cleanup hanya menyentuh situs buatan blok ini ---
       r = await req('GET', '/api/sites');
-      check('sites: daftar kosong sesudah semua dihapus', r.status === 200 && Array.isArray(r.data) && r.data.length === 0, JSON.stringify(r).slice(0, 120));
+      const remaining = Array.isArray(r.data) ? r.data : [];
+      const remainingIds = remaining.map((s) => s.id).sort();
+      const expectIds = [...preIds, ...(dummyId ? [dummyId] : [])].sort();
+      const dummyNow = remaining.find((s) => s.id === dummyId);
+      check('sites v0.12.2: situs lama/dummy utuh sesudah cleanup situs tes', JSON.stringify(remainingIds) === JSON.stringify(expectIds) && (!dummy || (!!dummyNow && dummyNow.name === dummy.name && dummyNow.root === dummy.root && dummyNow.port === dummy.port)), 'remaining=' + remainingIds.join(',') + ' expect=' + expectIds.join(','));
+      if (dummySeeded) {
+        r = await req('DELETE', `/api/sites/${dummyId}`);
+        check('sites v0.12.2: dummy pemilik dibersihkan di akhir blok', r.status === 200 && r.data.ok === true, JSON.stringify(r).slice(0, 120));
+        r = await req('GET', '/api/sites');
+        const finalIds = (Array.isArray(r.data) ? r.data : []).map((s) => s.id).sort();
+        check('sites v0.12.2: store kembali persis seperti sebelum blok Hosting', JSON.stringify(finalIds) === JSON.stringify(preIds), 'final=' + finalIds.join(',') + ' pre=' + preIds.join(','));
+      }
     }
 
     // --- v0.12.1: Hosting — port kustom + markup kartu rapi + wiring ---
     {
+      // Snapshot awal blok (v0.12.2): cleanup di akhir blok harus
+      // mengembalikan store persis ke keadaan ini — bukan mengasumsikan
+      // store kosong, supaya blok ini aman di mesin berisi situs asli.
+      r = await req('GET', '/api/sites');
+      const baseIds121 = (r.status === 200 && Array.isArray(r.data) ? r.data : []).map((s) => s.id).sort();
       fs.mkdirSync(path.join(rootDir, 'situs-c'), { recursive: true });
       fs.writeFileSync(path.join(rootDir, 'situs-c', 'index.html'), '<h1>Situs C</h1>');
       fs.mkdirSync(path.join(rootDir, 'situs-d'), { recursive: true });
@@ -972,7 +1088,7 @@ async function main() {
       r = await req('DELETE', `/api/sites/${siteD.id}`);
       check('sites v0.12.1: hapus situs D (cleanup) -> 200', r.status === 200 && r.data.ok === true, JSON.stringify(r).slice(0, 120));
       r = await req('GET', '/api/sites');
-      check('sites v0.12.1: daftar kosong sesudah cleanup', r.status === 200 && Array.isArray(r.data) && r.data.length === 0, JSON.stringify(r).slice(0, 120));
+      check('sites v0.12.1: daftar kembali persis seperti sebelum blok (cleanup bersih)', r.status === 200 && Array.isArray(r.data) && JSON.stringify(r.data.map((s) => s.id).sort()) === JSON.stringify(baseIds121), JSON.stringify(r).slice(0, 120));
     }
 
     // --- v0.11.4 (audit N1a): shutdown rapi menghentikan proses managed ---
