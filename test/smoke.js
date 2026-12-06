@@ -255,6 +255,105 @@ async function main() {
       try { process.kill(foreign.pid, 'SIGKILL'); } catch { /* abaikan */ }
     }
 
+    // --- v0.13.0: Panel Server — template, statistik live, konsol stdin,
+    // backup per server, batas RAM lunak ---
+    {
+      // Template egg: shape lengkap, 'static' command null (pengalihan).
+      r = await req('GET', '/api/processes/templates');
+      const tplIds = Array.isArray(r.data) ? r.data.map((t) => t.id) : [];
+      const tplNode = Array.isArray(r.data) ? r.data.find((t) => t.id === 'node') : null;
+      const tplStatic = Array.isArray(r.data) ? r.data.find((t) => t.id === 'static') : null;
+      check('panel: templates endpoint — 5 egg (node/python/bash/static/custom), static command null',
+        r.status === 200 && ['node', 'python', 'bash', 'static', 'custom'].every((id) => tplIds.includes(id))
+        && !!tplNode && JSON.stringify(tplNode.command) === '["node","server.js"]'
+        && !!tplStatic && tplStatic.command === null, JSON.stringify(r.data).slice(0, 200));
+
+      // memLimitMB negatif ditolak saat register.
+      r = await req('POST', '/api/processes', { name: 'negatif', command: ['node', '-e', ''], memLimitMB: -5 });
+      check('panel: register memLimitMB negatif ditolak 400', r.status === 400, 'status=' + r.status);
+
+      // Fixture server: proses echo stdin->stdout + folder cwd berisi file.
+      const srvDir = path.join(rootDir, 'srv-fixture');
+      fs.mkdirSync(srvDir, { recursive: true });
+      fs.writeFileSync(path.join(srvDir, 'isi-server.txt'), 'data server fixture');
+      const echoCode = 'const rl=require("readline").createInterface({input:process.stdin}); rl.on("line",(l)=>console.log("echo:"+l)); console.log("konsol siap"); setTimeout(()=>{},30000);';
+      r = await req('POST', '/api/processes', { name: 'konsol', command: ['node', '-e', echoCode], cwd: srvDir, memLimitMB: 512, limitAction: 'restart' });
+      check('panel: register server konsol + batas RAM lunak tersimpan',
+        r.status === 201 && r.data.memLimitMB === 512 && r.data.limitAction === 'restart', JSON.stringify(r.data).slice(0, 200));
+      r = await req('POST', '/api/processes/start', { name: 'konsol' });
+      const st1 = r.data && r.data.stats;
+      check('panel: statistik live sampel pertama — memMB > 0, cpuPercent null (belum ada delta), uptimeSec ada',
+        r.status === 200 && !!st1 && typeof st1.memMB === 'number' && st1.memMB > 0 && st1.cpuPercent === null && typeof st1.uptimeSec === 'number',
+        JSON.stringify(r.data).slice(0, 240));
+      // Sampel kedua: CPU% harus sudah berupa angka (delta jiffies).
+      let cpuNum = false;
+      for (let i = 0; i < 10 && !cpuNum; i++) {
+        await sleep(300);
+        const g = await req('GET', '/api/processes');
+        const k = (Array.isArray(g.data) ? g.data : []).find((x) => x.name === 'konsol');
+        cpuNum = !!k && !!k.stats && typeof k.stats.cpuPercent === 'number';
+      }
+      check('panel: statistik live sampel kedua — cpuPercent berupa angka', cpuNum);
+
+      // Konsol: tulis ke stdin, proses membalas lewat stdout -> log.
+      let konsolReady = false;
+      for (let i = 0; i < 16 && !konsolReady; i++) {
+        const lg = await req('GET', '/api/processes/logs?name=konsol');
+        konsolReady = lg.status === 200 && lg.data.logs.join('\n').includes('konsol siap');
+        if (!konsolReady) await sleep(300);
+      }
+      r = await req('POST', '/api/processes/konsol/console', { input: 'halo-konsol' });
+      check('panel: kirim perintah konsol diterima (200 ok)', konsolReady && r.status === 200 && r.data.ok === true, JSON.stringify(r).slice(0, 200));
+      let echoOk = false;
+      for (let i = 0; i < 16 && !echoOk; i++) {
+        const lg = await req('GET', '/api/processes/logs?name=konsol');
+        echoOk = lg.status === 200 && lg.data.logs.join('\n').includes('echo:halo-konsol');
+        if (!echoOk) await sleep(300);
+      }
+      check('panel: konsol roundtrip — stdin sampai ke proses, balasan "echo:" muncul di log', echoOk);
+
+      // Backup per server: ZIP valid berisi file fixture di cwd.
+      {
+        const res = await fetch(BASE + '/api/processes/konsol/backup', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: '{}' });
+        const buf = Buffer.from(await res.arrayBuffer());
+        let names = [];
+        try { names = require('../lib/zipread').readZip(buf).map((e) => e.name); } catch { /* names tetap kosong */ }
+        check('panel: backup server — ZIP valid berisi file fixture cwd',
+          res.status === 200 && (res.headers.get('content-type') || '').includes('application/zip') && names.some((n) => n.endsWith('isi-server.txt')),
+          `status=${res.status} names=${JSON.stringify(names)}`);
+      }
+
+      // Konsol untuk proses berhenti -> error jujur; proses hantu -> 400.
+      r = await req('POST', '/api/processes/stop', { name: 'konsol' });
+      r = await req('POST', '/api/processes/konsol/console', { input: 'masih ada?' });
+      check('panel: konsol ke proses berhenti ditolak jujur', r.status === 400 && /tidak berjalan/.test(r.data.error || ''), JSON.stringify(r).slice(0, 200));
+      r = await req('POST', '/api/processes/hantu/console', { input: 'halo' });
+      check('panel: konsol ke proses tak dikenal ditolak 400', r.status === 400, 'status=' + r.status);
+      await req('DELETE', '/api/processes', { name: 'konsol' });
+
+      // Backup dengan cwd di luar jail -> 400.
+      r = await req('POST', '/api/processes', { name: 'luar', command: ['node', '-e', 'setTimeout(()=>{},5000)'], cwd: os.tmpdir() });
+      check('panel: register proses cwd luar jail (untuk tes backup)', r.status === 201, JSON.stringify(r).slice(0, 160));
+      {
+        const res = await fetch(BASE + '/api/processes/luar/backup', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: '{}' });
+        const d = await res.json().catch(() => ({}));
+        check('panel: backup cwd di luar jail ditolak 400', res.status === 400 && /di luar root/.test(d.error || ''), `status=${res.status} ${JSON.stringify(d)}`);
+      }
+      await req('DELETE', '/api/processes', { name: 'luar' });
+
+      // Keputusan batas RAM lunak — fungsi murni (deterministik).
+      const { memLimitDecision } = require('../lib/processes').panelLogic;
+      const now = Date.now();
+      const dUnder = memLimitDecision({ memMB: 100, limitMB: 512, limitAction: 'restart', lastRestartAt: 0, now });
+      const dOverNone = memLimitDecision({ memMB: 600, limitMB: 512, limitAction: 'none', lastRestartAt: 0, now });
+      const dOverRecent = memLimitDecision({ memMB: 600, limitMB: 512, limitAction: 'restart', lastRestartAt: now - 60 * 1000, now });
+      const dOverOld = memLimitDecision({ memMB: 600, limitMB: 512, limitAction: 'restart', lastRestartAt: now - 6 * 60 * 1000, now });
+      check('panel: memLimitDecision — di bawah batas tidak exceeded', dUnder.exceeded === false && dOverNone.exceeded === true);
+      check('panel: memLimitDecision — aksi none tidak restart; restart dijeda 5 menit',
+        dOverNone.shouldRestart === false && dOverRecent.shouldRestart === false && dOverOld.shouldRestart === true,
+        JSON.stringify({ dOverNone, dOverRecent, dOverOld }));
+    }
+
     // --- Tunnel Cloudflare (v0.3.0) — hasil start bergantung environment, tes harus jujur dua-duanya ---
     {
       const res = await fetch(BASE + '/api/tunnel'); // tanpa cookie sama sekali

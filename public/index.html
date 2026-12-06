@@ -216,10 +216,23 @@
 
   <section id="tab-processes" class="tabpage hidden">
     <div class="card">
-      <h3><i data-fa="plus" class="ic ic-inline"></i> Tambah Proses</h3>
+      <h3><i data-fa="server" class="ic ic-inline"></i> Panel Server</h3>
+      <p class="muted">Kelola server ala panel: statistik CPU/RAM live per server, konsol (log live + kirim perintah ke stdin), backup per server, dan template siap pakai. <strong>Batas RAM bersifat lunak (soft limit)</strong> — Android tidak punya cgroups, jadi KeiNode hanya bisa memantau pemakaian dan mencatat insiden / me-restart server yang melewati batas; batasnya tidak ditegakkan kernel.</p>
+    </div>
+    <div class="card">
+      <h3><i data-fa="plus" class="ic ic-inline"></i> Buat Server</h3>
+      <div class="chiprow" id="tplChips"><span class="muted">Memuat template…</span></div>
+      <p class="muted" id="tplDesc"></p>
       <label>Nama <input id="procName" placeholder="contoh: webku"></label>
       <label>Command (JSON array) <input id="procCmd" placeholder='["node","app.js"]'></label>
       <label>CWD (opsional) <input id="procCwd" placeholder=""></label>
+      <label>Batas RAM lunak (MB, opsional — kosong/0 = tanpa batas) <input id="procMemLimit" type="number" min="0" step="1" placeholder="0"></label>
+      <label>Aksi saat batas RAM terlampaui
+        <select id="procLimitAction">
+          <option value="none">Tidak ada — catat insiden saja</option>
+          <option value="restart">Restart otomatis (maks 1x per 5 menit)</option>
+        </select>
+      </label>
       <label class="checkrow"><input type="checkbox" id="procAutostart"> Autostart — jalankan otomatis saat KeiNode menyala</label>
       <label class="checkrow"><input type="checkbox" id="procWatchdog"> Watchdog — restart otomatis bila proses mati sendiri (backoff 5/15/30 dtk, maks 5x per 10 menit)</label>
       <button id="procAdd" class="btn yellow">Tambah</button>
@@ -249,7 +262,15 @@
       <p id="schedMsg"></p>
       <p class="muted">Jadwal menjalankan proses terdaftar. Bila prosesnya sedang berjalan saat jadwal tiba, run itu dilewati.</p>
     </div>
-    <div id="logCard" class="card hidden"><h3 id="logTitle">Logs</h3><pre id="logText"></pre></div>
+    <div id="logCard" class="card hidden">
+      <h3 id="logTitle">Konsol</h3>
+      <pre id="logText"></pre>
+      <div class="row console-row">
+        <input id="consoleInput" placeholder="Ketik perintah, Enter untuk kirim ke stdin proses…" autocomplete="off">
+        <button id="consoleSend" class="btn small yellow"><i data-fa="terminal" class="ic ic-inline"></i> Kirim</button>
+      </div>
+      <p class="muted" id="consoleNote"></p>
+    </div>
   </section>
 
   <section id="tab-tunnel" class="tabpage hidden">

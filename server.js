@@ -546,6 +546,40 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/processes' && req.method === 'DELETE') { const b = await readJson(req); processes.unregister(b.name); return sendJson(res, 200, { ok: true }); }
       if (p === '/api/processes/logs' && req.method === 'GET') return sendJson(res, 200, { logs: processes.logs(url.searchParams.get('name') || '') });
       if (p === '/api/processes/incidents' && req.method === 'GET') return sendJson(res, 200, processes.getIncidents());
+      // Panel Server (v0.13.0): template egg untuk wizard Buat Server.
+      if (p === '/api/processes/templates' && req.method === 'GET') return sendJson(res, 200, processes.templates());
+      // Panel Server (v0.13.0): konsol stdin + backup per server.
+      const procSub = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/(console|backup)$/);
+      if (procSub && req.method === 'POST') {
+        const procName = decodeURIComponent(procSub[1]);
+        if (procSub[2] === 'console') {
+          const b = await readJson(req);
+          try { return sendJson(res, 200, processes.writeInput(procName, b.input)); }
+          catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Error' }); }
+        }
+        // Backup: ZIP isi folder cwd server ini. cwd wajib ter-resolve
+        // DI DALAM jail file manager (simetris dengan unduh ZIP Files);
+        // di luar itu ditolak jujur — backup tidak jadi jalan pintas
+        // membaca folder yang tidak bisa dijangkau file manager.
+        const def = processes.list().find((d) => d.name === procName);
+        if (!def) return sendJson(res, 404, { error: 'Proses tidak ditemukan' });
+        let absCwd;
+        try { absCwd = fs.realpathSync(def.cwd); }
+        catch { return sendJson(res, 400, { error: 'Folder cwd proses tidak ditemukan di disk' }); }
+        const relCwd = path.relative(files.root, absCwd);
+        if (relCwd === '..' || relCwd.startsWith('..' + path.sep) || path.isAbsolute(relCwd))
+          return sendJson(res, 400, { error: 'cwd proses berada di luar root file manager — backup ditolak' });
+        const { entries, skipped } = await collectZipEntries(relCwd);
+        const zipBuf = createZip(entries);
+        const headers = {
+          'Content-Type': 'application/zip',
+          'Content-Disposition': `attachment; filename="keinode-server-${procName}-${fileStamp(new Date(), false)}.zip"`,
+          'Content-Length': zipBuf.length,
+        };
+        if (skipped > 0) headers['X-Zip-Skipped'] = String(skipped);
+        res.writeHead(200, headers);
+        return res.end(zipBuf);
+      }
 
       // Riwayat metrik untuk grafik dashboard (lib/history.js).
       if (p === '/api/history' && req.method === 'GET') return sendJson(res, 200, { points: history.getPoints() });

@@ -234,6 +234,14 @@ select{width:100%;padding:9px;border:2px solid var(--ink);background:var(--input
 .incident-row,.sched-row{padding:6px var(--sp-1);border-bottom:2px dashed var(--dashed);font-size:var(--fs-md)}
 .badge.crashed{background:var(--pink)}
 
+/* --- v0.13.0: Panel Server — chip template, statistik live, konsol --- */
+.chiprow{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-bottom:var(--sp-2)}
+.tpl-chip.active{background:var(--yellow)}
+.proc-stats{margin:var(--sp-1) 0}
+.proc-stats .meter{margin:4px 0}
+.console-row{align-items:stretch}
+.console-row input{flex:1;min-width:0}
+
 /* --- v0.7.2: audit mobile 390px — teks data pengguna (command, path, nama
    file, detail insiden) tidak boleh meluber keluar kartu/halaman. Token
    panjang tanpa spasi harus patah di dalam kotaknya sendiri. --- */

@@ -505,36 +505,129 @@ $('viewGalleryBtn').onclick = () => {
   loadGallery(true);
 };
 
-// ---------- Processes ----------
-// Buka panel log untuk satu proses (dipakai tombol Logs di kartu proses
-// DAN tombol Log di kartu situs Hosting — mekanisme yang sama persis).
+// ---------- Panel Server (Processes) ----------
+// Konsol proses: log live + kirim perintah ke stdin (v0.13.0).
+// openProcessLog dipakai tombol Konsol di kartu server DAN tombol Log
+// di kartu situs Hosting — mekanisme yang sama persis.
+let consoleName = null;
+let consoleAdopted = false;
+async function refreshConsoleLog() {
+  if (!consoleName) return;
+  try {
+    const d = await api('/api/processes/logs?name=' + encodeURIComponent(consoleName));
+    const pre = $('logText');
+    const nearBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
+    pre.textContent = (d.logs || []).join('\n') || '(kosong — proses belum jalan / sudah berhenti)';
+    if (nearBottom) pre.scrollTop = pre.scrollHeight;
+  } catch { /* abaikan — polling berikutnya mencoba lagi */ }
+}
 async function openProcessLog(name) {
-  const d = await api('/api/processes/logs?name=' + encodeURIComponent(name));
-  $('logTitle').textContent = 'Logs: ' + name;
-  $('logText').textContent = (d.logs || []).join('\n') || '(kosong — proses belum jalan / sudah berhenti)';
+  consoleName = name;
+  const pr = (typeof lastProcList !== 'undefined' ? lastProcList : []).find((x) => x.name === name);
+  consoleAdopted = !!(pr && pr.adopted);
+  $('logTitle').textContent = 'Konsol: ' + name;
+  // Proses adopsi tidak punya stdin yang bisa dijangkau — katakan
+  // jujur di UI dan nonaktifkan baris perintahnya.
+  $('consoleInput').disabled = consoleAdopted;
+  $('consoleSend').disabled = consoleAdopted;
+  $('consoleNote').textContent = consoleAdopted
+    ? 'Proses hasil adopsi dari sesi server sebelumnya — konsol hanya bisa membaca log (log sesi lama tidak tersedia). Restart proses untuk mengaktifkan kirim perintah.'
+    : 'Perintah dikirim sebagai satu baris ke stdin proses. Log diperbarui otomatis selama panel ini terbuka.';
+  await refreshConsoleLog();
   $('logCard').classList.remove('hidden');
   $('logCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  const pre = $('logText');
+  pre.scrollTop = pre.scrollHeight;
 }
+// Polling konsol: tiap 2 detik selama tab Processes aktif & konsol terbuka.
+setInterval(() => {
+  if (!consoleName) return;
+  if ($('tab-processes').classList.contains('hidden')) return;
+  if ($('logCard').classList.contains('hidden')) return;
+  refreshConsoleLog();
+}, 2000);
+async function sendConsoleInput() {
+  if (!consoleName || consoleAdopted) return;
+  const input = $('consoleInput').value;
+  try {
+    await api('/api/processes/' + encodeURIComponent(consoleName) + '/console', { method: 'POST', body: JSON.stringify({ input }) });
+    $('consoleInput').value = '';
+    setTimeout(refreshConsoleLog, 300);
+  } catch (e) { toast(e.message, 'error'); }
+}
+$('consoleSend').onclick = sendConsoleInput;
+$('consoleInput').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); sendConsoleInput(); } });
+
+function fmtUptime(sec) {
+  if (sec == null) return '—';
+  if (sec < 60) return sec + ' dtk';
+  if (sec < 3600) return Math.floor(sec / 60) + ' mnt';
+  if (sec < 86400) return Math.floor(sec / 3600) + ' jam ' + Math.floor((sec % 3600) / 60) + ' mnt';
+  return Math.floor(sec / 86400) + ' hari ' + Math.floor((sec % 86400) / 3600) + ' jam';
+}
+// Bar statistik live satu server: CPU (bar relatif 100%) + RAM
+// (bar relatif ke batas lunak bila ada, selain itu teks saja).
+// Nilai null dari server ditampilkan '—', bukan angka karangan.
+function procStatsHtml(pr) {
+  if (pr.status !== 'running') return '';
+  const st = pr.stats || {};
+  const cpuTxt = st.cpuPercent == null ? '—' : st.cpuPercent + '%';
+  const cpuW = st.cpuPercent == null ? 0 : Math.min(100, st.cpuPercent);
+  const memTxt = st.memMB == null ? '—' : st.memMB + ' MB';
+  let memBar = '';
+  if (st.memMB != null && pr.memLimitMB > 0) {
+    const pct = Math.min(100, Math.round((st.memMB / pr.memLimitMB) * 100));
+    memBar = `<div class="meter"><div class="meter-fill ${meterTone(pct)}" style="width:${pct}%"></div></div>`;
+  }
+  return `<div class="proc-stats" data-stats-for="${esc(pr.name)}">
+    <div class="muted">${faIcon('microchip', 'ic ic-inline')} CPU <strong data-stat="cpu">${cpuTxt}</strong> · ${faIcon('memory', 'ic ic-inline')} RAM <strong data-stat="mem">${memTxt}</strong>${pr.memLimitMB > 0 ? ` / batas lunak ${pr.memLimitMB} MB` : ''} · ${faIcon('clock', 'ic ic-inline')} uptime <strong data-stat="up">${fmtUptime(st.uptimeSec)}</strong></div>
+    <div class="meter"><div class="meter-fill ${st.cpuPercent == null ? '' : meterTone(cpuW)}" style="width:${cpuW}%"></div></div>${memBar}</div>`;
+}
+// Segarkan HANYA baris statistik kartu yang sudah ada (tanpa render
+// ulang seluruh kartu) — polling live Panel Server tiap 3 detik.
+async function refreshProcStats() {
+  if ($('tab-processes').classList.contains('hidden')) return;
+  try {
+    const list = await api('/api/processes');
+    lastProcList = list;
+    for (const pr of list) {
+      const el = document.querySelector(`[data-stats-for="${CSS.escape(pr.name)}"]`);
+      if (el && pr.stats) {
+        const cpu = el.querySelector('[data-stat="cpu"]');
+        const mem = el.querySelector('[data-stat="mem"]');
+        const up = el.querySelector('[data-stat="up"]');
+        if (cpu) cpu.textContent = pr.stats.cpuPercent == null ? '—' : pr.stats.cpuPercent + '%';
+        if (mem) mem.textContent = pr.stats.memMB == null ? '—' : pr.stats.memMB + ' MB';
+        if (up) up.textContent = fmtUptime(pr.stats.uptimeSec);
+      }
+    }
+  } catch { /* abaikan */ }
+}
+setInterval(refreshProcStats, 3000);
+
 let lastProcList = [];
 async function loadProcesses() {
   const list = await api('/api/processes');
   lastProcList = list;
   $('procList').innerHTML = list.map((pr) => `
-    <div class="card"><div class="row"><strong>${esc(pr.name)}</strong> <span class="badge ${esc(pr.status)}">${esc(pr.status)}${pr.pid ? ' · pid ' + pr.pid : ''}</span>${pr.autostart ? ' <span class="badge manual">autostart</span>' : ''}${pr.watchdog ? ' <span class="badge manual">watchdog</span>' : ''}${pr.restartCount ? ` <span class="badge">restart ${pr.restartCount}×</span>` : ''}</div>
+    <div class="card"><div class="row"><strong>${esc(pr.name)}</strong> <span class="badge ${esc(pr.status)}">${esc(pr.status)}${pr.pid ? ' · pid ' + pr.pid : ''}</span>${pr.autostart ? ' <span class="badge manual">autostart</span>' : ''}${pr.watchdog ? ' <span class="badge manual">watchdog</span>' : ''}${pr.memLimitMB > 0 ? ` <span class="badge manual">batas RAM lunak ${pr.memLimitMB} MB${pr.limitAction === 'restart' ? ' · restart' : ''}</span>` : ''}${pr.restartCount ? ` <span class="badge">restart ${pr.restartCount}×</span>` : ''}</div>
     <div class="muted proc-meta">${esc(pr.command.join(' '))} · cwd: ${esc(pr.cwd)}${pr.lastExit ? ` · terakhir mati: code ${pr.lastExit.code == null ? '?' : pr.lastExit.code}${pr.lastExit.signal ? ' ' + esc(pr.lastExit.signal) : ''}` : ''}</div>
+    ${procStatsHtml(pr)}
     <div class="row">
       <button class="btn small yellow" data-act="start" data-name="${esc(pr.name)}">${faIcon('play', 'ic ic-inline')} Start</button>
       <button class="btn small" data-act="stop" data-name="${esc(pr.name)}">${faIcon('stop', 'ic ic-inline')} Stop</button>
       <button class="btn small" data-act="restart" data-name="${esc(pr.name)}">${faIcon('rotate-right', 'ic ic-inline')} Restart</button>
       <button class="btn small" data-act="autostart" data-name="${esc(pr.name)}" data-on="${pr.autostart ? '1' : ''}">${pr.autostart ? 'Autostart: ON' : 'Autostart: OFF'}</button>
       <button class="btn small" data-act="watchdog" data-name="${esc(pr.name)}" data-on="${pr.watchdog ? '1' : ''}">${pr.watchdog ? 'Watchdog: ON' : 'Watchdog: OFF'}</button>
-      <button class="btn small pink" data-act="logs" data-name="${esc(pr.name)}">${faIcon('file-lines', 'ic ic-inline')} Logs</button>
+      <button class="btn small pink" data-act="logs" data-name="${esc(pr.name)}">${faIcon('terminal', 'ic ic-inline')} Konsol</button>
+      <button class="btn small" data-act="backup" data-name="${esc(pr.name)}">${faIcon('file-zipper', 'ic ic-inline')} Backup</button>
       <button class="btn small pink" data-act="del" data-name="${esc(pr.name)}">${faIcon('trash', 'ic ic-inline')} Hapus</button>
-    </div></div>`).join('') || '<div class="card">' + emptyState('list-ul', 'Belum ada proses terdaftar. Tambah proses lewat formulir di atas.') + '</div>';
+    </div></div>`).join('') || '<div class="card">' + emptyState('list-ul', 'Belum ada server terdaftar. Buat server lewat wizard di atas.') + '</div>';
   $('procList').querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
     const name = b.dataset.name;
     try {
       if (b.dataset.act === 'logs') { await openProcessLog(name); }
+      else if (b.dataset.act === 'backup') { await downloadServerBackup(name); }
       else if (b.dataset.act === 'del') { await api('/api/processes', { method: 'DELETE', body: JSON.stringify({ name }) }); }
       else if (b.dataset.act === 'autostart') { await api('/api/processes', { method: 'PUT', body: JSON.stringify({ name, autostart: !b.dataset.on }) }); }
       else if (b.dataset.act === 'watchdog') { await api('/api/processes', { method: 'PUT', body: JSON.stringify({ name, watchdog: !b.dataset.on }) }); }
@@ -545,11 +638,58 @@ async function loadProcesses() {
   loadIncidents();
   loadSchedules();
 }
+// Backup per server: POST mengembalikan file ZIP — ambil sebagai blob
+// lalu picu unduhan dengan nama dari Content-Disposition server.
+async function downloadServerBackup(name) {
+  const res = await fetch('/api/processes/' + encodeURIComponent(name) + '/backup', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+  });
+  if (!res.ok) {
+    const d = await res.json().catch(() => ({}));
+    throw new Error(d.error || ('Backup gagal (HTTP ' + res.status + ')'));
+  }
+  const cd = res.headers.get('Content-Disposition') || '';
+  const m = /filename="([^"]+)"/.exec(cd);
+  const blob = await res.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = m ? m[1] : ('keinode-server-' + name + '.zip');
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('Backup server "' + name + '" diunduh', 'success');
+}
+
+// ---------- Wizard Buat Server: template "egg" (v0.13.0) ----------
+let procTemplates = [];
+async function loadTemplates() {
+  try {
+    procTemplates = await api('/api/processes/templates');
+    $('tplChips').innerHTML = procTemplates.map((t) => `<button class="btn small tpl-chip" data-tpl="${esc(t.id)}">${esc(t.name)}</button>`).join('');
+    $('tplChips').querySelectorAll('[data-tpl]').forEach((b) => b.onclick = () => applyTemplate(b.dataset.tpl));
+  } catch { $('tplChips').innerHTML = '<span class="muted">Template tidak termuat — isi command manual.</span>'; }
+}
+function applyTemplate(id) {
+  const t = procTemplates.find((x) => x.id === id);
+  if (!t) return;
+  document.querySelectorAll('.tpl-chip').forEach((x) => x.classList.toggle('active', x.dataset.tpl === id));
+  $('tplDesc').textContent = t.desc || '';
+  if (t.command === null) {
+    // Situs statis bukan proses panel ini — arahkan ke tab Hosting.
+    toast('Situs statis dilayani tab Hosting, bukan Panel Server', 'info');
+    document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x.dataset.tab === 'hosting'));
+    showView('hosting');
+    return;
+  }
+  $('procCmd').value = t.command.length ? JSON.stringify(t.command) : '';
+  if (t.command.length) $('procCmd').focus();
+}
+loadTemplates();
 $('procAdd').onclick = async () => {
   try {
     const command = JSON.parse($('procCmd').value);
-    await api('/api/processes', { method: 'POST', body: JSON.stringify({ name: $('procName').value.trim(), command, cwd: $('procCwd').value.trim() || undefined, autostart: $('procAutostart').checked, watchdog: $('procWatchdog').checked }) });
-    toast('Proses ditambahkan', 'success');
+    const memRaw = $('procMemLimit').value.trim();
+    await api('/api/processes', { method: 'POST', body: JSON.stringify({ name: $('procName').value.trim(), command, cwd: $('procCwd').value.trim() || undefined, autostart: $('procAutostart').checked, watchdog: $('procWatchdog').checked, memLimitMB: memRaw === '' ? undefined : Number(memRaw), limitAction: $('procLimitAction').value }) });
+    toast('Server ditambahkan', 'success');
     loadProcesses();
   } catch (e) { toast('Command harus JSON array valid. ' + e.message, 'error'); }
 };

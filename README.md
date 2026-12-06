@@ -4,7 +4,7 @@
 
 **Mini-server pribadi untuk HP Android — ubah ponselmu jadi personal cloud kecil, langsung dari Termux.**
 
-[![Version](https://img.shields.io/badge/version-0.12.2-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
+[![Version](https://img.shields.io/badge/version-0.13.0-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
 [![License](https://img.shields.io/badge/license-MIT-FF90E8?style=for-the-badge&labelColor=17140f)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-built--in_only-339933?style=for-the-badge&labelColor=17140f&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-00C2A8?style=for-the-badge&labelColor=17140f)](package.json)
@@ -29,8 +29,19 @@ Server yang bisa menjalankan perintah, membaca file, dan membuka akses jaringan 
 ## 📜 Changelog
 
 <details>
-<summary><b>Riwayat versi lengkap (v0.1.0 – v0.12.2)</b> — klik untuk membuka</summary>
+<summary><b>Riwayat versi lengkap (v0.1.0 – v0.13.0)</b> — klik untuk membuka</summary>
 
+
+### v0.13.0
+
+Tab Processes naik kelas menjadi **Panel Server** ala Pterodactyl — server kini dipantau dan dikendalikan seperti panel hosting, tetap zero dependency:
+
+- **Statistik live per server** — `describe()`/API proses kini menyertakan `stats {cpuPercent, memMB, uptimeSec}` untuk proses yang jalan, dihitung untuk **seluruh grup proses** (child detached = group leader) dari `/proc/<pid>/stat` (utime+stime) + `/proc/<pid>/status` (VmRSS). CPU% adalah delta jiffies antar pemanggilan: sampel pertama selalu `null` (UI menampilkan "—"), dan kegagalan membaca `/proc` menghasilkan field null — tidak pernah angka karangan. Kartu server menampilkan bar CPU + RAM + uptime yang disegarkan polling ringan tiap 3 detik (hanya baris statistik yang diperbarui, tanpa render ulang kartu).
+- **Konsol beneran** — spawn kini eksplisit memakai stdin **pipe**; panel log menjadi konsol: log live (polling 2 detik) + baris perintah yang menulis ke stdin proses lewat `POST /api/processes/:name/console`. Perintah yang dikirim dicatat ke log dengan awalan `> `. Proses **adopsi** (warisan sesi sebelumnya, tanpa ChildProcess) jujur tidak bisa menerima input: API menjawab **409** dan UI menonaktifkan baris perintahnya dengan penjelasan + arahan restart.
+- **Template "egg"** — `GET /api/processes/templates`: Node.js App, Python App, Bash Script, Situs Statis (command `null` — wizard mengarahkan ke tab Hosting), dan Kustom. Wizard **Buat Server** memakai chip template untuk mengisi awal command.
+- **Backup per server** — `POST /api/processes/:name/backup` mengunduh ZIP (penulis STORE yang sama dengan unduh ZIP Files, plafon 1000 entri/200MB, yang dilewati dilaporkan lewat header `X-Zip-Skipped`) berisi folder cwd server. cwd wajib ter-resolve **di dalam jail file manager** — di luar itu ditolak 400.
+- **Batas RAM lunak (soft limit)** — definisi proses menerima `memLimitMB` (0 = mati) + `limitAction` (`none`/`restart`). Sampler 10 detik menjumlah RSS grup; pelampauan dicatat sebagai insiden `mem-limit` dan, bila aksinya `restart`, proses di-restart maks 1x per 5 menit. **Jujur:** Android tidak punya cgroups — ini pemantauan + reaksi, bukan penegakan kernel; UI melabelinya persis begitu ("Batas RAM lunak").
+- Smoke test: 234 pemeriksaan (220 lama + 14 baru: shape template, statistik dua sampel, roundtrip konsol echo, konsol ke proses berhenti/hantu, backup ZIP terverifikasi pembaca ZIP + penolakan cwd luar jail, penolakan memLimitMB negatif, unit keputusan batas RAM).
 
 ### v0.12.2
 
@@ -243,7 +254,7 @@ Delapan fitur baru sekaligus (semua zero-dependency, semua state baru di `data/`
 | 📊 **Dashboard** | CPU / RAM / disk / baterai / jaringan / info perangkat, grafik riwayat 24 jam (sparkline), Quick Actions (Restart Server, Wake Lock, Mode LAN), Papan Tempel catatan |
 | 🗂️ **File Manager** | Jelajah, editor teks, upload multi-file + progress, pencarian rekursif, unduh ZIP, galeri foto — semuanya **terkurung (jailed)** anti `../` & symlink escape |
 | 💻 **Terminal** | xterm.js sungguhan (PTY + resize asli), bar tombol mobile (Esc/Tab/Ctrl sticky/panah/simbol), Layar Penuh, zoom font, Salin/Tempel, sesi tanpa batas waktu |
-| ⚙️ **Proses** | Register/start/stop/restart (SIGTERM → SIGKILL grup), autostart, **watchdog** (backoff + catatan insiden), Jadwal Tugas (harian/interval), log per proses |
+| ⚙️ **Panel Server** | Panel ala Pterodactyl: register/start/stop/restart (SIGTERM → SIGKILL grup), **statistik live CPU/RAM per grup proses**, **konsol** (log live + kirim perintah ke stdin), **backup ZIP per server**, template "egg" (Node/Python/Bash), **batas RAM lunak** (pantau + insiden/restart — bukan cgroups), autostart, **watchdog** (backoff + catatan insiden), Jadwal Tugas (harian/interval) |
 | 🧩 **App Center** | 9Router *terdeteksi* otomatis · Python File Server *terkelola* · **Filebrowser** & **Syncthing** one-click · **Nextcloud** installer terpandu 3 tahap — semua dengan verifikasi checksum |
 | 🌐 **Hosting** | cPanel mini situs statis: buat situs dari folder mana pun, tiap situs server sendiri di port 8100–8199 (otomatis), Start/Stop/Autostart/Hapus ala cPanel — folder tidak ikut terhapus saat situs dihapus |
 | 🌐 **Tunnel** | Cloudflare Tunnel **opt-in** (tidak pernah menyala sendiri), URL publik acak per sesi, log live |
@@ -376,6 +387,7 @@ Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lal
 - [x] **v0.11.3** — Terminal 68dvh + panel Bantuan lipat; audit susulan: Top-5 terverifikasi fixed (lihat `docs/audit-v0.11.3.md`)
 - [x] **v0.11.4** — Hardening ronde 2: rekonsiliasi proses yatim + shutdown rapi (N1), security headers (temuan lama #6), cek Origin HTTP & WebSocket (#7), uninstall menunggu stop (N3), bucket lockout per X-Forwarded-For lewat tunnel (N2)
 - [x] **v0.12.0** — cPanel mini: tab Hosting (situs statis per port, dikelola seperti cPanel)
+- [x] **v0.13.0** — Panel Server ala Pterodactyl: statistik live CPU/RAM per server, konsol stdin, template egg, backup per server, batas RAM lunak
 
 ### Berikutnya
 
