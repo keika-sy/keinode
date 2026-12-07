@@ -4,7 +4,7 @@
 
 **Mini-server pribadi untuk HP Android — ubah ponselmu jadi personal cloud kecil, langsung dari Termux.**
 
-[![Version](https://img.shields.io/badge/version-0.16.1-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
+[![Version](https://img.shields.io/badge/version-0.16.2-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
 [![License](https://img.shields.io/badge/license-MIT-FF90E8?style=for-the-badge&labelColor=17140f)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-built--in_only-339933?style=for-the-badge&labelColor=17140f&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-00C2A8?style=for-the-badge&labelColor=17140f)](package.json)
@@ -52,8 +52,20 @@ Server yang bisa menjalankan perintah, membaca berkas, dan membuka akses jaringa
 ## Changelog
 
 <details>
-<summary><b>Riwayat versi lengkap (v0.1.0 – v0.16.1)</b> — klik untuk membuka</summary>
+<summary><b>Riwayat versi lengkap (v0.1.0 – v0.16.2)</b> — klik untuk membuka</summary>
 
+
+### v0.16.2
+
+Polesan animasi tanpa mengubah fitur, tata letak, atau teks:
+
+- **Sistem gerak** — token durasi (`--dur-fast/base/slow`) + easing spring ringan; semua animasi hanya transform + opacity, tanpa geser tata letak.
+- **Masuk view berurutan** — view-head lalu kartu-kartu statis muncul bergantian halus, ikon view-head pop kecil; isi daftar yang di-render ulang polling tidak ikut beranimasi.
+- **Navigasi hidup** — pill aktif dock bertransisi dengan ikon terangkat, sheet Lainnya naik dari bawah + backdrop memudar, item drawer masuk berurutan.
+- **Panel & overlay** — editor, konsol, backup, link berbagi, picker folder, form pasang, bilah cari/ganti, galeri layar penuh, akordeon Bantuan, dan toast masuk dengan fade + naik/zoom mengendap.
+- **Mikro-interaksi** — hover terangkat hanya di perangkat tetikus, chip/baris berkas bertransisi, badge memasang berdenyut halus, badge berjalan bertitik hidup.
+- **Kurangi gerak dihormati** — `prefers-reduced-motion` mematikan semua animasi/transisi termasuk jeda stagger.
+- Smoke test: 311 pemeriksaan (306 sebelumnya + 5 penjaga animasi baru).
 
 ### v0.16.1
 
@@ -470,7 +482,7 @@ keinode/
 npm test
 ```
 
-Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lalu memeriksa alur buat akun → masuk → status (termasuk field device & network) → berkas → server (termasuk persistensi flag autostart) → tunnel (tanpa auth 401; start menjawab jujur sesuai ada/tidaknya cloudflared di environment tes) → App Center (katalog per kind; start app belum terpasang ditolak; File Server Python di-start → port 8000 harus menjawab → di-stop) → pemasangan v0.11.0 (katalog installable + immich absen; status pemasangan awal; seluruh jalur validasi pemasangan: id tak dikenal, tanpa/di bawah minimum password, tahap Nextcloud tidak valid/melompat; unit extractZip anti zip-slip) → watchdog (persistensi flag, endpoint insiden, unit-test logika backoff/jendela) → riwayat (401 tanpa auth + shape) → Papan Tempel (CRUD) → Jadwal Tugas (CRUD + validasi) → wake lock (dua bentuk jawaban jujur) → Mode LAN (persistensi di settings.json) → galeri (shape + root kosong) → pencarian berkas (substring, case-insensitive, jail) → ZIP (magic `PK`, isi folder dan berkas tunggal) → restart tanpa auth (401) → aset frontend (penanganan tema `keinode-theme` + navbar melayang `floatingNav` ada di HTML) → info sistem → penampil log (3 sumber + penolakan sumber asing dan pengosongan log non-server) → export backup (kunci data + definisi-saja) → hapus riwayat → aset ikon Font Awesome (tersaji, tanpa emoji folder/berkas) → shape baterai (dua panggilan status berurutan + `getBattery()` dua kali, bentuk jujur di semua environment) → aset vendor xterm.js (tersaji, direferensikan HTML, renderer lama hilang) → ganti password → terminal WebSocket (upgrade tanpa auth ditolak 401; dengan auth, perintah `echo` harus kembali lewat frame WS; pesan resize JSON tidak merusak sesi; input diawali `{` non-JSON tetap diteruskan) → keluar semua sesi (sesi lama 401, masuk lagi, sesi baru berfungsi) → konsistensi desain v0.15.1 (header satu baris, view header 10 view, id unik, target 44px/dock sama lebar, semantik warna, glosarium) → editor kode v0.16.0 (buat berkas eksklusif, konflik simpan, struktur/tokenizer/perilaku editor) → microcopy v0.16.1 (kebocoran internal, glosarium, deskripsi, status, peringatan). Total 306 pemeriksaan.
+Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lalu memeriksa alur buat akun → masuk → status (termasuk field device & network) → berkas → server (termasuk persistensi flag autostart) → tunnel (tanpa auth 401; start menjawab jujur sesuai ada/tidaknya cloudflared di environment tes) → App Center (katalog per kind; start app belum terpasang ditolak; File Server Python di-start → port 8000 harus menjawab → di-stop) → pemasangan v0.11.0 (katalog installable + immich absen; status pemasangan awal; seluruh jalur validasi pemasangan: id tak dikenal, tanpa/di bawah minimum password, tahap Nextcloud tidak valid/melompat; unit extractZip anti zip-slip) → watchdog (persistensi flag, endpoint insiden, unit-test logika backoff/jendela) → riwayat (401 tanpa auth + shape) → Papan Tempel (CRUD) → Jadwal Tugas (CRUD + validasi) → wake lock (dua bentuk jawaban jujur) → Mode LAN (persistensi di settings.json) → galeri (shape + root kosong) → pencarian berkas (substring, case-insensitive, jail) → ZIP (magic `PK`, isi folder dan berkas tunggal) → restart tanpa auth (401) → aset frontend (penanganan tema `keinode-theme` + navbar melayang `floatingNav` ada di HTML) → info sistem → penampil log (3 sumber + penolakan sumber asing dan pengosongan log non-server) → export backup (kunci data + definisi-saja) → hapus riwayat → aset ikon Font Awesome (tersaji, tanpa emoji folder/berkas) → shape baterai (dua panggilan status berurutan + `getBattery()` dua kali, bentuk jujur di semua environment) → aset vendor xterm.js (tersaji, direferensikan HTML, renderer lama hilang) → ganti password → terminal WebSocket (upgrade tanpa auth ditolak 401; dengan auth, perintah `echo` harus kembali lewat frame WS; pesan resize JSON tidak merusak sesi; input diawali `{` non-JSON tetap diteruskan) → keluar semua sesi (sesi lama 401, masuk lagi, sesi baru berfungsi) → konsistensi desain v0.15.1 (header satu baris, view header 10 view, id unik, target 44px/dock sama lebar, semantik warna, glosarium) → editor kode v0.16.0 (buat berkas eksklusif, konflik simpan, struktur/tokenizer/perilaku editor) → microcopy v0.16.1 (kebocoran internal, glosarium, deskripsi, status, peringatan) → animasi v0.16.2 (token gerak, keyframes view/sheet/panel/galeri/badge, kurangi gerak). Total 311 pemeriksaan.
 
 ---
 
@@ -498,6 +510,7 @@ Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lal
 - [x] **v0.15.1** — Konsistensi desain: header satu baris 44px, view header standar 10 view, target sentuh 44px + dock sama lebar, token tipografi, semantik warna tetap, glosarium bahasa/ikon Indonesia, perbaikan duplikat id backup
 - [x] **v0.16.0** — Editor kode di Berkas: nomor baris + sorotan sintaks tulisan tangan (JS/TS/JSON/HTML/CSS/Python/Bash/YAML/Markdown/env), cari/ganti, bungkus baris/font/layar penuh, berkas baru eksklusif, deteksi konflik simpan via mtime
 - [x] **v0.16.1** — Pembersihan microcopy: teks UI ringkas, satu glosarium, status/error manusiawi, tanpa kebocoran internal
+- [x] **v0.16.2** — Animasi: sistem gerak token durasi/easing, masuk view berurutan, sheet/drawer/panel/galeri/toast beranimasi, kurangi gerak dihormati
 
 ### Berikutnya
 

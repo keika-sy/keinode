@@ -10,7 +10,9 @@
    v0.15.1 — konsistensi desain: header satu baris, view header standar,
    target sentuh 44px, token tipografi eksplisit, semantik warna tetap
    (kuning=utama/berjalan, pink=aktif/terpilih, merah=destruktif/error,
-   netral=sekunder/stop/tutup, abu=berhenti, biru=informasi). */
+   netral=sekunder/stop/tutup, abu=berhenti, biru=informasi).
+   v0.16.2 — sistem gerak: token durasi (--dur-*) + easing spring ringan;
+   animasi hanya transform/opacity, tanpa geser tata letak. */
 :root{
   /* Palet tema terang */
   --bg:#FFF6E9; --ink:#16130e; --card:#fffdf7; --yellow:#FFC900; --pink:#FF90E8; --blue:#90d8ff;
@@ -51,6 +53,9 @@
   /* Easing gerak (kurva kuat, bukan bawaan browser yang lemah) */
   --ease-out:cubic-bezier(0.23,1,0.32,1);
   --ease-in-out:cubic-bezier(0.77,0,0.175,1);
+  --ease-spring:cubic-bezier(0.34,1.4,0.64,1);
+  /* Token durasi gerak (v0.16.2) */
+  --dur-fast:120ms; --dur-base:220ms; --dur-slow:340ms;
 }
 [data-theme="dark"]{
   --bg:#17140f; --ink:#f3e9d2; --card:#241f18;
@@ -67,7 +72,7 @@
   --editor-selection:rgba(255,144,232,.4);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:rgba(255,201,0,.35)}
-body{margin:0 auto;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:var(--fs-body);line-height:1.45;padding:var(--sp-4);padding-bottom:120px;max-width:1000px;transition:background-color .25s ease,color .25s ease}
+body{margin:0 auto;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:var(--fs-body);line-height:1.45;padding:var(--sp-4);padding-bottom:120px;max-width:1000px;transition:background-color var(--dur-base) ease,color var(--dur-base) ease}
 h1,h2,h3,h4,.logo{font-family:'Archivo',system-ui,sans-serif;line-height:1.2}
 h1{font-size:var(--fs-h1);margin:0 0 var(--sp-3)}
 h3{font-size:var(--fs-h3);margin:0 0 var(--sp-3)}
@@ -80,7 +85,7 @@ p:last-child{margin-bottom:0}
 .logo{font-weight:900;font-size:var(--fs-logo);letter-spacing:-1px;line-height:1;white-space:nowrap}
 @media (max-width:560px){.logo{font-size:24px}}
 .logo span{background:var(--yellow);border:2px solid var(--ink);box-shadow:var(--sh-sm);padding:0 var(--sp-2);color:#16130e}
-.card{background:var(--card);border:2px solid var(--ink);box-shadow:var(--sh-lg);padding:var(--sp-4);margin-bottom:var(--sp-4);transition:background-color .25s ease}
+.card{background:var(--card);border:2px solid var(--ink);box-shadow:var(--sh-lg);padding:var(--sp-4);margin-bottom:var(--sp-4);transition:background-color var(--dur-base) ease}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:var(--sp-4)}
 /* v0.15.0 (rapihkan): kartu di dalam .grid tidak lagi margin-bottom —
    jarak vertikal cukup dari gap grid, supaya ritme Aplikasi/Hosting sama
@@ -110,13 +115,13 @@ p:last-child{margin-bottom:0}
 #statusCards .stat.wide{grid-column:1/-1}
 #statusCards .muted{font-size:var(--fs-muted);line-height:1.45;overflow-wrap:anywhere}
 .meter{height:10px;border:2px solid var(--ink);background:var(--card);margin:var(--sp-2) 0}
-.meter-fill{height:100%;background:var(--info);transition:width .5s ease,background-color .3s ease}
+.meter-fill{height:100%;background:var(--info);transition:width .5s ease,background-color var(--dur-base) ease}
 /* Ambang meter: normal biru (informasi) -> amber >= 70% -> merah >= 90%.
    Untuk meter terbalik (baterai) kelas yang sama dipakai dari sisi bawah:
    warn = sisa <= 40%, hot = sisa <= 20% (lihat meterTone di app.js). */
 .meter-fill.warn{background:var(--amber)}
 .meter-fill.hot{background:var(--red)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-1);min-height:44px;text-decoration:none;font-family:'Space Grotesk',system-ui,sans-serif;font-size:var(--fs-btn);line-height:1.2;font-weight:700;background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-sm);padding:var(--sp-2) var(--sp-3);cursor:pointer;transition:transform 120ms var(--ease-out),box-shadow 120ms var(--ease-out),background-color .25s ease,color .25s ease}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-1);min-height:44px;text-decoration:none;font-family:'Space Grotesk',system-ui,sans-serif;font-size:var(--fs-btn);line-height:1.2;font-weight:700;background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-sm);padding:var(--sp-2) var(--sp-3);cursor:pointer;transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease,color var(--dur-base) ease}
 .btn:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
 .btn.yellow{background:var(--positive);color:#16130e} .btn.danger{background:var(--danger);color:var(--danger-ink)} .btn.active{background:var(--active);color:#16130e} .btn.small{padding:var(--sp-2) var(--sp-3);font-size:var(--fs-btn-small);min-height:44px}
 .btn:disabled{opacity:.55;cursor:default}
@@ -138,7 +143,7 @@ h3 .ic-inline,h4 .ic-inline{width:17px;height:17px}
 [data-theme="dark"] #themeToggle .ic-sun{display:block}
 [data-theme="dark"] #themeToggle .ic-moon{display:none}
 label{display:block;margin:var(--sp-3) 0 var(--sp-2);font-size:var(--fs-label);line-height:1.35;font-weight:700}
-input,textarea{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px solid var(--ink);background:var(--input-bg);color:var(--ink);font-family:inherit;font-size:var(--fs-field);line-height:1.25;margin-top:var(--sp-1);transition:background-color .25s ease}
+input,textarea{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px solid var(--ink);background:var(--input-bg);color:var(--ink);font-family:inherit;font-size:var(--fs-field);line-height:1.25;margin-top:var(--sp-1);transition:background-color var(--dur-base) ease}
 textarea{font-family:ui-monospace,monospace;font-size:var(--fs-field-mono);line-height:1.45;padding:var(--sp-3)}
 .hidden{display:none!important}
 .muted{color:var(--faded);font-size:var(--fs-muted);line-height:1.45} .error{color:var(--error);font-weight:700}
@@ -200,7 +205,7 @@ pre:last-child{margin-bottom:0}
 .term-screen .xterm{height:100%}
 /* Bar tombol ekstra terminal (pengganti tombol keyboard HP yang tidak ada) */
 .term-keys{display:grid;grid-template-columns:repeat(5,1fr);gap:var(--sp-2);margin:var(--sp-3) 0 0}
-.term-keys .tkey{min-height:44px;padding:var(--sp-2) var(--sp-1);background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-sm);font-family:'Space Grotesk',monospace;font-weight:700;font-size:var(--fs-btn-small);cursor:pointer;text-align:center;transition:transform 120ms var(--ease-out),box-shadow 120ms var(--ease-out),background-color .25s ease}
+.term-keys .tkey{min-height:44px;padding:var(--sp-2) var(--sp-1);background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-sm);font-family:'Space Grotesk',monospace;font-weight:700;font-size:var(--fs-btn-small);cursor:pointer;text-align:center;transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease}
 .term-keys .tkey:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
 .term-keys .tkey.armed{background:var(--active);color:#16130e}
 .term-fontctl{display:inline-flex;gap:var(--sp-2)}
@@ -220,7 +225,7 @@ pre:last-child{margin-bottom:0}
   background:var(--nav-bg);
   -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
   border:2px solid var(--ink);border-radius:var(--radius-pill);box-shadow:var(--sh-md);
-  transition:background-color .25s ease;
+  transition:background-color var(--dur-base) ease;
 }
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   .floating-nav{background:var(--card)}
@@ -230,7 +235,7 @@ pre:last-child{margin-bottom:0}
   background:transparent;border:0;box-shadow:none;border-radius:var(--radius-pill);
   padding:var(--sp-1) 2px;cursor:pointer;color:var(--ink);
   font-family:'Space Grotesk',system-ui,sans-serif;font-weight:700;
-  transition:background-color 180ms var(--ease-out),color 180ms var(--ease-out);
+  transition:background-color var(--dur-base) var(--ease-out),color var(--dur-base) var(--ease-out),box-shadow var(--dur-base) var(--ease-out),transform var(--dur-fast) var(--ease-out);
 }
 .fnav .ic{width:20px;height:20px}
 .fnav .flabel{font-size:var(--fs-dock);line-height:1.1;letter-spacing:-.2px;white-space:nowrap}
@@ -268,12 +273,12 @@ pre:last-child{margin-bottom:0}
 .act-full .btn{width:100%;justify-content:center}
 
 /* --- v0.6.0: grafik riwayat, galeri, upload progress, papan tempel, jadwal --- */
-select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px solid var(--ink);background:var(--input-bg);color:var(--ink);font-family:inherit;font-size:var(--fs-field);line-height:1.25;margin-top:var(--sp-1);transition:background-color .25s ease}
+select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px solid var(--ink);background:var(--input-bg);color:var(--ink);font-family:inherit;font-size:var(--fs-field);line-height:1.25;margin-top:var(--sp-1);transition:background-color var(--dur-base) ease}
 .hist-block{margin-bottom:var(--sp-4)}
 .hist-block .row{margin-bottom:var(--sp-1)}
 .spark{width:100%;height:60px;display:block;background:var(--input-bg);border:2px solid var(--ink)}
 .gal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:var(--sp-2)}
-.gal-item{aspect-ratio:1/1;overflow:hidden;border:2px solid var(--ink);box-shadow:var(--sh-sm);cursor:pointer;padding:0;background:var(--card);transition:transform 120ms var(--ease-out),box-shadow 120ms var(--ease-out)}
+.gal-item{aspect-ratio:1/1;overflow:hidden;border:2px solid var(--ink);box-shadow:var(--sh-sm);cursor:pointer;padding:0;background:var(--card);transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out)}
 .gal-item:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
 .gal-item img{width:100%;height:100%;object-fit:cover;display:block}
 .gal-overlay{position:fixed;inset:0;background:rgba(10,8,5,.88);z-index:80;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-3);padding:var(--sp-4)}
@@ -324,12 +329,26 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
 
 /* Transisi ganti view: animasi CSS murni — jalan tiap .hidden dilepas dari
    .tabpage (display berubah -> animasi mulai dari awal). Halus & pendek. */
-.tabpage{animation:viewIn .22s var(--ease-out)}
+.tabpage{animation:viewIn var(--dur-base) var(--ease-out)}
 @keyframes viewIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+/* Stagger masuk view (v0.16.2): HANYA anak langsung .tabpage (view-head,
+   kartu statis, kontainer daftar) — isi daftar dinamis yang di-render ulang
+   polling TIDAK ikut beranimasi. Animasi berputar ulang tiap showView
+   melepas .hidden (display berubah), bukan tiap render di dalam view. */
+.tabpage>*{animation:viewChildIn var(--dur-slow) var(--ease-out) both}
+.tabpage>*:nth-child(2){animation-delay:40ms}
+.tabpage>*:nth-child(3){animation-delay:80ms}
+.tabpage>*:nth-child(4){animation-delay:120ms}
+.tabpage>*:nth-child(5){animation-delay:160ms}
+.tabpage>*:nth-child(n+6){animation-delay:200ms}
+@keyframes viewChildIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+/* Ikon view-head muncul dengan pop kecil yang mengendap (spring ringan). */
+.tabpage:not(.hidden) .view-head-icon{animation:iconPop var(--dur-slow) var(--ease-spring) both}
+@keyframes iconPop{from{opacity:0;transform:scale(.7) rotate(-6deg)}to{opacity:1;transform:scale(1) rotate(0)}}
 
 /* Stagger masuk kartu status — HANYA render pertama (kelas .stagger dipasang
    sekali oleh app.js lalu dilepas), bukan tiap polling 5 detik. */
-#statusCards.stagger .card{animation:cardIn .34s var(--ease-out) both}
+#statusCards.stagger .card{animation:cardIn var(--dur-slow) var(--ease-out) both}
 #statusCards.stagger .card:nth-child(2){animation-delay:40ms}
 #statusCards.stagger .card:nth-child(3){animation-delay:80ms}
 #statusCards.stagger .card:nth-child(4){animation-delay:110ms}
@@ -355,8 +374,8 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
    bawah (transisi, bukan keyframes, supaya bisa disela tumpukan cepat),
    hilang sendiri ~3,5 detik (logika di app.js: toast()). */
 .toast-box{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));z-index:90;display:flex;flex-direction:column;gap:var(--sp-2);align-items:center;width:max-content;max-width:92vw;pointer-events:none}
-.toast{background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-md);padding:var(--sp-3) var(--sp-4);font-weight:700;font-size:var(--fs-md);max-width:92vw;overflow-wrap:anywhere;opacity:0;transform:translateY(8px);transition:opacity .25s ease,transform .25s var(--ease-out);pointer-events:auto}
-.toast.show{opacity:1;transform:translateY(0)}
+.toast{background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-md);padding:var(--sp-3) var(--sp-4);font-weight:700;font-size:var(--fs-md);max-width:92vw;overflow-wrap:anywhere;opacity:0;transform:translateY(10px) scale(.96);transition:opacity var(--dur-base) ease,transform var(--dur-base) var(--ease-spring);pointer-events:auto}
+.toast.show{opacity:1;transform:translateY(0) scale(1)}
 .toast.success{background:var(--positive);color:#16130e}
 .toast.error{background:var(--danger);color:var(--danger-ink)}
 
@@ -372,7 +391,7 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
 /* Kurangi gerak: matikan animasi/transform, sisakan perubahan warna sekejap
    (sesuai panduan prefers-reduced-motion — lebih lembut, bukan nol total). */
 @media (prefers-reduced-motion: reduce){
-  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+  *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0ms!important;scroll-behavior:auto!important}
 }
 
 /* --- v0.15.0: sheet "Lainnya", drawer hamburger, view Bantuan --- */
@@ -393,7 +412,7 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
   min-height:64px;padding:var(--sp-3) var(--sp-1);cursor:pointer;color:var(--ink);
   background:var(--card);border:2px solid var(--ink);box-shadow:var(--sh-sm);
   font-family:'Space Grotesk',system-ui,sans-serif;font-weight:700;font-size:var(--fs-sm);
-  transition:transform 120ms var(--ease-out),box-shadow 120ms var(--ease-out),background-color .25s ease;
+  transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease;
 }
 .sheet-item:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
 .sheet-item .ic{width:22px;height:22px}
@@ -409,9 +428,9 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
   border-right:2px solid var(--ink);box-shadow:var(--sh-lg);
   display:flex;flex-direction:column;
   transform:translateX(-106%);visibility:hidden;
-  transition:transform .28s var(--ease-in-out),visibility 0s linear .28s,background-color .25s ease;
+  transition:transform var(--dur-slow) var(--ease-in-out),visibility 0s linear var(--dur-slow),background-color var(--dur-base) ease;
 }
-.drawer.open{transform:translateX(0);visibility:visible;transition:transform .28s var(--ease-in-out),background-color .25s ease}
+.drawer.open{transform:translateX(0);visibility:visible;transition:transform var(--dur-slow) var(--ease-in-out),background-color var(--dur-base) ease}
 .drawer-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);padding:var(--sp-3) var(--sp-4);border-bottom:2px solid var(--ink)}
 .drawer-head .logo{font-size:24px}
 .drawer-list{flex:1 1 auto;overflow-y:auto;padding:var(--sp-2)}
@@ -420,7 +439,7 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
   min-height:56px;padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2);cursor:pointer;color:var(--ink);
   background:transparent;border:2px solid transparent;box-shadow:none;
   font-family:'Space Grotesk',system-ui,sans-serif;
-  transition:background-color 180ms var(--ease-out);
+  transition:background-color var(--dur-base) var(--ease-out);
 }
 .drawer-item .ic{width:21px;height:21px;flex:0 0 auto}
 .drawer-item .drawer-text{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -446,7 +465,7 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
   background:currentColor;
   -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath d='M233.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L256 338.7 86.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z'/%3E%3C/svg%3E") center/contain no-repeat;
   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath d='M233.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L256 338.7 86.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z'/%3E%3C/svg%3E") center/contain no-repeat;
-  transition:transform .22s var(--ease-out);
+  transition:transform var(--dur-base) var(--ease-out);
 }
 .help-card[open ] summary::after{transform:rotate(180deg)}
 .help-body{padding:0 var(--sp-4) var(--sp-4);border-top:2px dashed var(--dashed)}
@@ -526,3 +545,95 @@ body.editor-fullscreen-open{overflow:hidden}
 .tok-heading{color:var(--tok-heading);font-weight:700}
 .tok-code{color:var(--tok-code)}
 .tok-variable{color:var(--tok-variable)}
+
+/* --- v0.16.2: sistem gerak (animasi) ---
+   Semua animasi baru hanya transform + opacity (meter lebar yang lama
+   satu-satunya pengecualian), memakai token durasi/easing, dan mati
+   total di prefers-reduced-motion. Animasi tak berujung hanya tiga:
+   titik status hidup, shimmer skeleton, denyut badge memasang/titik
+   badge berjalan — semuanya halus. */
+
+/* Navigasi: pill aktif dock bertransisi, ikon aktif terangkat membesar. */
+.fnav .ic{transition:transform var(--dur-base) var(--ease-spring)}
+.fnav .flabel{transition:transform var(--dur-base) var(--ease-out)}
+.fnav.active .ic{transform:translateY(-1px) scale(1.1)}
+.fnav.active .flabel{transform:translateY(0) scale(1.04)}
+.fnav:active{transform:scale(.96)}
+/* Tombol ikon header: ikon ikut menyusut saat ditekan; tema berputar. */
+.iconbtn .ic{transition:transform var(--dur-fast) var(--ease-out)}
+.iconbtn:active .ic{transform:scale(.88)}
+#themeToggle:active .ic{transform:rotate(24deg) scale(.9)}
+
+/* Sheet Lainnya naik dari bawah + backdrop memudar; menutup tetap sekejap
+   (kelas .hidden) supaya logika JS tidak berubah. */
+.more-sheet{animation:sheetIn var(--dur-slow) var(--ease-spring) both}
+@keyframes sheetIn{from{opacity:0;transform:translate(-50%,28px)}to{opacity:1;transform:translate(-50%,0)}}
+.sheet-backdrop,.drawer-backdrop{animation:backdropIn var(--dur-base) ease both}
+@keyframes backdropIn{from{opacity:0}to{opacity:1}}
+/* Item drawer masuk berurutan tiap drawer dibuka. */
+.drawer.open .drawer-item{animation:drawerItemIn var(--dur-base) var(--ease-out) both}
+.drawer.open .drawer-item:nth-child(2){animation-delay:30ms}
+.drawer.open .drawer-item:nth-child(3){animation-delay:60ms}
+.drawer.open .drawer-item:nth-child(4){animation-delay:90ms}
+.drawer.open .drawer-item:nth-child(5){animation-delay:120ms}
+.drawer.open .drawer-item:nth-child(6){animation-delay:150ms}
+.drawer.open .drawer-item:nth-child(7){animation-delay:180ms}
+.drawer.open .drawer-item:nth-child(8){animation-delay:210ms}
+.drawer.open .drawer-item:nth-child(9){animation-delay:240ms}
+.drawer.open .drawer-item:nth-child(n+10){animation-delay:270ms}
+@keyframes drawerItemIn{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:translateX(0)}}
+
+/* Panel yang dibuka dari keadaan tersembunyi: masuk memudar + naik dan
+   mengendap. Animasi berputar ulang tiap .hidden dilepas. */
+#editorCard,#logCard,#backupCard,#sharePanel,#folderPicker,.install-form,.editor-findbar,#termHelp,.editor-notice,.auth-card{
+  animation:panelIn var(--dur-base) var(--ease-spring) both;
+}
+@keyframes panelIn{from{opacity:0;transform:translateY(10px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+/* Galeri layar penuh: latar memudar, foto zoom mengendap. */
+#galleryOverlay{animation:galleryIn var(--dur-base) ease both;animation-delay:0ms}
+@keyframes galleryIn{from{opacity:0}to{opacity:1}}
+.gal-overlay img{animation:galleryZoom var(--dur-slow) var(--ease-spring) both}
+@keyframes galleryZoom{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:scale(1)}}
+.gal-overlay .row{animation:panelIn var(--dur-base) var(--ease-out) 60ms both}
+/* Akordeon Bantuan: isi memudar masuk saat dibuka (panah sudah berputar). */
+.help-card[open] .help-body{animation:helpIn var(--dur-base) var(--ease-out) both}
+@keyframes helpIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+
+/* Mikro-interaksi: keadaan kosong + baris unggah memudar masuk; chip dan
+   baris berkas bertransisi warna latar. */
+.empty-state{animation:emptyIn var(--dur-base) var(--ease-out) both}
+@keyframes emptyIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.upload-row{animation:panelIn var(--dur-base) var(--ease-out) both}
+#searchInfo:not(.hidden){animation:emptyIn var(--dur-base) var(--ease-out) both}
+.chip,.tpl-chip,.cmd-chip,.logsrc{transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease,color var(--dur-base) ease}
+.filerow{transition:background-color var(--dur-base) ease}
+.filerow .name{transition:color var(--dur-base) ease,transform var(--dur-fast) var(--ease-out)}
+.filerow .name:active{transform:translateX(2px)}
+.sheet-item,.drawer-item{transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease,color var(--dur-base) ease}
+.drawer-item:active{transform:translateX(2px)}
+/* Badge: memasang/menyalakan berdenyut halus; berjalan/online bertitik
+   hidup kecil. Bukan seluruh kartu yang berkedip. */
+.badge.installing,.badge.starting{animation:badgePulse 1.4s ease-in-out infinite}
+@keyframes badgePulse{0%,100%{opacity:1}50%{opacity:.6}}
+.badge.running::before,.badge.online::before{
+  content:'';display:inline-block;width:7px;height:7px;border-radius:50%;
+  background:#16130e;margin-right:5px;vertical-align:1px;
+  animation:badgeDotPulse 2.2s ease-in-out infinite;
+}
+@keyframes badgeDotPulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+/* Hover hanya untuk perangkat yang benar-benar bisa hover (tetikus):
+   tombol terangkat 1px, item navigasi/baris berkas berganti latar.
+   Di HP tidak ada efek hover yang menempel sesudah ketukan. */
+@media (hover:hover) and (pointer:fine){
+  .btn:hover:not(:disabled){transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--shadow-color)}
+  .btn:active:not(:disabled){transform:translate(2px,2px);box-shadow:var(--sh-press)}
+  .term-keys .tkey:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--shadow-color)}
+  .term-keys .tkey:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
+  .gal-item:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--shadow-color)}
+  .gal-item:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
+  .fnav:hover:not(.active){background:rgba(255,201,0,.35)}
+  .sheet-item:hover:not(.active){background:rgba(255,201,0,.3)}
+  .drawer-item:hover:not(.active){background:rgba(255,201,0,.3)}
+  .filerow:hover{background:rgba(255,201,0,.14)}
+}
