@@ -200,7 +200,7 @@ function sendJson(res, code, obj, headers = {}) {
 function readBody(req, limit = 2 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     const chunks = []; let size = 0;
-    req.on('data', (c) => { size += c.length; if (size > limit) { reject(new Error('Body terlalu besar')); req.destroy(); } else chunks.push(c); });
+    req.on('data', (c) => { size += c.length; if (size > limit) { reject(new Error('Data yang dikirim terlalu besar')); req.destroy(); } else chunks.push(c); });
     req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
@@ -223,9 +223,9 @@ const SHARE_MIME = {
 function serveStatic(req, res, urlPath) {
   const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\//, '');
   const abs = path.resolve(PUBLIC_DIR, rel);
-  if (abs !== PUBLIC_DIR && !abs.startsWith(PUBLIC_DIR + path.sep)) return sendJson(res, 403, { error: 'Forbidden' });
+  if (abs !== PUBLIC_DIR && !abs.startsWith(PUBLIC_DIR + path.sep)) return sendJson(res, 403, { error: 'Akses ditolak' });
   fs.readFile(abs, (err, data) => {
-    if (err) return sendJson(res, 404, { error: 'Not found' });
+    if (err) return sendJson(res, 404, { error: 'Tidak ditemukan' });
     res.writeHead(200, { 'Content-Type': MIME[path.extname(abs)] || 'application/octet-stream' });
     res.end(data);
   });
@@ -240,7 +240,7 @@ async function collectZipEntries(userPath) {
   const abs = files.resolveSafe(userPath || '');
   const st = await fs.promises.stat(abs);
   if (st.isFile()) return { entries: [{ name: path.basename(abs), filePath: abs }], skipped: 0 };
-  if (!st.isDirectory()) throw new Error('Path bukan file/folder');
+  if (!st.isDirectory()) throw new Error('Lokasi bukan berkas atau folder');
   const parent = path.dirname(abs);
   const entries = [];
   let skipped = 0;
@@ -287,20 +287,20 @@ function getLogLines(source, linesParam) {
   let lines = parseInt(linesParam, 10);
   if (!Number.isFinite(lines) || lines <= 0) lines = 200;
   lines = Math.min(lines, 1000);
-  if (!LOG_SOURCES.includes(source)) throw new Error(`source log tidak dikenal: "${source}" (pilihan: ${LOG_SOURCES.join(', ')})`);
+  if (!LOG_SOURCES.includes(source)) throw new Error('Sumber log tidak dikenal');
   if (source === 'server') {
     const file = path.join(DATA_DIR, 'keinode.log');
     let raw;
     try { raw = fs.readFileSync(file, 'utf8'); }
-    catch { return { source, lines: [], note: 'Berkas log server (data/keinode.log) belum ada — berkas ini ditulis saat server dijalankan via CLI keinode / restart dari dashboard.' }; }
+    catch { return { source, lines: [], note: 'Log server belum tersedia.' }; }
     const all = raw.split('\n').filter((l) => l.length > 0);
     return { source, lines: all.slice(-lines) };
   }
   if (source === 'tunnel') {
     const t = tunnel.getStatus();
-    return { source, lines: (t.logs || []).slice(-lines), note: t.logs && t.logs.length ? undefined : 'Belum ada log tunnel — tunnel belum pernah dinyalakan sesi ini.' };
+    return { source, lines: (t.logs || []).slice(-lines), note: t.logs && t.logs.length ? undefined : 'Belum ada log tunnel.' };
   }
-  const inc = processes.getIncidents().map((i) => `${i.t}  [${i.process}] ${i.event} — ${i.detail}`);
+  const inc = processes.getIncidents().map((i) => `${i.t}  [${i.process}] ${{ exit: 'Berhenti', 'gave-up': 'Menyerah', 'auto-restart': 'Dijalankan ulang otomatis', 'mem-limit': 'Batas RAM' }[i.event] || 'Insiden'} — ${i.detail}`);
   return { source, lines: inc.slice(-lines), note: inc.length ? undefined : 'Belum ada insiden tercatat.' };
 }
 
@@ -316,7 +316,7 @@ const server = http.createServer(async (req, res) => {
     // ditolak 403 bila Origin-nya tidak cocok dengan Host. GET dan
     // rute publik /s/* tidak disentuh (tidak mengubah state).
     if (p.startsWith('/api/') && (req.method === 'POST' || req.method === 'PUT' || req.method === 'DELETE') && !originAllowed(req)) {
-      return sendJson(res, 403, { error: 'Origin tidak cocok dengan Host — permintaan ditolak' });
+      return sendJson(res, 403, { error: 'Permintaan ditolak karena asal halaman tidak cocok' });
     }
     // --- Public API (tanpa login): status setup, setup, login ---
     if (p === '/api/setup/status' && req.method === 'GET') {
@@ -370,8 +370,8 @@ const server = http.createServer(async (req, res) => {
 
     // --- Semua /api/* lain wajib login ---
     if (p.startsWith('/api/')) {
-      if (!auth.isSetup()) return sendJson(res, 428, { error: 'Belum setup' });
-      if (!auth.getSession(req)) return sendJson(res, 401, { error: 'Belum login' });
+      if (!auth.isSetup()) return sendJson(res, 428, { error: 'Akun belum dibuat' });
+      if (!auth.getSession(req)) return sendJson(res, 401, { error: 'Belum masuk' });
 
       if (p === '/api/status' && req.method === 'GET') return sendJson(res, 200, await getStatus(files.root));
 
@@ -395,7 +395,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/logs/clear' && req.method === 'POST') {
         const b = await readJson(req);
-        if (b.source !== 'server') throw new Error('Hanya log server yang bisa dibersihkan');
+        if (b.source !== 'server') throw new Error('Hanya log server yang dapat dikosongkan');
         try { fs.writeFileSync(path.join(DATA_DIR, 'keinode.log'), ''); } catch { /* file belum ada — anggap sudah bersih */ }
         return sendJson(res, 200, { ok: true });
       }
@@ -538,7 +538,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/files/download' && req.method === 'GET') {
         const abs = files.resolveSafe(url.searchParams.get('path') || '');
         const st = await fs.promises.stat(abs);
-        if (!st.isFile()) return sendJson(res, 400, { error: 'Bukan file' });
+        if (!st.isFile()) return sendJson(res, 400, { error: 'Bukan berkas' });
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${path.basename(abs).replace(/"/g, '')}"`, 'Content-Length': st.size });
         return fs.createReadStream(abs).pipe(res);
       }
@@ -567,13 +567,13 @@ const server = http.createServer(async (req, res) => {
       if (procConsole && req.method === 'POST') {
         const b = await readJson(req);
         try { return sendJson(res, 200, processes.writeInput(decodeURIComponent(procConsole[1]), b.input)); }
-        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Error' }); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Terjadi kesalahan' }); }
       }
       // Panel Server (v0.14.0): bersihkan log proses (buffer memori).
       const procLogClear = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/log-clear$/);
       if (procLogClear && req.method === 'POST') {
         try { return sendJson(res, 200, processes.clearLogs(decodeURIComponent(procLogClear[1]))); }
-        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Error' }); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Terjadi kesalahan' }); }
       }
       // Panel Server (v0.14.0): Perintah Instal — jalankan installCommand
       // server SEKALI di cwd-nya (server wajib berhenti; 409 bila server
@@ -583,7 +583,7 @@ const server = http.createServer(async (req, res) => {
       const procInstall = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/install$/);
       if (procInstall && req.method === 'POST') {
         try { return sendJson(res, 200, processes.runInstall(decodeURIComponent(procInstall[1]))); }
-        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Error' }); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Terjadi kesalahan' }); }
       }
       // Panel Server: backup per server. SEMANTIK BERUBAH di v0.14.0 —
       // POST /backup kini MENYIMPAN ZIP ke data/server-backups/<nama>/
@@ -595,12 +595,12 @@ const server = http.createServer(async (req, res) => {
       const procBackup = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/backup$/);
       if (procBackup && req.method === 'POST') {
         try { return sendJson(res, 200, await serverBackups.create(decodeURIComponent(procBackup[1]))); }
-        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Error' }); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Terjadi kesalahan' }); }
       }
       const procBackups = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/backups$/);
       if (procBackups && req.method === 'GET') {
         const procName = decodeURIComponent(procBackups[1]);
-        if (!processes.list().some((d) => d.name === procName)) return sendJson(res, 404, { error: 'Proses tidak ditemukan' });
+        if (!processes.list().some((d) => d.name === procName)) return sendJson(res, 404, { error: 'Server tidak ditemukan' });
         return sendJson(res, 200, { backups: serverBackups.list(procName) });
       }
       const procBackupDl = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/backups\/download$/);
@@ -614,18 +614,18 @@ const server = http.createServer(async (req, res) => {
             'Content-Length': st.size,
           });
           return fs.createReadStream(abs).pipe(res);
-        } catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Error' }); }
+        } catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Terjadi kesalahan' }); }
       }
       const procBackupRestore = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/backups\/restore$/);
       if (procBackupRestore && req.method === 'POST') {
         const b = await readJson(req);
         try { return sendJson(res, 200, await serverBackups.restore(decodeURIComponent(procBackupRestore[1]), b.file)); }
-        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Error' }); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Terjadi kesalahan' }); }
       }
       const procBackupDel = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/backups\/(.+)$/);
       if (procBackupDel && req.method === 'DELETE') {
         try { return sendJson(res, 200, serverBackups.remove(decodeURIComponent(procBackupDel[1]), decodeURIComponent(procBackupDel[2]))); }
-        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Error' }); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Terjadi kesalahan' }); }
       }
 
       // Riwayat metrik untuk grafik dashboard (lib/history.js).
@@ -657,7 +657,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/gallery/view' && req.method === 'GET') {
         const abs = gallery.resolveView(url.searchParams.get('root'), url.searchParams.get('path') || '');
         const st = await fs.promises.stat(abs);
-        if (!st.isFile()) return sendJson(res, 400, { error: 'Bukan file' });
+        if (!st.isFile()) return sendJson(res, 400, { error: 'Bukan berkas' });
         const headers = {
           'Content-Type': gallery.MIME[path.extname(abs).toLowerCase()] || 'application/octet-stream',
           'Content-Length': st.size,
@@ -673,7 +673,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/system/wakelock' && req.method === 'GET') return sendJson(res, 200, { state: wakelockState });
       if (p === '/api/system/wakelock' && req.method === 'POST') {
         const b = await readJson(req);
-        if (b.action !== 'acquire' && b.action !== 'release') return sendJson(res, 400, { error: 'action harus "acquire" atau "release"' });
+        if (b.action !== 'acquire' && b.action !== 'release') return sendJson(res, 400, { error: 'Pilihan Wake Lock tidak dikenal' });
         const r = await runWakeLock(b.action === 'acquire' ? 'termux-wake-lock' : 'termux-wake-unlock');
         if (!r.ok) return sendJson(res, 200, r);
         wakelockState = b.action === 'acquire' ? 'locked' : 'unlocked';
@@ -693,13 +693,13 @@ const server = http.createServer(async (req, res) => {
       const act = p.match(/^\/api\/processes\/(start|stop|restart)$/);
       if (act && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await processes[act[1]](b.name)); }
 
-      return sendJson(res, 404, { error: 'Endpoint tidak ditemukan' });
+      return sendJson(res, 404, { error: 'Halaman tidak ditemukan' });
     }
 
     return serveStatic(req, res, p);
   } catch (e) {
     // Error boleh membawa statusCode sendiri (mis. 409 konflik editor).
-    return sendJson(res, e.statusCode || 400, { error: e.message || 'Error' });
+    return sendJson(res, e.statusCode || 400, { error: e.message || 'Terjadi kesalahan' });
   }
 });
 

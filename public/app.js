@@ -9,7 +9,7 @@ let historyTimer = null;
 async function api(path, opts = {}) {
   const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) { const err = new Error(data.error || ('HTTP ' + res.status)); err.status = res.status; throw err; }
+  if (!res.ok) { const err = new Error(data.error || ('Permintaan gagal (kode ' + res.status + ')')); err.status = res.status; throw err; }
   return data;
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -46,9 +46,9 @@ async function checkAuth() {
     $('appView').classList.add('hidden');
     $('helpBtn').classList.add('hidden'); $('menuBtn').classList.add('hidden');
     $('authView').classList.remove('hidden');
-    $('authTitle').textContent = s.setup ? 'Masuk KeiNode' : 'Setup Pertama KeiNode';
-    $('authHint').textContent = s.setup ? 'Masuk dengan akun yang sudah dibuat.' : 'Belum ada akun. Buat nama pengguna + password pertama (minimal 8 karakter). Password hanya disimpan sebagai hash.';
-    $('authBtn').textContent = s.setup ? 'Masuk' : 'Buat Akun & Masuk';
+    $('authTitle').textContent = s.setup ? 'Masuk KeiNode' : 'Buat Akun KeiNode';
+    $('authHint').textContent = s.setup ? 'Masuk dengan akun yang sudah dibuat.' : 'Buat nama pengguna dan password (minimal 8 karakter). Password hanya disimpan sebagai hash.';
+    $('authBtn').textContent = s.setup ? 'Masuk' : 'Buat akun dan masuk';
     $('authBtn').onclick = async () => {
       try {
         await api(s.setup ? '/api/login' : '/api/setup', { method: 'POST', body: JSON.stringify({ username: $('authUser').value, password: $('authPass').value }) });
@@ -216,15 +216,15 @@ async function loadStatus() {
     const netSub = [
       ...ifs.map((i) => `${i.name}: ${i.address}`),
       wifiOn ? `WiFi: ${wifi.ssid || ''}${wifi.ip ? ' · ' + wifi.ip : ''}` : 'WiFi: tidak terhubung',
-    ].filter(Boolean).join(' · ') || 'tidak tersedia di perangkat ini';
+    ].filter(Boolean).join(' · ') || 'Tidak tersedia di perangkat ini';
     const cards = [
-      statCard('Host', s.hostname, `${s.platform}/${s.arch} · Node ${s.nodeVersion}${devText}`, true, 'gauge-high', { dot: true }),
+      statCard('Perangkat', s.hostname, `${s.platform}/${s.arch} · Node ${s.nodeVersion}${devText}`, true, 'gauge-high', { dot: true }),
       statCard('Jaringan', netBig, netSub, true, 'wifi'),
-      statCard('CPU', s.cpu.usagePercent != null ? s.cpu.usagePercent + '%' : (s.cpu.loadavg[0] ?? 0).toFixed(2) + ' load', `${s.cpu.count} core · load ${(s.cpu.loadavg[0] ?? 0).toFixed(2)}${s.cpu.model ? ' · ' + s.cpu.model : ''}`, false, 'microchip'),
+      statCard('CPU', s.cpu.usagePercent != null ? s.cpu.usagePercent + '%' : (s.cpu.loadavg[0] ?? 0).toFixed(2) + ' beban', `${s.cpu.count} inti · beban ${(s.cpu.loadavg[0] ?? 0).toFixed(2)}${s.cpu.model ? ' · ' + s.cpu.model : ''}`, false, 'microchip'),
       statCard('RAM', s.memory.usedPercent + '%', `${fmtBytes(s.memory.used)} / ${fmtBytes(s.memory.total)}`, false, 'memory'),
-      statCard('Disk', s.disk ? s.disk.usedPercent + '%' : '—', s.disk ? `${fmtBytes(s.disk.used)} / ${fmtBytes(s.disk.total)}` : 'tidak tersedia', false, 'hard-drive'),
-      statCard('Baterai', s.battery && s.battery.available ? (s.battery.percentage + '%') : '—', s.battery && s.battery.available ? `${s.battery.status || ''} ${s.battery.temperature != null ? '· ' + s.battery.temperature + '°C' : ''}` : (s.battery && s.battery.reason === 'termux-api-not-installed' ? 'Termux:API belum terpasang — pkg install termux-api + pasang app Termux:API' : 'tidak tersedia di perangkat ini'), false, 'battery-three-quarters', { invert: true }),
-      statCard('Uptime', Math.floor(s.uptimeSeconds / 3600) + ' jam', `proses KeiNode ${s.processUptimeSeconds}s`, true, 'clock'),
+      statCard('Penyimpanan', s.disk ? s.disk.usedPercent + '%' : '—', s.disk ? `${fmtBytes(s.disk.used)} / ${fmtBytes(s.disk.total)}` : 'Tidak tersedia', false, 'hard-drive'),
+      statCard('Baterai', s.battery && s.battery.available ? (s.battery.percentage + '%') : '—', s.battery && s.battery.available ? `${s.battery.status || ''} ${s.battery.temperature != null ? '· ' + s.battery.temperature + '°C' : ''}` : (s.battery && s.battery.reason === 'termux-api-not-installed' ? 'Termux:API belum terpasang' : 'Tidak tersedia di perangkat ini'), false, 'battery-three-quarters', { invert: true }),
+      statCard('Waktu aktif', fmtUptime(s.uptimeSeconds), `KeiNode berjalan ${fmtUptime(s.processUptimeSeconds)}`, true, 'clock'),
     ];
     $('statusCards').innerHTML = cards.join('');
     if (!statusLoadedOnce) {
@@ -245,7 +245,7 @@ function drawSpark(svgId, metaId, points, key) {
   const svg = $(svgId);
   const meta = $(metaId);
   const vals = points.filter((pt) => pt[key] != null);
-  if (vals.length < 2) { svg.innerHTML = ''; meta.textContent = 'belum ada data'; return; }
+  if (vals.length < 2) { svg.innerHTML = ''; meta.textContent = 'Belum ada data'; return; }
   const W = 300, H = 60, PAD = 5;
   let min = Math.min(...vals.map((pt) => pt[key]));
   let max = Math.max(...vals.map((pt) => pt[key]));
@@ -263,7 +263,7 @@ function drawSpark(svgId, metaId, points, key) {
   if (cur.length) segs.push(cur);
   svg.innerHTML = segs.filter((s) => s.length > 1).map((s) => `<polyline points="${s.join(' ')}" fill="none" stroke="#90d8ff" stroke-width="2" stroke-linejoin="round"/>`).join('');
   const last = vals[vals.length - 1][key];
-  meta.textContent = `min ${min}% · maks ${max}% · terakhir ${last}%`;
+  meta.textContent = `Terendah ${min}% · Tertinggi ${max}% · Terakhir ${last}%`;
 }
 async function loadHistory() {
   try {
@@ -280,13 +280,13 @@ async function loadHistory() {
 async function loadWakelock() {
   try {
     const d = await api('/api/system/wakelock');
-    $('wlState').textContent = `Status: ${d.state} (status asumsi — dari aksi terakhir di dashboard)`;
+    $('wlState').textContent = `Status: ${{ locked: 'Aktif', unlocked: 'Mati', unknown: 'Belum diketahui' }[d.state] || 'Belum diketahui'} (berdasarkan aksi terakhir)`;
   } catch { /* abaikan */ }
 }
 async function wakelockAction(action) {
   try {
     const d = await api('/api/system/wakelock', { method: 'POST', body: JSON.stringify({ action }) });
-    if (d.ok === false) { toast('Wake lock gagal: ' + (d.error === 'termux-api-not-available' ? 'perintah termux-wake-lock tidak ditemukan di perangkat ini' : d.error), 'error'); return; }
+    if (d.ok === false) { toast('Wake Lock gagal: ' + (d.error === 'termux-api-not-available' ? 'Termux:API tidak tersedia di perangkat ini' : 'perintah tidak berhasil dijalankan'), 'error'); return; }
     loadWakelock();
   } catch (e) { toast(e.message, 'error'); }
 }
@@ -299,12 +299,12 @@ function renderLan(d) {
   for (const id of ['lanToggle', 'setLanToggle']) {
     const el = $(id);
     if (!el) continue;
-    el.textContent = 'Mode LAN: ' + (d.lanMode ? 'ON' : 'OFF');
+    el.textContent = 'Mode LAN: ' + (d.lanMode ? 'Aktif' : 'Mati');
     el.classList.toggle('active', !!d.lanMode);
   }
   for (const id of ['lanState', 'setLanState']) {
     const el = $(id);
-    if (el) el.textContent = `host efektif sekarang: ${d.effectiveHost}${d.restartRequired ? ' — perubahan tersimpan, restart server untuk menerapkan' : ''}`;
+    if (el) el.textContent = `Mendengarkan di ${d.effectiveHost}${d.restartRequired ? ' — jalankan ulang KeiNode untuk menerapkan perubahan' : ''}`;
   }
   // Alamat akses perangkat lain — ditampilkan HANYA saat server benar-benar
   // sudah bind LAN (lanUrl dari server), lengkap dengan tombol salin.
@@ -350,9 +350,9 @@ async function loadNotes() {
       const note = notes.find((x) => x.id === b.dataset.id);
       if (b.dataset.note === 'copy' && note) {
         try { await navigator.clipboard.writeText(note.text); b.innerHTML = faIcon('check', 'ic ic-inline') + ' Tersalin'; setTimeout(() => { b.innerHTML = faIcon('copy', 'ic ic-inline') + ' Salin'; }, 1500); }
-        catch { prompt('Salin manual teks ini:', note.text); }
+        catch { prompt('Salin teks ini:', note.text); }
       }
-      if (b.dataset.note === 'del' && confirm('Hapus catatan ini?')) {
+      if (b.dataset.note === 'del' && confirm('Hapus catatan ini? Catatan tidak dapat dikembalikan.')) {
         try { await api('/api/notes/' + encodeURIComponent(b.dataset.id), { method: 'DELETE' }); } catch (e) { toast(e.message, 'error'); }
         loadNotes();
       }
@@ -394,7 +394,7 @@ function bindFileRows() {
   $('fileList').querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
     if (b.dataset.act === 'edit') openEditor(b.dataset.path);
     if (b.dataset.act === 'share') openSharePanel(b.dataset.path);
-    if (b.dataset.act === 'del' && confirm('Hapus ' + b.dataset.path + '?')) { await api('/api/files/delete', { method: 'POST', body: JSON.stringify({ path: b.dataset.path }) }); loadFiles(currentPath); }
+    if (b.dataset.act === 'del' && confirm('Hapus ' + b.dataset.path + '? Isinya tidak dapat dikembalikan.')) { await api('/api/files/delete', { method: 'POST', body: JSON.stringify({ path: b.dataset.path }) }); loadFiles(currentPath); }
   });
 }
 async function loadFiles(p) {
@@ -465,7 +465,7 @@ async function loadShares() {
       <div class="filerow">
         <span class="name">${faIcon('file', 'ic ic-file')} ${esc(s.path)}</span>
         <div class="filemeta">
-          <span class="muted">${esc(SHARE_STATUS_LABEL[s.status] || s.status)} · diunduh ${s.downloads}${s.maxDownloads != null ? ' / ' + s.maxDownloads : ''} · ${s.expiresAt ? 's.d. ' + esc(new Date(s.expiresAt).toLocaleString('id-ID')) : 'tanpa batas waktu'}</span>
+          <span class="muted">${esc(SHARE_STATUS_LABEL[s.status] || 'Tidak diketahui')} · diunduh ${s.downloads}${s.maxDownloads != null ? ' / ' + s.maxDownloads : ''} · ${s.expiresAt ? 'sampai ' + esc(new Date(s.expiresAt).toLocaleString('id-ID')) : 'Tanpa batas waktu'}</span>
           <span class="fileactions">
             ${s.status === 'aktif' ? `<button class="btn small danger" data-revoke="${esc(s.token)}">${faIcon('xmark', 'ic ic-inline')} Cabut</button>` : ''}
           </span>
@@ -687,7 +687,7 @@ function updateEditorStatus() {
   $('editorStatusMeta').textContent =
     `${totalLines} baris · ${ta.value.length} karakter · ${editorState.langLabel} · ` +
     `${editorState.dirty ? 'Belum disimpan' : 'Tersimpan'} · font ${editorState.fontSize}px · ` +
-    `bungkus ${editorState.wrap ? 'aktif' : 'mati'}` +
+    `bungkus baris ${editorState.wrap ? 'aktif' : 'mati'}` +
     (editorState.plainLarge ? ' · sorotan dimatikan (berkas besar)' : '');
   const badge = $('editorDirty');
   badge.textContent = editorState.dirty ? 'Belum disimpan' : 'Tersimpan';
@@ -742,7 +742,7 @@ async function openEditor(p, opts = {}) {
     $('editorText').value = d.content;
     $('editorText').setSelectionRange(0, 0);
     editorNotice(editorState.plainLarge
-      ? 'Berkas besar: sorotan sintaks dimatikan agar editor tetap responsif. Isi tetap bisa diedit dan disimpan.'
+      ? 'Berkas besar ditampilkan tanpa sorotan sintaks agar editor tetap responsif.'
       : '');
     $('editorCard').classList.remove('hidden');
     renderEditorHighlight();
@@ -771,8 +771,8 @@ async function saveEditor() {
   } catch (e) {
     if (e.status === 409) {
       // Teks editor TIDAK dibuang — pengguna memutuskan sendiri langkahnya.
-      editorNotice('Konflik: berkas berubah di disk sejak dibuka, jadi simpan ditolak agar perubahan lain tidak tertimpa. Salin isi editor ini bila perlu, lalu tutup dan buka lagi berkasnya untuk melihat versi terbaru.');
-      toast('Konflik simpan — berkas berubah di disk', 'error');
+      editorNotice('Berkas berubah sejak dibuka, jadi simpan ditolak agar perubahan lain tidak tertimpa. Salin isi editor bila perlu, lalu buka ulang berkasnya.');
+      toast('Berkas berubah sejak dibuka', 'error');
     } else toast(e.message, 'error');
   } finally { btn.disabled = false; }
 }
@@ -798,7 +798,7 @@ $('editorClose').onclick = () => {
 
 $('newFileBtn').onclick = async () => {
   if (!confirmDiscardEditor()) return;
-  const name = prompt('Nama berkas baru (relatif terhadap folder ini):');
+  const name = prompt('Nama berkas baru di folder ini:');
   if (!name || !name.trim()) return;
   const target = (currentPath ? currentPath + '/' : '') + name.trim();
   try {
@@ -856,7 +856,7 @@ function updateEditorFindCount() {
   const m = editorState.findMatches.length;
   $('editorFindCount').textContent = m
     ? `${editorState.findIndex + 1} dari ${m}`
-    : 'tidak ditemukan';
+    : 'Tidak ditemukan';
 }
 function selectEditorMatch(i) {
   const matches = editorState.findMatches;
@@ -921,7 +921,7 @@ $('editorReplaceAll').onclick = () => {
   else next = ta.value.replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), () => $('editorReplaceInput').value);
   editorReplaceRange(0, ta.value.length, next, ta.selectionStart, ta.selectionStart);
   computeEditorFind(false);
-  toast(`${count} kemunculan diganti`, 'success');
+  toast(`${count} teks diganti`, 'success');
 };
 
 // ---------- Perilaku mengetik ----------
@@ -1032,11 +1032,11 @@ function uploadOne(file, row) {
       if (e.lengthComputable) { const pct = Math.round((e.loaded / e.total) * 100); bar.style.width = pct + '%'; label.textContent = pct + '%'; }
     };
     xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) { bar.style.width = '100%'; label.innerHTML = faIcon('check', 'ic ic-inline') + ' selesai'; }
-      else { let msg = 'HTTP ' + xhr.status; try { msg = JSON.parse(xhr.responseText).error || msg; } catch { /* abaikan */ } label.innerHTML = faIcon('xmark', 'ic ic-inline') + ' ' + esc(msg); }
+      if (xhr.status >= 200 && xhr.status < 300) { bar.style.width = '100%'; label.innerHTML = faIcon('check', 'ic ic-inline') + ' Selesai'; }
+      else { let msg = 'Unggahan gagal (kode ' + xhr.status + ')'; try { msg = JSON.parse(xhr.responseText).error || msg; } catch { /* abaikan */ } label.innerHTML = faIcon('xmark', 'ic ic-inline') + ' ' + esc(msg); }
       resolve();
     };
-    xhr.onerror = () => { label.innerHTML = faIcon('xmark', 'ic ic-inline') + ' koneksi gagal'; resolve(); };
+    xhr.onerror = () => { label.innerHTML = faIcon('xmark', 'ic ic-inline') + ' Koneksi gagal'; resolve(); };
     xhr.send(file);
   });
 }
@@ -1048,7 +1048,7 @@ $('uploadInput').onchange = async (ev) => {
   for (const f of files) {
     const row = document.createElement('div');
     row.className = 'upload-row';
-    row.innerHTML = `<div class="row" style="margin-bottom:0"><span>${faIcon('upload', 'ic ic-inline')} ${esc(f.name)}</span><span class="muted">${fmtBytes(f.size)}</span><span class="upload-status muted">antre…</span></div><div class="meter"><div class="meter-fill" style="width:0%"></div></div>`;
+    row.innerHTML = `<div class="row" style="margin-bottom:0"><span>${faIcon('upload', 'ic ic-inline')} ${esc(f.name)}</span><span class="muted">${fmtBytes(f.size)}</span><span class="upload-status muted">Antre…</span></div><div class="meter"><div class="meter-fill" style="width:0%"></div></div>`;
     list.appendChild(row);
     await uploadOne(f, row);
   }
@@ -1070,13 +1070,13 @@ async function loadGallery(reset) {
     const d = await api('/api/gallery' + qs);
     galleryTotal = d.total;
     // Chips root (dinonaktifkan bila foldernya tidak ada di perangkat)
-    $('galleryRoots').innerHTML = d.roots.map((r) => `<button class="btn small chip" data-root="${r.index}" ${r.exists ? '' : 'disabled'}>${esc(r.name)}${r.exists ? '' : ' (tidak ada)'}</button>`).join('');
+    $('galleryRoots').innerHTML = d.roots.map((r) => `<button class="btn small chip" data-root="${r.index}" ${r.exists ? '' : 'disabled'}>${esc(r.name)}${r.exists ? '' : ' (Tidak ada)'}</button>`).join('');
     $('galleryRoots').querySelectorAll('[data-root]').forEach((b) => {
       if (Number(b.dataset.root) === d.root) b.classList.add('active');
       b.onclick = () => { galleryRootSel = Number(b.dataset.root); loadGallery(true); };
     });
-    $('galleryInfo').textContent = d.total ? `${d.total} foto di ${esc(d.roots[d.root] ? d.roots[d.root].name : '')} — menampilkan ${Math.min(galleryOffset + GALLERY_PAGE, d.total)}` : 'Tidak ada foto di folder ini (atau foldernya tidak ada di perangkat).';
-    if (reset && d.total === 0) $('galleryGrid').innerHTML = emptyState('image', 'Tidak ada foto di folder ini — foldernya kosong atau tidak ada di perangkat.');
+    $('galleryInfo').textContent = d.total ? `${d.total} foto di ${esc(d.roots[d.root] ? d.roots[d.root].name : '')} — menampilkan ${Math.min(galleryOffset + GALLERY_PAGE, d.total)}` : 'Tidak ada foto di folder ini.';
+    if (reset && d.total === 0) $('galleryGrid').innerHTML = emptyState('image', 'Tidak ada foto di folder ini.');
     $('galleryGrid').innerHTML += d.items.map((it) => `
       <button class="gal-item" data-gpath="${esc(it.path)}" data-groot="${it.root}" data-gname="${esc(it.name)}" aria-label="${esc(it.name)}"><img loading="lazy" src="${galleryViewUrl(it)}" alt="${esc(it.name)}"></button>`).join('');
     $('galleryGrid').querySelectorAll('.gal-item').forEach((el) => el.onclick = () => {
@@ -1112,7 +1112,7 @@ let consoleAdopted = false;
 // gaya sama dengan sparkline dashboard (polyline biru di viewBox 300x60).
 function drawMiniSpark(svg, meta, values, unit) {
   const nums = values.filter((v) => v != null);
-  if (nums.length < 2) { svg.innerHTML = ''; meta.textContent = 'belum ada data'; return; }
+  if (nums.length < 2) { svg.innerHTML = ''; meta.textContent = 'Belum ada data'; return; }
   const W = 300, H = 60, PAD = 5;
   let min = Math.min(...nums);
   let max = Math.max(...nums);
@@ -1127,7 +1127,7 @@ function drawMiniSpark(svg, meta, values, unit) {
   });
   if (cur.length) segs.push(cur);
   svg.innerHTML = segs.filter((s) => s.length > 1).map((s) => `<polyline points="${s.join(' ')}" fill="none" stroke="#90d8ff" stroke-width="2" stroke-linejoin="round"/>`).join('');
-  meta.textContent = `min ${min}${unit} · maks ${max}${unit} · terakhir ${nums[nums.length - 1]}${unit}`;
+  meta.textContent = `Terendah ${min}${unit} · Tertinggi ${max}${unit} · Terakhir ${nums[nums.length - 1]}${unit}`;
 }
 // Gambar dua sparkline konsol (CPU + RAM) dari statsHistory proses
 // konsol — data datang dari polling daftar proses (refreshProcStats).
@@ -1144,7 +1144,7 @@ async function refreshConsoleLog() {
     const d = await api('/api/processes/logs?name=' + encodeURIComponent(consoleName));
     const pre = $('logText');
     const nearBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
-    pre.textContent = (d.logs || []).join('\n') || '(kosong — proses belum jalan / sudah berhenti)';
+    pre.textContent = (d.logs || []).join('\n') || 'Log kosong. Server belum berjalan atau sudah berhenti.';
     if (nearBottom) pre.scrollTop = pre.scrollHeight;
     drawConsoleSparks();
   } catch { /* abaikan — polling berikutnya mencoba lagi */ }
@@ -1159,8 +1159,8 @@ async function openProcessLog(name) {
   $('consoleInput').disabled = consoleAdopted;
   $('consoleSend').disabled = consoleAdopted;
   $('consoleNote').textContent = consoleAdopted
-    ? 'Proses hasil adopsi dari sesi server sebelumnya — konsol hanya bisa membaca log (log sesi lama tidak tersedia). Restart proses untuk mengaktifkan kirim perintah.'
-    : 'Perintah dikirim sebagai satu baris ke stdin proses. Log diperbarui otomatis selama panel ini terbuka.';
+    ? 'Server berasal dari sesi KeiNode sebelumnya, jadi konsol hanya dapat membaca log. Jalankan ulang server untuk mengirim perintah.'
+    : 'Perintah dikirim satu baris ke server. Log diperbarui otomatis.';
   await refreshConsoleLog();
   $('logCard').classList.remove('hidden');
   $('logCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -1189,10 +1189,10 @@ $('consoleInput').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') 
 // unduh log sebagai .txt (murni sisi klien, dari teks yang tampil).
 $('consoleClear').onclick = async () => {
   if (!consoleName) return;
-  if (!confirm(`Bersihkan log konsol "${consoleName}"? Isi log saat ini hilang.`)) return;
+  if (!confirm(`Kosongkan log konsol "${consoleName}"? Isi log saat ini akan hilang.`)) return;
   try {
     await api('/api/processes/' + encodeURIComponent(consoleName) + '/log-clear', { method: 'POST', body: '{}' });
-    toast('Log konsol dibersihkan', 'success');
+    toast('Log konsol dikosongkan', 'success');
     refreshConsoleLog();
   } catch (e) { toast(e.message, 'error'); }
 };
@@ -1208,9 +1208,9 @@ $('consoleDownload').onclick = () => {
 
 function fmtUptime(sec) {
   if (sec == null) return '—';
-  if (sec < 60) return sec + ' dtk';
-  if (sec < 3600) return Math.floor(sec / 60) + ' mnt';
-  if (sec < 86400) return Math.floor(sec / 3600) + ' jam ' + Math.floor((sec % 3600) / 60) + ' mnt';
+  if (sec < 60) return sec + ' detik';
+  if (sec < 3600) return Math.floor(sec / 60) + ' menit';
+  if (sec < 86400) return Math.floor(sec / 3600) + ' jam ' + Math.floor((sec % 3600) / 60) + ' menit';
   return Math.floor(sec / 86400) + ' hari ' + Math.floor((sec % 86400) / 3600) + ' jam';
 }
 // Bar statistik live satu server: CPU (bar relatif 100%) + RAM
@@ -1228,7 +1228,7 @@ function procStatsHtml(pr) {
     memBar = `<div class="meter"><div class="meter-fill ${meterTone(pct)}" style="width:${pct}%"></div></div>`;
   }
   return `<div class="proc-stats" data-stats-for="${esc(pr.name)}">
-    <div class="muted">${faIcon('microchip', 'ic ic-inline')} CPU <strong data-stat="cpu">${cpuTxt}</strong> · ${faIcon('memory', 'ic ic-inline')} RAM <strong data-stat="mem">${memTxt}</strong>${pr.memLimitMB > 0 ? ` / batas lunak ${pr.memLimitMB} MB` : ''} · ${faIcon('clock', 'ic ic-inline')} uptime <strong data-stat="up">${fmtUptime(st.uptimeSec)}</strong></div>
+    <div class="muted">${faIcon('microchip', 'ic ic-inline')} CPU <strong data-stat="cpu">${cpuTxt}</strong> · ${faIcon('memory', 'ic ic-inline')} RAM <strong data-stat="mem">${memTxt}</strong>${pr.memLimitMB > 0 ? ` / batas lunak ${pr.memLimitMB} MB` : ''} · ${faIcon('clock', 'ic ic-inline')} waktu aktif <strong data-stat="up">${fmtUptime(st.uptimeSec)}</strong></div>
     <div class="meter"><div class="meter-fill ${st.cpuPercent == null ? '' : meterTone(cpuW)}" style="width:${cpuW}%"></div></div>${memBar}</div>`;
 }
 // Segarkan HANYA baris statistik kartu yang sudah ada (tanpa render
@@ -1266,8 +1266,8 @@ async function loadProcesses() {
   lastProcList = list;
   anyInstallingRendered = list.some((pr) => pr.installing);
   $('procList').innerHTML = list.map((pr) => `
-    <div class="card"><div class="row"><strong>${esc(pr.name)}</strong> <span class="badge ${esc(pr.status)}">${esc(PROCESS_STATUS_LABEL[pr.status] || pr.status)}${pr.pid ? ' · pid ' + pr.pid : ''}</span>${pr.installing ? ' <span class="badge manual">Memasang…</span>' : ''}${pr.autostart ? ' <span class="badge manual">Autostart</span>' : ''}${pr.watchdog ? ' <span class="badge manual">Watchdog</span>' : ''}${pr.memLimitMB > 0 ? ` <span class="badge manual">Batas RAM lunak ${pr.memLimitMB} MB${pr.limitAction === 'restart' ? ' · restart' : ''}</span>` : ''}${pr.restartCount ? ` <span class="badge">Restart ${pr.restartCount}×</span>` : ''}</div>
-    <div class="muted proc-meta">${esc(pr.command.join(' '))} · cwd: ${esc(pr.cwd)} · ${faIcon('hard-drive', 'ic ic-inline')} Disk: ${pr.diskMB == null ? (pr.diskPartial ? '— (terlalu banyak file, tidak dihitung penuh)' : '—') : pr.diskMB + ' MB'}${pr.installCommand ? ` · instal: ${esc(pr.installCommand.join(' '))}` : ''}${pr.envKeys && pr.envKeys.length ? ` · env: ${esc(pr.envKeys.join(', '))}` : ''}${pr.lastExit ? ` · terakhir mati: code ${pr.lastExit.code == null ? '?' : pr.lastExit.code}${pr.lastExit.signal ? ' ' + esc(pr.lastExit.signal) : ''}` : ''}</div>
+    <div class="card"><div class="row"><strong>${esc(pr.name)}</strong> <span class="badge ${esc(pr.status)}">${esc(PROCESS_STATUS_LABEL[pr.status] || 'Tidak diketahui')}${pr.pid ? ' · pid ' + pr.pid : ''}</span>${pr.installing ? ' <span class="badge manual">Memasang…</span>' : ''}${pr.autostart ? ' <span class="badge manual">Autostart</span>' : ''}${pr.watchdog ? ' <span class="badge manual">Watchdog</span>' : ''}${pr.memLimitMB > 0 ? ` <span class="badge manual">Batas RAM lunak ${pr.memLimitMB} MB${pr.limitAction === 'restart' ? ' · jalankan ulang' : ''}</span>` : ''}${pr.restartCount ? ` <span class="badge">Dijalankan ulang ${pr.restartCount}×</span>` : ''}</div>
+    <div class="muted proc-meta">${esc(pr.command.join(' '))} · folder: ${esc(pr.cwd)} · ${faIcon('hard-drive', 'ic ic-inline')} Penyimpanan: ${pr.diskMB == null ? (pr.diskPartial ? '— (terlalu banyak berkas)' : '—') : pr.diskMB + ' MB'}${pr.installCommand ? ` · perintah instal: ${esc(pr.installCommand.join(' '))}` : ''}${pr.envKeys && pr.envKeys.length ? ` · variabel: ${esc(pr.envKeys.join(', '))}` : ''}${pr.lastExit ? ` · terakhir berhenti (kode ${pr.lastExit.code == null ? 'tidak diketahui' : pr.lastExit.code}${pr.lastExit.signal ? ', sinyal ' + esc(pr.lastExit.signal) : ''})` : ''}</div>
     ${procStatsHtml(pr)}
     <div class="act-main">
       <button class="btn small yellow" data-act="start" data-name="${esc(pr.name)}" ${pr.installing ? 'disabled' : ''}>${faIcon('play', 'ic ic-inline')} Start</button>
@@ -1282,8 +1282,8 @@ async function loadProcesses() {
       <button class="btn small danger" data-act="del" data-name="${esc(pr.name)}">${faIcon('trash', 'ic ic-inline')} Hapus</button>
     </div>
     <div class="act-sub">
-      <button class="btn small${pr.autostart ? ' active' : ''}" data-act="autostart" data-name="${esc(pr.name)}" data-on="${pr.autostart ? '1' : ''}">${pr.autostart ? 'Autostart: ON' : 'Autostart: OFF'}</button>
-      <button class="btn small${pr.watchdog ? ' active' : ''}" data-act="watchdog" data-name="${esc(pr.name)}" data-on="${pr.watchdog ? '1' : ''}">${pr.watchdog ? 'Watchdog: ON' : 'Watchdog: OFF'}</button>
+      <button class="btn small${pr.autostart ? ' active' : ''}" data-act="autostart" data-name="${esc(pr.name)}" data-on="${pr.autostart ? '1' : ''}">${pr.autostart ? 'Autostart: Aktif' : 'Autostart: Mati'}</button>
+      <button class="btn small${pr.watchdog ? ' active' : ''}" data-act="watchdog" data-name="${esc(pr.name)}" data-on="${pr.watchdog ? '1' : ''}">${pr.watchdog ? 'Watchdog: Aktif' : 'Watchdog: Mati'}</button>
     </div></div>`).join('') || '<div class="card">' + emptyState('server', 'Belum ada server terdaftar. Buat server lewat formulir di atas.') + '</div>';
   $('procList').querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
     const name = b.dataset.name;
@@ -1293,7 +1293,7 @@ async function loadProcesses() {
       else if (b.dataset.act === 'edit') { openEditServer(name); }
       else if (b.dataset.act === 'install') {
         await api('/api/processes/' + encodeURIComponent(name) + '/install', { method: 'POST', body: '{}' });
-        toast(`Perintah Instal "${name}" dijalankan — pantau outputnya lewat tombol Konsol (awalan [instal])`, 'success');
+        toast(`Perintah Instal "${name}" dijalankan — lihat hasilnya di Konsol`, 'success');
       }
       else if (b.dataset.act === 'del') { await api('/api/processes', { method: 'DELETE', body: JSON.stringify({ name }) }); }
       else if (b.dataset.act === 'autostart') { await api('/api/processes', { method: 'PUT', body: JSON.stringify({ name, autostart: !b.dataset.on }) }); }
@@ -1334,17 +1334,17 @@ async function renderBackups() {
       </div>`).join('') || emptyState('file-zipper', 'Belum ada backup tersimpan untuk server ini. Buat lewat tombol Buat Backup di atas.');
     $('backupList').querySelectorAll('[data-bkp-restore]').forEach((b) => b.onclick = async () => {
       const file = b.dataset.bkpRestore;
-      if (!confirm(`Pulihkan backup "${file}" ke folder server "${backupName}"?\n\nServer akan dihentikan, isi folder saat ini dipotret ke snapshot pre-restore, lalu DIGANTI dengan isi backup. Server tidak dinyalakan lagi otomatis.`)) return;
+      if (!confirm(`Pulihkan backup "${file}" ke server "${backupName}"?\n\nServer akan dihentikan, isi folder saat ini dicadangkan dulu, lalu diganti dengan isi backup. Server tidak dinyalakan lagi otomatis.`)) return;
       try {
         const r = await api('/api/processes/' + encodeURIComponent(backupName) + '/backups/restore', { method: 'POST', body: JSON.stringify({ file }) });
-        toast(`Backup dipulihkan (${r.files} berkas). Snapshot kondisi sebelumnya: ${r.snapshot}. Start server manual bila sudah siap.`, 'success');
+        toast(`Backup dipulihkan (${r.files} berkas). Nyalakan server bila sudah siap.`, 'success');
         loadProcesses();
       } catch (e) { toast(e.message, 'error'); }
       renderBackups();
     });
     $('backupList').querySelectorAll('[data-bkp-del]').forEach((b) => b.onclick = async () => {
       const file = b.dataset.bkpDel;
-      if (!confirm(`Hapus backup "${file}"?`)) return;
+      if (!confirm(`Hapus backup "${file}"? Backup tidak dapat dikembalikan.`)) return;
       try {
         await api('/api/processes/' + encodeURIComponent(backupName) + '/backups/' + encodeURIComponent(file), { method: 'DELETE' });
         toast('Backup dihapus', 'success');
@@ -1357,7 +1357,7 @@ $('backupCreate').onclick = async () => {
   if (!backupName) return;
   try {
     const r = await api('/api/processes/' + encodeURIComponent(backupName) + '/backup', { method: 'POST', body: '{}' });
-    toast(`Backup tersimpan: ${r.file} (${fmtBytes(r.size)})${r.pruned && r.pruned.length ? ' · ' + r.pruned.length + ' backup lama terhapus (retensi 5)' : ''}`, 'success');
+    toast(`Backup tersimpan: ${r.file} (${fmtBytes(r.size)})${r.pruned && r.pruned.length ? ' · ' + r.pruned.length + ' backup lama terhapus' : ''}`, 'success');
   } catch (e) { toast(e.message, 'error'); }
   renderBackups();
 };
@@ -1379,7 +1379,7 @@ function applyTemplate(id) {
   $('tplDesc').textContent = t.desc || '';
   if (t.command === null) {
     // Situs statis bukan proses panel ini — arahkan ke tab Hosting.
-    toast('Situs statis dilayani tab Hosting, bukan Panel Server', 'info');
+    toast('Situs statis dibuat di halaman Hosting', 'info');
     document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x.dataset.tab === 'hosting'));
     showView('hosting');
     return;
@@ -1408,7 +1408,7 @@ const INSTALL_PRESETS = [
   { label: 'npm install', cmd: ['npm', 'install'] },
   { label: 'npm ci', cmd: ['npm', 'ci'] },
   { label: 'pip install -r requirements.txt', cmd: ['pip', 'install', '-r', 'requirements.txt'] },
-  { label: 'pkg install -y …', cmd: ['pkg', 'install', '-y', 'PAKET'], note: 'Chip pkg mengisi PAKET sebagai penanda — ganti dengan nama paket Termux-nya di kolom Perintah Instal.' },
+  { label: 'pkg install -y …', cmd: ['pkg', 'install', '-y', 'PAKET'], note: 'Ganti PAKET dengan nama paket Termux di kolom Perintah Instal.' },
 ];
 let cmdSuggest = { scripts: null, hasPkg: false, pyFiles: [] };
 function fillCmdChip(chip) {
@@ -1464,7 +1464,7 @@ async function detectFolderSuggest(relPath, entries) {
   cmdSuggest = sug;
   renderCmdChips();
   if (sug.scripts || sug.pyFiles.length) {
-    $('cmdChipsHint').textContent = 'Saran dari folder terpilih sudah ditambahkan di depan chip (script package.json / file Python terdeteksi). Chip mengisi kolom Command yang tetap bebas diedit.';
+    $('cmdChipsHint').textContent = 'Saran dari folder terpilih ditampilkan paling depan. Ketuk saran untuk mengisi Perintah.';
   }
 }
 
@@ -1502,7 +1502,7 @@ $('fpClose').onclick = () => $('folderPicker').classList.add('hidden');
 $('fpUse').onclick = () => {
   $('procCwd').value = fpPath;
   $('folderPicker').classList.add('hidden');
-  toast(fpPath ? 'Folder kerja dipilih: ' + fpPath : 'Folder kerja: root Pengelola Berkas', 'success');
+  toast(fpPath ? 'Folder kerja dipilih: ' + fpPath : 'Folder kerja: folder utama Berkas', 'success');
   detectFolderSuggest(fpPath, fpEntries);
 };
 
@@ -1515,7 +1515,7 @@ function parseEnvText(text) {
     const line = rawLine.trim();
     if (!line || line.startsWith('#')) continue;
     const eq = line.indexOf('=');
-    if (eq <= 0) throw new Error(`Baris env tidak valid: "${line}" — formatnya KEY=VALUE`);
+    if (eq <= 0) throw new Error(`Baris variabel tidak valid: "${line}". Gunakan format KEY=VALUE.`);
     out[line.slice(0, eq).trim()] = line.slice(eq + 1);
   }
   return out;
@@ -1544,7 +1544,7 @@ function openEditServer(name) {
   $('procEnv').value = '';
   $('procEnvClear').checked = false;
   $('procEnvClearRow').classList.remove('hidden');
-  $('procEnvHint').textContent = 'Env saat ini: ' + (pr.envKeys && pr.envKeys.length ? pr.envKeys.join(', ') : '(tidak ada)') + '. Nilainya tidak ditampilkan (bisa berisi rahasia). Biarkan kolom env kosong untuk mempertahankan; isi untuk mengganti seluruhnya; atau centang hapus semua di bawah.';
+  $('procEnvHint').textContent = 'Variabel saat ini: ' + (pr.envKeys && pr.envKeys.length ? pr.envKeys.join(', ') : 'tidak ada') + '. Nilainya tidak ditampilkan. Kosongkan untuk mempertahankan nilai lama.';
   $('procAdd').textContent = 'Simpan Perubahan';
   $('procCancelEdit').classList.remove('hidden');
   $('procName').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1567,7 +1567,7 @@ function closeEditServer() {
   $('procEnv').value = '';
   $('procEnvClear').checked = false;
   $('procEnvClearRow').classList.add('hidden');
-  $('procEnvHint').textContent = 'Nilai env bisa berisi rahasia: sesudah disimpan, API hanya menampilkan nama kuncinya saja (nilai ditopeng). Saat mengedit, biarkan kolom ini kosong untuk mempertahankan env lama; mengisinya berarti mengganti SELURUH env.';
+  $('procEnvHint').textContent = 'Nilai variabel tidak ditampilkan lagi setelah disimpan. Saat mengedit, kosongkan untuk mempertahankan nilai lama.';
   $('procAdd').textContent = 'Tambah';
   $('procCancelEdit').classList.add('hidden');
 }
@@ -1584,7 +1584,7 @@ $('procAdd').onclick = async () => {
     // BUAT kolom kosong berarti memang tidak ada (field tidak dikirim).
     if (instRaw !== '') {
       try { payload.installCommand = JSON.parse(instRaw); }
-      catch { throw new Error('Perintah Instal harus JSON array valid, contoh: ["npm","install"]'); }
+      catch { throw new Error('Perintah Instal harus berupa daftar teks JSON, contoh: ["npm","install"]'); }
     } else if (editingName) payload.installCommand = null;
     if (editingName) {
       payload.name = editingName;
@@ -1609,7 +1609,7 @@ $('procAdd').onclick = async () => {
 };
 
 // ---------- Insiden watchdog ----------
-const INCIDENT_EVENT_LABEL = { exit: 'Berhenti', 'gave-up': 'Menyerah', 'auto-restart': 'Restart otomatis', 'mem-limit': 'Batas RAM' };
+const INCIDENT_EVENT_LABEL = { exit: 'Berhenti', 'gave-up': 'Menyerah', 'auto-restart': 'Dijalankan ulang otomatis', 'mem-limit': 'Batas RAM' };
 async function loadIncidents() {
   try {
     const list = await api('/api/processes/incidents');
@@ -1622,14 +1622,14 @@ async function loadIncidents() {
 
 // ---------- Jadwal Tugas ----------
 function schedDesc(j) {
-  return j.mode === 'daily' ? `harian · pukul ${j.time}` : `interval · tiap ${j.intervalMinutes} menit`;
+  return j.mode === 'daily' ? `Harian · pukul ${j.time}` : `Tiap ${j.intervalMinutes} menit`;
 }
 async function loadSchedules() {
   try {
     const jobs = await api('/api/schedules');
     $('schedList').innerHTML = jobs.map((j) => `
       <div class="sched-row"><strong>${esc(j.name)}</strong> → ${esc(j.processName)} <span class="badge ${j.enabled ? 'online' : 'stopped'}">${j.enabled ? 'Aktif' : 'Nonaktif'}</span><br>
-      <span class="muted">${esc(schedDesc(j))}${j.lastRunAt ? ' · terakhir jalan: ' + esc(new Date(j.lastRunAt).toLocaleString('id-ID')) : ''}</span>
+      <span class="muted">${esc(schedDesc(j))}${j.lastRunAt ? ' · terakhir dijalankan: ' + esc(new Date(j.lastRunAt).toLocaleString('id-ID')) : ''}</span>
       <div class="row note-actions">
         <button class="btn small${j.enabled ? ' active' : ''}" data-sched="toggle" data-id="${esc(j.id)}" data-on="${j.enabled ? '1' : ''}">${j.enabled ? 'Nonaktifkan' : 'Aktifkan'}</button>
         <button class="btn small danger" data-sched="del" data-id="${esc(j.id)}">Hapus</button>
@@ -1637,14 +1637,14 @@ async function loadSchedules() {
     $('schedList').querySelectorAll('[data-sched]').forEach((b) => b.onclick = async () => {
       try {
         if (b.dataset.sched === 'toggle') await api('/api/schedules/' + encodeURIComponent(b.dataset.id), { method: 'PUT', body: JSON.stringify({ enabled: !b.dataset.on }) });
-        else if (b.dataset.sched === 'del' && confirm('Hapus jadwal ini?')) await api('/api/schedules/' + encodeURIComponent(b.dataset.id), { method: 'DELETE' });
+        else if (b.dataset.sched === 'del' && confirm('Hapus jadwal ini? Jadwal tidak akan berjalan lagi.')) await api('/api/schedules/' + encodeURIComponent(b.dataset.id), { method: 'DELETE' });
       } catch (e) { toast(e.message, 'error'); }
       loadSchedules();
     });
     // Isi dropdown proses dari registry terakhir yang dimuat.
     const sel = $('schedProcess');
     const prev = sel.value;
-    sel.innerHTML = lastProcList.map((pr) => `<option value="${esc(pr.name)}">${esc(pr.name)}</option>`).join('') || '<option value="">(belum ada proses terdaftar)</option>';
+    sel.innerHTML = lastProcList.map((pr) => `<option value="${esc(pr.name)}">${esc(pr.name)}</option>`).join('') || '<option value="">Belum ada server terdaftar</option>';
     if (prev) sel.value = prev;
   } catch { /* abaikan */ }
 }
@@ -1671,11 +1671,11 @@ $('schedAdd').onclick = async () => {
 
 // ---------- Aksi Cepat: Restart Server ----------
 $('restartBtn').onclick = async () => {
-  if (!confirm('Restart server KeiNode sekarang? Dashboard akan terputus sebentar.')) return;
+  if (!confirm('Jalankan ulang KeiNode sekarang? Halaman akan terputus sebentar dan tunnel ikut berhenti.')) return;
   const msg = $('restartMsg');
   try { await api('/api/system/restart', { method: 'POST' }); }
   catch (e) { /* koneksi bisa putus tepat saat server keluar — itu justru tanda restart jalan */ }
-  msg.textContent = 'server restart, tunggu 3 detik…';
+  msg.textContent = 'KeiNode dijalankan ulang, tunggu sebentar…';
   $('restartBtn').disabled = true;
   // Polling sampai server baru menjawab, lalu muat ulang halaman.
   const t0 = Date.now();
@@ -1684,7 +1684,7 @@ $('restartBtn').onclick = async () => {
       const res = await fetch('/api/setup/status');
       if (res.ok) { clearInterval(poll); location.reload(); return; }
     } catch { /* server belum naik */ }
-    if (Date.now() - t0 > 30000) { clearInterval(poll); msg.textContent = 'Server belum menjawab setelah 30 detik — cek manual / lewat CLI keinode.'; $('restartBtn').disabled = false; }
+    if (Date.now() - t0 > 30000) { clearInterval(poll); msg.textContent = 'KeiNode belum menjawab setelah 30 detik. Periksa Termux.'; $('restartBtn').disabled = false; }
   }, 1000);
 };
 
@@ -1693,7 +1693,7 @@ $('cpBtn').onclick = async () => {
   const msg = $('cpMsg');
   try {
     await api('/api/change-password', { method: 'POST', body: JSON.stringify({ currentPassword: $('cpCurrent').value, newPassword: $('cpNew').value }) });
-    msg.textContent = 'Password berhasil diganti. Sesi lain sudah diputus; sesi ini tetap login.';
+    msg.textContent = 'Password berhasil diganti. Sesi lain diputus; sesi ini tetap masuk.';
     msg.className = ''; $('cpCurrent').value = ''; $('cpNew').value = '';
   } catch (e) { msg.textContent = e.message; msg.className = 'error'; }
 };
@@ -1795,8 +1795,8 @@ function initTerm() {
   const TerminalCtor = window.Terminal;
   const FitCtor = window.FitAddon && (window.FitAddon.FitAddon || window.FitAddon);
   if (!TerminalCtor || !FitCtor) {
-    $('termScreen').innerHTML = '<p class="error" style="padding:14px">xterm gagal dimuat — file vendor/xterm.min.js atau vendor/addon-fit.min.js tidak terbaca dari server. Terminal tidak bisa jalan tanpa library itu; coba muat ulang halaman, dan bila tetap gagal periksa folder public/vendor/ di instalasi KeiNode.</p>';
-    $('termStatus').textContent = 'xterm gagal dimuat';
+    $('termScreen').innerHTML = '<p class="error" style="padding:14px">Terminal gagal dimuat. Muat ulang halaman.</p>';
+    $('termStatus').textContent = 'Terminal gagal dimuat';
     return false;
   }
   term = new TerminalCtor({
@@ -1826,22 +1826,22 @@ $('termConnect').onclick = () => {
   if (!initTerm()) return;
   const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
   termWs = new WebSocket(proto + location.host + '/ws/terminal');
-  $('termStatus').textContent = 'menghubungkan…';
+  $('termStatus').textContent = 'Menghubungkan…';
   termWs.onopen = () => {
-    $('termStatus').textContent = 'tersambung';
+    $('termStatus').textContent = 'Tersambung';
     $('termConnect').disabled = true; $('termDisconnect').disabled = false;
     fitTerm();
     term.focus();
   };
   termWs.onmessage = (ev) => { if (term) term.write(String(ev.data)); };
   termWs.onclose = () => {
-    if (term) term.write('\r\n[KeiNode] koneksi terminal tertutup.\r\n');
-    $('termStatus').textContent = 'terputus';
+    if (term) term.write('\r\n[KeiNode] Koneksi terminal tertutup.\r\n');
+    $('termStatus').textContent = 'Terputus';
     $('termConnect').disabled = false; $('termDisconnect').disabled = true;
     ctrlArmed = false; altArmed = false; syncModButtons();
     termWs = null;
   };
-  termWs.onerror = () => { $('termStatus').textContent = 'error koneksi'; };
+  termWs.onerror = () => { $('termStatus').textContent = 'Koneksi gagal'; };
 };
 $('termDisconnect').onclick = () => { if (termWs) termWs.close(); };
 // Layar penuh: #termWrap (layar + bar tombol + kontrol) jadi elemen fullscreen
@@ -1855,8 +1855,8 @@ $('termFull').onclick = () => {
 document.addEventListener('fullscreenchange', () => {
   const fs = !!document.fullscreenElement;
   $('termFull').innerHTML = fs
-    ? faIcon('compress', 'ic ic-inline') + ' Keluar Layar Penuh'
-    : faIcon('expand', 'ic ic-inline') + ' Layar Penuh';
+    ? faIcon('compress', 'ic ic-inline') + ' Keluar layar penuh'
+    : faIcon('expand', 'ic ic-inline') + ' Layar penuh';
   setTimeout(fitTerm, 60);
 });
 // Bantuan terminal: teks penjelasan yang dulu selalu tampil sebagai
@@ -1885,17 +1885,17 @@ async function copyTextFallback(text) {
   ta.remove();
 }
 $('termCopy').onclick = async () => {
-  if (!term) { $('termStatus').textContent = 'terminal belum dibuat — klik Hubungkan dulu'; return; }
+  if (!term) { $('termStatus').textContent = 'Ketuk Hubungkan untuk memulai terminal'; return; }
   const sel = term.getSelection();
-  if (!sel) { $('termStatus').textContent = 'tidak ada teks terpilih di terminal'; return; }
-  try { await navigator.clipboard.writeText(sel); $('termStatus').textContent = 'teks tersalin ke clipboard'; }
-  catch { await copyTextFallback(sel); $('termStatus').textContent = 'teks tersalin (fallback)'; }
+  if (!sel) { $('termStatus').textContent = 'Tidak ada teks terpilih'; return; }
+  try { await navigator.clipboard.writeText(sel); $('termStatus').textContent = 'Teks tersalin'; }
+  catch { await copyTextFallback(sel); $('termStatus').textContent = 'Teks tersalin'; }
 };
 $('termPaste').onclick = async () => {
-  if (!term) { $('termStatus').textContent = 'terminal belum dibuat — klik Hubungkan dulu'; return; }
+  if (!term) { $('termStatus').textContent = 'Ketuk Hubungkan untuk memulai terminal'; return; }
   let text = '';
   try { text = await navigator.clipboard.readText(); }
-  catch { text = window.prompt('Izin clipboard ditolak browser. Tempel teksnya di sini, lalu OK untuk mengirim ke terminal:') || ''; }
+  catch { text = window.prompt('Tempel teks di sini untuk dikirim ke terminal:') || ''; }
   if (!text) return;
   // term.paste() menghormati bracketed-paste aplikasi (vim dkk.); fallback kirim mentah.
   if (typeof term.paste === 'function') term.paste(text); else termSend(text);
@@ -1913,7 +1913,7 @@ function renderTunnel(s) {
   tunnelState = s;
   $('tunInstalled').textContent = s.installed ? ('Terpasang' + (s.version ? ' · ' + s.version : '')) : 'Tidak terpasang';
   const badge = $('tunStatus');
-  badge.textContent = TUNNEL_STATUS_LABEL[s.status] || s.status;
+  badge.textContent = TUNNEL_STATUS_LABEL[s.status] || 'Tidak diketahui';
   badge.className = 'badge ' + s.status;
   badge.style.background = '';
   if (s.url) {
@@ -1925,14 +1925,14 @@ function renderTunnel(s) {
   $('tunNotInstalled').classList.toggle('hidden', !!s.installed);
   $('tunStart').disabled = !s.installed || s.status === 'starting' || s.status === 'online';
   $('tunStop').disabled = s.status === 'stopped';
-  $('tunLogs').textContent = (s.logs && s.logs.length) ? s.logs.join('\n') : '(belum ada log)';
+  $('tunLogs').textContent = (s.logs && s.logs.length) ? s.logs.join('\n') : 'Belum ada log.';
   $('tunLogs').scrollTop = $('tunLogs').scrollHeight;
 }
 async function loadTunnel() {
   try { renderTunnel(await api('/api/tunnel')); } catch (e) { /* sesi habis dsb */ }
 }
 $('tunStart').onclick = async () => {
-  try { const s = await api('/api/tunnel/start', { method: 'POST' }); if (s && s.ok === false) $('tunMsg').textContent = 'Gagal: ' + (s.error || 'tidak diketahui'); else $('tunMsg').textContent = ''; loadTunnel(); }
+  try { const s = await api('/api/tunnel/start', { method: 'POST' }); if (s && s.ok === false) $('tunMsg').textContent = 'Gagal: ' + (s.error === 'cloudflared-not-installed' ? 'cloudflared belum terpasang' : 'tunnel tidak dapat dimulai'); else $('tunMsg').textContent = ''; loadTunnel(); }
   catch (e) { $('tunMsg').textContent = e.message; $('tunMsg').className = 'error'; }
 };
 $('tunStop').onclick = async () => {
@@ -1941,7 +1941,7 @@ $('tunStop').onclick = async () => {
 };
 $('tunCopy').onclick = async () => {
   if (!tunnelState || !tunnelState.url) return;
-  try { await navigator.clipboard.writeText(tunnelState.url); $('tunMsg').textContent = 'URL tersalin.'; }
+  try { await navigator.clipboard.writeText(tunnelState.url); $('tunMsg').textContent = 'Alamat tunnel tersalin.'; }
   catch { $('tunMsg').textContent = 'Gagal menyalin otomatis — salin manual: ' + tunnelState.url; }
 };
 // Polling tunnel: tiap 5 dtk selama tab Tunnel aktif ATAU tunnel sedang starting/online.
@@ -1967,14 +1967,14 @@ function startInstallPoll(id) {
     try {
       const s = await api('/api/apps/install-status?id=' + encodeURIComponent(id));
       const stageEl = document.querySelector(`[data-install-stage="${id}"]`);
-      if (stageEl) stageEl.textContent = s.stageLabel || s.state;
+      if (stageEl) stageEl.textContent = s.stageLabel || 'Memasang…';
       const pre = document.querySelector(`[data-install-log="${id}"]`);
       if (pre) { pre.textContent = (s.logTail || []).join('\n'); pre.scrollTop = pre.scrollHeight; }
       if (s.state !== 'running') {
         stopInstallPoll(id);
-        if (s.state === 'failed') toast('Instalasi gagal — lihat log di kartu aplikasi', 'error');
-        else if (s.installed) toast('Instalasi selesai — aplikasi terpasang', 'success');
-        else toast('Tahap instalasi selesai', 'success');
+        if (s.state === 'failed') toast('Pemasangan gagal — lihat log aplikasi', 'error');
+        else if (s.installed) toast('Aplikasi terpasang', 'success');
+        else toast('Tahap pemasangan selesai', 'success');
         loadApps();
       }
     } catch { /* polling gagal sesaat — abaikan, coba lagi siklus berikut */ }
@@ -1984,7 +1984,7 @@ function startInstallPoll(id) {
 async function doInstall(id, body) {
   try {
     await api('/api/apps/install', { method: 'POST', body: JSON.stringify({ id, ...body }) });
-    toast('Instalasi dimulai — progres tampil di kartu aplikasi', 'success');
+    toast('Pemasangan dimulai', 'success');
   } catch (e) { toast(e.message, 'error'); }
   loadApps();
 }
@@ -2010,19 +2010,19 @@ function installableHtml(a) {
       <button class="btn small" data-appact="stop" data-id="${esc(a.id)}" ${a.status === 'running' ? '' : 'disabled'}>${faIcon('stop', 'ic ic-inline')} Stop</button>
     </div>
     <div class="act-full">
-      <button class="btn small danger" data-uninstall="${esc(a.id)}" data-name="${esc(a.name)}">${faIcon('trash', 'ic ic-inline')} Hapus instalan</button>
+      <button class="btn small danger" data-uninstall="${esc(a.id)}" data-name="${esc(a.name)}">${faIcon('trash', 'ic ic-inline')} Hapus aplikasi</button>
     </div>`);
     return parts.join('');
   }
   if (a.status === 'installing') {
     parts.push(`<p>Tahap: <strong data-install-stage="${esc(a.id)}">${esc(ins.stageLabel || 'Memasang…')}</strong></p>
     <pre class="install-log" data-install-log="${esc(a.id)}">${esc((ins.logTail || []).join('\n'))}</pre>
-    <p class="muted">Instalasi berjalan di server — halaman ini memutakhirkan log tiap 2 detik. Jangan restart server di tengah instalasi.</p>`);
+    <p class="muted">Log diperbarui tiap 2 detik. Jangan jalankan ulang KeiNode selama pemasangan.</p>`);
     return parts.join('');
   }
   // Belum terpasang (atau gagal): tombol pasang / coba lagi.
   if (a.status === 'install-failed') {
-    parts.push(`<p class="error">${faIcon('triangle-exclamation', 'ic ic-inline')} Instalasi gagal: ${esc(ins.error || 'tidak diketahui')}</p>
+    parts.push(`<p class="error">${faIcon('triangle-exclamation', 'ic ic-inline')} Pemasangan gagal: ${esc(ins.error || 'penyebab tidak diketahui')}</p>
     <pre class="install-log">${esc((ins.logTail || []).join('\n'))}</pre>`);
   }
   const btnLabel = a.status === 'install-failed' ? 'Coba lagi' : 'Pasang';
@@ -2041,10 +2041,10 @@ function installableHtml(a) {
         ${canRun ? `<button class="btn small yellow" data-ncstage="${n}">${st === 'failed' ? 'Ulangi tahap ' + n : 'Jalankan tahap ' + n}</button>` : ''}
       </div>`;
     }).join(''));
-    parts.push(installFormHtml('nextcloud-3', a.id, 'Password admin Nextcloud (min 10 karakter) — untuk login web Nextcloud'));
+    parts.push(installFormHtml('nextcloud-3', a.id, 'Password admin Nextcloud (min 10 karakter)'));
   } else if (ins.kind === 'download') {
     parts.push(`<div class="row"><button class="btn small yellow" data-install="${esc(a.id)}">${faIcon('download', 'ic ic-inline')} ${btnLabel}</button></div>`);
-    parts.push(installFormHtml(a.id, a.id, `Password admin ${a.name} (min 12 karakter, aturan Filebrowser) — kamu yang menentukan, tidak ada password bawaan`));
+    parts.push(installFormHtml(a.id, a.id, `Password admin ${a.name} (min 12 karakter) — tidak ada password bawaan`));
   } else {
     parts.push(`<div class="row"><button class="btn small yellow" data-install="${esc(a.id)}">${faIcon('download', 'ic ic-inline')} ${btnLabel}</button></div>`);
   }
@@ -2058,12 +2058,12 @@ async function loadApps() {
   if (ae && ae.type === 'password' && $('appList').contains(ae)) return;
   const apps = await api('/api/apps');
   $('appList').innerHTML = apps.map((a) => {
-    const label = APP_STATUS_LABEL[a.status] || a.status;
+    const label = APP_STATUS_LABEL[a.status] || 'Tidak diketahui';
     const controllable = a.kind === 'managed' || (a.kind === 'installable' && a.install && a.install.installed);
     const canOpen = !!a.url && ((a.kind === 'detected' && a.status === 'online') || (controllable && a.status === 'running'));
     return `
     <div class="card"><h3>${esc(a.name)}</h3><p>${esc(a.description)}</p>
-    <span class="badge ${esc(a.status)}">${esc(label)}</span> <span class="muted">${esc(APP_KIND_LABEL[a.kind] || a.kind)} · port ${a.port}</span>
+    <span class="badge ${esc(a.status)}">${esc(label)}</span> <span class="muted">${esc(APP_KIND_LABEL[a.kind] || 'Aplikasi')} · port ${a.port}</span>
     ${canOpen ? `<div class="act-full"><a class="btn small yellow" href="${esc(a.url)}" target="_blank" rel="noopener">Buka</a></div>` : ''}
     ${a.kind === 'managed' ? `<div class="act-main">
       <button class="btn small yellow" data-appact="start" data-id="${esc(a.id)}" ${a.status === 'running' ? 'disabled' : ''}>${faIcon('play', 'ic ic-inline')} Start</button>
@@ -2102,8 +2102,8 @@ async function loadApps() {
     else doInstall(key, { adminPassword: pw });
   });
   $('appList').querySelectorAll('[data-uninstall]').forEach((b) => b.onclick = async () => {
-    if (!confirm(`Hapus instalan ${b.dataset.name}? Semua berkas di folder aplikasi ini (termasuk data & databasenya) akan dihapus. Tindakan ini tidak bisa dibatalkan.`)) return;
-    try { await api(`/api/apps/${encodeURIComponent(b.dataset.uninstall)}/uninstall`, { method: 'POST' }); toast('Instalan dihapus', 'success'); }
+    if (!confirm(`Hapus aplikasi ${b.dataset.name}? Folder, data, dan databasenya akan dihapus dan tidak dapat dikembalikan.`)) return;
+    try { await api(`/api/apps/${encodeURIComponent(b.dataset.uninstall)}/uninstall`, { method: 'POST' }); toast('Aplikasi dihapus', 'success'); }
     catch (e) { toast(e.message, 'error'); }
     loadApps();
   });
@@ -2140,18 +2140,18 @@ async function loadSites() {
       <button class="btn small" data-siteact="stop" data-id="${esc(s.id)}" ${s.status === 'running' ? '' : 'disabled'}>${faIcon('stop', 'ic ic-inline')} Stop</button>
     </div>
     <div class="site-actions-sub">
-      <button class="btn small${s.autostart ? ' active' : ''}" data-siteact="autostart" data-id="${esc(s.id)}" data-on="${s.autostart ? '1' : ''}">${s.autostart ? 'Autostart: ON' : 'Autostart: OFF'}</button>
+      <button class="btn small${s.autostart ? ' active' : ''}" data-siteact="autostart" data-id="${esc(s.id)}" data-on="${s.autostart ? '1' : ''}">${s.autostart ? 'Autostart: Aktif' : 'Autostart: Mati'}</button>
       <button class="btn small danger" data-siteact="del" data-id="${esc(s.id)}" data-name="${esc(s.name)}">${faIcon('trash', 'ic ic-inline')} Hapus</button>
     </div>
     <div class="site-actions-sub">
       <button class="btn small" data-sitelog="${esc(s.processName)}">${faIcon('file-lines', 'ic ic-inline')} Log</button>
       <button class="btn small" data-sitefiles="${esc(s.root)}">${faIcon('folder', 'ic ic-inline')} Kelola Berkas</button>
-    </div></div>`).join('') || '<div class="card">' + emptyState('globe', 'Belum ada situs. Buat situs pertama lewat formulir Situs Baru di atas — siapkan dulu folder berisi index.html lewat tab Berkas.') + '</div>';
+    </div></div>`).join('') || '<div class="card">' + emptyState('globe', 'Belum ada situs. Siapkan folder berisi index.html di Berkas, lalu buat situs di atas.') + '</div>';
     $('siteList').querySelectorAll('[data-siteact]').forEach((b) => b.onclick = async () => {
       const id = b.dataset.id;
       try {
         if (b.dataset.siteact === 'del') {
-          if (!confirm(`Hapus situs "${b.dataset.name}"? Servernya dihentikan dan pendaftarannya dihapus — folder & isi situs TIDAK ikut terhapus.`)) return;
+          if (!confirm(`Hapus situs "${b.dataset.name}"? Situs akan dihentikan, tetapi folder dan isinya tetap ada.`)) return;
           await api('/api/sites/' + encodeURIComponent(id), { method: 'DELETE' });
           toast('Situs dihapus (foldernya tetap utuh)', 'success');
         } else if (b.dataset.siteact === 'autostart') {
@@ -2208,7 +2208,7 @@ $('siteAdd').onclick = async () => {
   }
   try {
     const s = await api('/api/sites', { method: 'POST', body: JSON.stringify(payload) });
-    toast(`Situs "${s.name}" dibuat — port ${s.port}. Tekan Start di kartunya untuk menyalakan.`, 'success');
+    toast(`Situs "${s.name}" dibuat di port ${s.port}. Ketuk Start untuk menyalakannya.`, 'success');
     $('siteName').value = ''; $('sitePath').value = ''; $('sitePort').value = '';
     loadSites();
   } catch (e) { toast(e.message, 'error'); }
@@ -2254,10 +2254,10 @@ $('logDownload').onclick = () => {
 };
 $('logClear').onclick = async () => {
   if (logSource !== 'server') return;
-  if (!confirm('Bersihkan (kosongkan) file log server sekarang?')) return;
+  if (!confirm('Kosongkan log server? Isi log saat ini akan hilang.')) return;
   try {
     await api('/api/logs/clear', { method: 'POST', body: JSON.stringify({ source: 'server' }) });
-    toast('Log server dibersihkan', 'success');
+    toast('Log server dikosongkan', 'success');
     loadLogs();
   } catch (e) { toast(e.message, 'error'); }
 };
@@ -2267,7 +2267,7 @@ async function loadSettings() {
   $('setUserName').textContent = currentUsername || '—';
   try {
     const info = await api('/api/system/info');
-    $('setSysInfo').textContent = `Host efektif: ${info.host} · Port: ${info.port} · Uptime server: ${info.uptimeSeconds} dtk`;
+    $('setSysInfo').textContent = `Mendengarkan di ${info.host}:${info.port} · Waktu aktif ${fmtUptime(info.uptimeSeconds)}`;
     $('aboutInfo').textContent = `${info.name} v${info.version} · Node ${info.nodeVersion}`;
   } catch { /* abaikan */ }
   try {
@@ -2284,7 +2284,7 @@ $('setLanToggle').onclick = async () => {
   } catch (e) { toast(e.message, 'error'); }
 };
 $('clearHistoryBtn').onclick = async () => {
-  if (!confirm('Hapus semua data riwayat grafik (CPU/RAM/baterai)?')) return;
+  if (!confirm('Hapus semua riwayat grafik? Data tidak dapat dikembalikan.')) return;
   try {
     const d = await api('/api/history', { method: 'DELETE' });
     $('dataMsg').textContent = `Riwayat dihapus (${d.cleared ?? 0} titik).`;
@@ -2293,7 +2293,7 @@ $('clearHistoryBtn').onclick = async () => {
   } catch (e) { $('dataMsg').textContent = e.message; $('dataMsg').className = 'error'; }
 };
 $('clearNotesBtn').onclick = async () => {
-  if (!confirm('Hapus SEMUA catatan Papan Tempel?')) return;
+  if (!confirm('Hapus semua catatan Papan Tempel? Catatan tidak dapat dikembalikan.')) return;
   try {
     await api('/api/notes', { method: 'DELETE' });
     $('dataMsg').textContent = 'Semua catatan dihapus.';
@@ -2317,23 +2317,23 @@ async function loadBackups() {
 $('backupScheduleSel').onchange = async () => {
   try {
     const d = await api('/api/backup/schedule', { method: 'POST', body: JSON.stringify({ schedule: $('backupScheduleSel').value }) });
-    toast('Jadwal backup otomatis: ' + d.backupSchedule, 'success');
+    toast('Jadwal backup otomatis: ' + ({ off: 'Mati', daily: 'Harian', weekly: 'Mingguan' }[d.backupSchedule] || 'Tidak diketahui'), 'success');
   } catch (e) { toast(e.message, 'error'); }
 };
 $('restoreInput').onchange = async (ev) => {
   const f = (ev.target.files || [])[0];
   ev.target.value = '';
   if (!f) return;
-  if (!confirm('RESTORE backup dari berkas "' + f.name + '"?\n\nPERINGATAN: config & data saat ini akan DIGANTI dengan isi backup. Kondisi sekarang disimpan dulu ke data/pre-restore-* sebagai cadangan. Setelah restore kamu WAJIB restart server.\n\nLanjutkan?')) return;
+  if (!confirm('Pulihkan backup dari berkas "' + f.name + '"?\n\nPengaturan dan data saat ini akan diganti dengan isi backup. Kondisi sekarang dicadangkan dulu. Setelah selesai, KeiNode harus dijalankan ulang.\n\nLanjutkan?')) return;
   try {
     const res = await fetch('/api/backup/restore', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: f });
     const d = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(d.error || ('HTTP ' + res.status));
-    toast('Restore selesai (snapshot: ' + (d.snapshot || '-') + ') — restart server untuk menerapkan', 'success');
+    if (!res.ok) throw new Error(d.error || ('Pemulihan gagal (kode ' + res.status + ')'));
+    toast('Pemulihan selesai — jalankan ulang KeiNode untuk menerapkan', 'success');
   } catch (e) { toast(e.message, 'error'); }
 };
 $('logoutAllBtn').onclick = async () => {
-  if (!confirm('Keluar dari SEMUA sesi (termasuk perangkat lain)? Kamu harus masuk lagi.')) return;
+  if (!confirm('Keluar dari semua sesi, termasuk perangkat lain? Kamu harus masuk lagi.')) return;
   try { await api('/api/logout-all', { method: 'POST' }); } catch { /* sesi memang diputus */ }
   location.reload();
 };

@@ -174,7 +174,7 @@ async function main() {
     r = await req('GET', '/api/files/read?path=' + encodeURIComponent('editor-baru/sub/catatan.js'));
     check('editor v0.16.0: isi utuh sesudah create ditolak + read memuat size/mtimeMs', r.status === 200 && r.data.content === 'const x = 1;\n' && r.data.size === 13 && r.data.mtimeMs === writtenMtime, JSON.stringify(r.data));
     r = await req('POST', '/api/files/write', { path: 'editor-baru/sub/catatan.js', content: 'timpa diam-diam\n', expectedMtimeMs: createdMtime === writtenMtime ? writtenMtime - 1000 : createdMtime });
-    check('editor v0.16.0: write mtime basi ditolak konflik 409', r.status === 409 && /Konflik/.test(r.data.error || ''), JSON.stringify(r));
+    check('editor v0.16.0: write mtime basi ditolak konflik 409', r.status === 409 && /berubah sejak dibuka/.test(r.data.error || ''), JSON.stringify(r));
     r = await req('GET', '/api/files/read?path=' + encodeURIComponent('editor-baru/sub/catatan.js'));
     check('editor v0.16.0: isi tidak tertimpa sesudah konflik', r.data.content === 'const x = 1;\n');
 
@@ -359,7 +359,7 @@ async function main() {
       check('panel: register proses cwd luar jail (untuk tes backup)', r.status === 201, JSON.stringify(r).slice(0, 160));
       {
         const d = await req('POST', '/api/processes/luar/backup');
-        check('panel: backup cwd di luar jail ditolak 400', d.status === 400 && /di luar root/.test(d.data.error || ''), `status=${d.status} ${JSON.stringify(d.data)}`);
+        check('panel: backup cwd di luar jail ditolak 400', d.status === 400 && /di luar folder KeiNode/.test(d.data.error || ''), `status=${d.status} ${JSON.stringify(d.data)}`);
       }
       await req('DELETE', '/api/processes', { name: 'luar' });
 
@@ -797,7 +797,7 @@ async function main() {
       check('zip-bomb: header berbohong (deklarasi 100, aktual 2MB) -> readZip menolak', lieThrew);
       let capMsg = '';
       try { readZip(lieZip, { maxTotalUncompressed: 1024 * 1024 }); } catch (e) { capMsg = e.message; }
-      check('zip-bomb: maxOutputLength menahan inflate di plafon (pesan batas dekompresi)', capMsg.includes('melebihi batas dekompresi'), capMsg);
+      check('zip-bomb: maxOutputLength menahan inflate di plafon (pesan batas dekompresi)', capMsg.includes('Isi ZIP terlalu besar'), capMsg);
       // Plafon kumulatif saat ekstraksi: dua entri STORE jujur @600KB, plafon 1MB.
       const twoBig = createZip([
         { name: 'a.bin', data: Buffer.alloc(600 * 1024, 0x61) },
@@ -1044,9 +1044,18 @@ async function main() {
       check('editor v0.16.0: app.js status kotor + konfirmasi + beforeunload + konflik 409', appJs.includes('function confirmDiscardEditor(') && appJs.includes('beforeunload') && appJs.includes('expectedMtimeMs: editorState.mtimeMs') && appJs.includes('e.status === 409') && appJs.includes('/api/files/create') && appJs.includes('Belum disimpan'));
       check('editor v0.16.0: app.js cari/ganti + pintasan + Tab/Enter/kurung otomatis', appJs.includes('function computeEditorFind(') && appJs.includes('function selectEditorMatch(') && appJs.includes('editorReplaceAll') && appJs.includes("e.key.toLowerCase() === 's'") && appJs.includes("e.key.toLowerCase() === 'f'") && appJs.includes("e.key === 'Tab'") && appJs.includes("e.key === 'Enter'") && appJs.includes('pairs[e.key]'));
       check('editor v0.16.0: CSS gutter sticky + sorotan + textarea transparan + layar penuh + token', css.includes('.editor-surface{') && css.includes('height:60dvh') && css.includes('.editor-gutter{') && css.includes('position:sticky;left:0') && css.includes('color:transparent;caret-color:var(--ink)') && css.includes('.editor-card.editor-fullscreen{') && css.includes('.tok-keyword{') && css.includes('--tok-string:') && css.includes('.editor-surface.editor-wrap .editor-code{white-space:pre-wrap'));
-      check('editor v0.16.0: Bantuan Berkas mendokumentasikan editor kode', html.includes('Editor kode:') && html.includes('Ctrl/Cmd+S') && html.includes('512KB') && html.includes('berubah di disk'));
+      check('editor v0.16.0: Bantuan Berkas mendokumentasikan editor kode', html.includes('Editor kode:') && html.includes('Ctrl/Cmd+S') && html.includes('512KB') && html.includes('berubah sejak dibuka'));
+      // --- v0.16.1: microcopy bersih, glosarium, status konsisten ---
+      check('microcopy v0.16.1: tidak ada kebocoran internal di HTML/app.js', !html.includes('raw-body') && !html.includes('docs/app-installer') && !html.includes('public/fa-icons') && !appJs.includes('file vendor/xterm.min.js') && !appJs.includes('periksa folder public/vendor/'));
+      check('microcopy v0.16.1: frasa janggal lama hilang', !html.includes('label statis') && !html.includes('status asumsi') && !html.includes('host efektif') && !html.includes('run itu') && !appJs.includes('status asumsi') && !appJs.includes('host efektif') && !appJs.includes('teks tersalin (fallback)'));
+      check('microcopy v0.16.1: glosarium navigasi/masuk/berkas konsisten', !html.includes('tab Berkas') && !html.includes('tab Aplikasi') && !html.includes('tab Tunnel') && !html.includes('Belum login') && !html.includes('Bukan file') && !appJs.includes('dilayani tab Hosting') && !appJs.includes('Belum login') && !appJs.includes('Bukan file'));
+      check('microcopy v0.16.1: ketuk menggantikan klik pada teks terlihat', !html.includes('klik') && !appJs.includes('klik Hubungkan') && !appJs.includes('klik untuk mengisi'));
+      check('microcopy v0.16.1: deskripsi view ringkas dan paralel', ['Status perangkat dan aksi cepat.', 'Kelola berkas, galeri, dan link berbagi.', 'Shell Termux langsung di browser.', 'Kelola server, konsol, backup, jadwal.', 'Situs statis dengan port sendiri.', 'Pasang dan kelola aplikasi server.', 'Akses publik lewat Cloudflare.', 'Log server, tunnel, insiden.', 'Akun, data, backup, sesi.', 'Panduan dan pemecahan masalah.'].every((t) => html.includes(t)));
+      check('microcopy v0.16.1: status Aktif/Mati, jadwal backup, waktu aktif manusiawi', appJs.includes("'Mode LAN: ' + (d.lanMode ? 'Aktif' : 'Mati')") && appJs.includes("daily: 'Harian'") && appJs.includes("weekly: 'Mingguan'") && appJs.includes("' detik'") && appJs.includes("' menit'") && appJs.includes('terakhir berhenti (kode'));
+      check('microcopy v0.16.1: Hapus aplikasi dan Kosongkan log konsisten', appJs.includes('Hapus aplikasi') && appJs.includes('Aplikasi dihapus') && !appJs.includes('Hapus instalan') && html.includes('Kosongkan log') && appJs.includes('Kosongkan log server?'));
+      check('microcopy v0.16.1: peringatan keselamatan tetap ada', html.includes('Link bersifat publik') && html.includes('termasuk hash password') && html.includes('halaman masuk terbuka publik') && html.includes('Batas RAM bersifat lunak') && html.includes('Nilainya') && html.includes('tidak ditampilkan lagi'));
       // --- v0.11.3: koreksi v0.11.2 — terminal besar 68dvh, bantuan tetap lipat ---
-      check('terminal v0.11.3: bantuan panel lipat + TERTUTUP secara default (teks tetap ada, di dalam #termHelp)', html.includes('id="termHelpToggle"') && html.includes('id="termHelp" class="term-help hidden"') && html.indexOf('Terminal sungguhan (xterm.js)') > html.indexOf('id="termHelp"'));
+      check('terminal v0.11.3: bantuan panel lipat + TERTUTUP secara default (teks tetap ada, di dalam #termHelp)', html.includes('id="termHelpToggle"') && html.includes('id="termHelp" class="term-help hidden"') && html.indexOf('Ketuk terminal untuk membuka keyboard') > html.indexOf('id="termHelp"'));
       check('terminal v0.11.3: .term-screen tinggi 68dvh + lantai 340px, aturan flex on-terminal hilang', css.includes('height:68dvh') && css.includes('min-height:340px') && css.includes('.term-meta') && css.includes('.term-help') && !css.includes('body.on-terminal{') && !css.includes('height:min(50dvh,440px)'));
       check('terminal v0.11.3: app.js tanpa toggle on-terminal, handler Bantuan tetap ada', !appJs.includes('on-terminal') && appJs.includes('termHelpToggle'));
       // --- v0.8.0: xterm.js vendored lokal untuk terminal ---
