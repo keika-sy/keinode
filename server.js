@@ -530,7 +530,8 @@ const server = http.createServer(async (req, res) => {
         return res.end(zipBuf);
       }
       if (p === '/api/files/read' && req.method === 'GET') return sendJson(res, 200, await files.readText(url.searchParams.get('path') || ''));
-      if (p === '/api/files/write' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await files.writeText(b.path, b.content)); }
+      if (p === '/api/files/create' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 201, await files.createText(b.path)); }
+      if (p === '/api/files/write' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await files.writeText(b.path, b.content, b.expectedMtimeMs)); }
       if (p === '/api/files/mkdir' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await files.mkdir(b.path)); }
       if (p === '/api/files/rename' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await files.rename(b.from, b.to)); }
       if (p === '/api/files/delete' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await files.remove(b.path)); }
@@ -697,7 +698,8 @@ const server = http.createServer(async (req, res) => {
 
     return serveStatic(req, res, p);
   } catch (e) {
-    return sendJson(res, 400, { error: e.message || 'Error' });
+    // Error boleh membawa statusCode sendiri (mis. 409 konflik editor).
+    return sendJson(res, e.statusCode || 400, { error: e.message || 'Error' });
   }
 });
 

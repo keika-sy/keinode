@@ -26,6 +26,12 @@
   --focus:#0b6bcb;
   /* Warna ambang meter + titik status */
   --amber:#FF9F1C; --red:#E5383B; --green:#2FBF71;
+  /* Warna token editor kode (v0.16.0) — terbaca di kartu krem */
+  --tok-comment:#6b6250; --tok-string:#0b6e2f; --tok-keyword:#a4137c;
+  --tok-number:#b34700; --tok-tag:#0b5cad; --tok-attr:#7a4a00;
+  --tok-prop:#0b5cad; --tok-selector:#a4137c; --tok-key:#0b5cad;
+  --tok-heading:#a4137c; --tok-code:#0b6e2f; --tok-variable:#7a4a00;
+  --editor-selection:rgba(255,201,0,.5);
   /* Skala spasi (kelipatan 4) */
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-6:24px;
   /* Skala radius — identitas KeiNode siku tajam; pill hanya untuk dock. */
@@ -53,6 +59,12 @@
   --faded:rgba(243,233,210,.74);
   --shadow-color:#050403;
   --focus:#90d8ff;
+  /* Warna token editor kode — terbaca di kartu gelap */
+  --tok-comment:#b3a888; --tok-string:#7ee2a0; --tok-keyword:#ff9de2;
+  --tok-number:#ffb86b; --tok-tag:#90d8ff; --tok-attr:#ffd166;
+  --tok-prop:#90d8ff; --tok-selector:#ff9de2; --tok-key:#90d8ff;
+  --tok-heading:#ff9de2; --tok-code:#7ee2a0; --tok-variable:#ffd166;
+  --editor-selection:rgba(255,144,232,.4);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:rgba(255,201,0,.35)}
 body{margin:0 auto;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:var(--fs-body);line-height:1.45;padding:var(--sp-4);padding-bottom:120px;max-width:1000px;transition:background-color .25s ease,color .25s ease}
@@ -442,3 +454,75 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
 .help-body ul,.help-body ol{line-height:1.55;margin:var(--sp-3) 0;padding-left:var(--sp-6)}
 .help-body li{margin-bottom:var(--sp-2)}
 .help-body pre{max-height:none}
+
+/* --- v0.16.0: editor kode (upgrade editor teks Berkas) ---
+   Arsitektur: satu kontainer scroll (.editor-surface) berisi baris-baris
+   logis (.editor-line = gutter nomor + sel kode tersorot) dan textarea
+   transparan yang menimpa kolom kode persis. Karena gutter, sorotan, dan
+   textarea berbagi kontainer scroll + metrik font yang sama, ketiganya
+   tidak pernah lepas sinkron — termasuk saat bungkus baris aktif (tinggi
+   baris logis ditentukan sel kode yang membungkus dengan lebar yang sama
+   persis dengan textarea). Gutter sticky di kiri saat scroll horizontal. */
+.editor-card{--editor-font-size:13px;--editor-line-height:1.55;--editor-gutter-w:52px}
+.editor-toolbar{margin-bottom:var(--sp-2)}
+.editor-toolbar-spacer{flex:1 1 auto}
+.editor-tools{margin-bottom:var(--sp-3)}
+.editor-tools .btn{min-width:44px}
+.editor-findbar{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-bottom:var(--sp-3)}
+.editor-findbar input{flex:1 1 140px;min-width:0;margin-top:0}
+.editor-findbar .btn{min-width:44px}
+.editor-notice{background:var(--yellow);color:#16130e;border:2px solid var(--ink);box-shadow:var(--sh-sm);padding:var(--sp-2) var(--sp-3);font-weight:700;font-size:var(--fs-md);line-height:1.45;margin:0 0 var(--sp-3)}
+.editor-surface{
+  position:relative;overflow:auto;height:60dvh;min-height:340px;max-height:720px;
+  background:var(--input-bg);border:2px solid var(--ink);box-shadow:var(--sh-sm);
+  font-family:ui-monospace,Menlo,Consolas,'Liberation Mono',monospace;
+  font-size:var(--editor-font-size);line-height:var(--editor-line-height);
+}
+.editor-surface:focus-within{outline:3px solid var(--focus);outline-offset:2px}
+.editor-lines{position:relative;min-width:100%;padding:var(--sp-3) 0}
+.editor-line{display:grid;grid-template-columns:var(--editor-gutter-w) minmax(0,1fr)}
+.editor-gutter{
+  position:sticky;left:0;z-index:3;text-align:right;padding:0 var(--sp-2);
+  color:var(--faded);background:var(--card);border-right:2px dashed var(--dashed);
+  user-select:none;-webkit-user-select:none;
+}
+.editor-code{padding:0 var(--sp-3);color:var(--ink);min-height:calc(var(--editor-font-size) * var(--editor-line-height))}
+.editor-surface.editor-wrap .editor-lines{width:100%}
+.editor-surface.editor-wrap .editor-code{white-space:pre-wrap;overflow-wrap:anywhere}
+.editor-surface.editor-nowrap .editor-lines{width:max-content}
+.editor-surface.editor-nowrap .editor-line{grid-template-columns:var(--editor-gutter-w) max-content}
+.editor-surface.editor-nowrap .editor-code{white-space:pre}
+#editorText{
+  position:absolute;top:0;left:var(--editor-gutter-w);z-index:2;
+  width:calc(100% - var(--editor-gutter-w));height:100%;min-height:0;margin:0;
+  padding:var(--sp-3);border:0;background:transparent;resize:none;overflow:hidden;
+  font-family:inherit;font-size:inherit;line-height:inherit;tab-size:2;
+  color:transparent;caret-color:var(--ink);
+}
+#editorText:focus-visible{outline:none}
+#editorText::selection{background:var(--editor-selection);color:transparent}
+.editor-surface.editor-wrap #editorText{white-space:pre-wrap;overflow-wrap:anywhere}
+.editor-surface.editor-nowrap #editorText{white-space:pre}
+.editor-statusbar{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);margin-top:var(--sp-2);font-size:var(--fs-muted);line-height:1.45;color:var(--faded)}
+.editor-statusbar #editorStatusPos{font-weight:700;color:var(--ink)}
+/* Layar penuh editor: overlay CSS memenuhi viewport (bukan Fullscreen API,
+   supaya andal di browser HP); permukaan kode menyerap sisa tinggi. */
+.editor-card.editor-fullscreen{
+  position:fixed;inset:0;z-index:95;margin:0;overflow:auto;
+  display:flex;flex-direction:column;background:var(--bg);padding:var(--sp-3);
+}
+.editor-card.editor-fullscreen .editor-surface{flex:1 1 auto;height:auto;min-height:0;max-height:none}
+body.editor-fullscreen-open{overflow:hidden}
+/* Token sorotan sintaks (tokenizer tulisan tangan di app.js) */
+.tok-comment{color:var(--tok-comment);font-style:italic}
+.tok-string{color:var(--tok-string)}
+.tok-keyword{color:var(--tok-keyword);font-weight:700}
+.tok-number{color:var(--tok-number)}
+.tok-tag{color:var(--tok-tag);font-weight:700}
+.tok-attr{color:var(--tok-attr)}
+.tok-prop{color:var(--tok-prop)}
+.tok-selector{color:var(--tok-selector);font-weight:700}
+.tok-key{color:var(--tok-key);font-weight:700}
+.tok-heading{color:var(--tok-heading);font-weight:700}
+.tok-code{color:var(--tok-code)}
+.tok-variable{color:var(--tok-variable)}

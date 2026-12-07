@@ -9,7 +9,7 @@ let historyTimer = null;
 async function api(path, opts = {}) {
   const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  if (!res.ok) { const err = new Error(data.error || ('HTTP ' + res.status)); err.status = res.status; throw err; }
   return data;
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -483,18 +483,539 @@ $('searchBtn').onclick = runSearch;
 $('searchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearch(); });
 $('searchClear').onclick = () => loadFiles(currentPath);
 $('zipCurrentBtn').onclick = () => { location.href = '/api/files/zip?path=' + encodeURIComponent(currentPath); };
-async function openEditor(p) {
-  try { const d = await api('/api/files/read?path=' + encodeURIComponent(p)); editorPath = d.path; $('editorName').textContent = d.path; $('editorText').value = d.content; $('editorCard').classList.remove('hidden'); }
-  catch (e) { toast(e.message, 'error'); }
+// ---------- Editor kode (v0.16.0) ----------
+// Upgrade editor teks lama: nomor baris, sorotan sintaks tulisan tangan
+// (zero dependency, semua isi berkas di-escape sebelum masuk innerHTML),
+// cari/ganti, bungkus baris, ukuran font, layar penuh, status kotor,
+// berkas baru eksklusif, dan deteksi konflik simpan lewat mtimeMs.
+const editorState = {
+  open: false, path: '', lang: 'text', langLabel: 'Teks biasa',
+  savedContent: '', mtimeMs: null, size: 0, dirty: false,
+  wrap: true, fontSize: 13, fullscreen: false, plainLarge: false,
+  findMatches: [], findIndex: -1, findCase: false,
+};
+let editorRenderTimer = null;
+
+function detectEditorLanguage(p) {
+  const base = String(p || '').split('/').pop().toLowerCase();
+  if (base === '.env' || base.startsWith('.env.') || base.endsWith('.env')) return ['env', 'Env'];
+  const ext = base.includes('.') ? base.split('.').pop() : '';
+  const map = {
+    js: ['javascript', 'JavaScript'], mjs: ['javascript', 'JavaScript'],
+    cjs: ['javascript', 'JavaScript'], jsx: ['javascript', 'JavaScript'],
+    ts: ['typescript', 'TypeScript'], tsx: ['typescript', 'TypeScript'],
+    json: ['json', 'JSON'], html: ['html', 'HTML'], htm: ['html', 'HTML'],
+    css: ['css', 'CSS'], py: ['python', 'Python'],
+    sh: ['bash', 'Bash'], bash: ['bash', 'Bash'], zsh: ['bash', 'Bash'],
+    yaml: ['yaml', 'YAML'], yml: ['yaml', 'YAML'],
+    md: ['markdown', 'Markdown'], markdown: ['markdown', 'Markdown'],
+  };
+  return map[ext] || ['text', 'Teks biasa'];
 }
-$('editorSave').onclick = async () => {
+
+// Tokenizer generik: aturan [kelas, regex sticky] dicoba berurutan di
+// posisi saat ini; karakter yang tidak cocok jadi teks polos. Token
+// bersebelahan sekelas digabung. Semua teks di-escape saat dirender.
+function scanWithRules(code, rules) {
+  const tokens = [];
+  const push = (cls, text) => {
+    if (!text) return;
+    const last = tokens[tokens.length - 1];
+    if (last && last.cls === cls) last.text += text;
+    else tokens.push({ cls, text });
+  };
+  let i = 0;
+  while (i < code.length) {
+    let matched = false;
+    for (const [cls, re] of rules) {
+      re.lastIndex = i;
+      const m = re.exec(code);
+      if (m && m.index === i && m[0].length > 0) { push(cls, m[0]); i += m[0].length; matched = true; break; }
+    }
+    if (!matched) { push('', code[i]); i += 1; }
+  }
+  return tokens;
+}
+const kwRe = (words) => new RegExp('\\b(?:' + words.join('|') + ')\\b', 'y');
+const NUM_RE = () => /\b0[xX][0-9a-fA-F_]+\b|\b\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?\b/y;
+const IDENT_RE = () => /[A-Za-z_$][\w$]*/y;
+
+function tokenizeCode(code, lang) {
+  const jsKw = 'const|let|var|function|return|if|else|for|while|do|switch|case|break|continue|new|class|extends|super|this|typeof|instanceof|in|of|try|catch|finally|throw|async|await|yield|import|from|export|default|delete|void|null|undefined|true|false';
+  const tsKw = jsKw + '|interface|type|enum|implements|readonly|public|private|protected|abstract|as|keyof|namespace|declare';
+  switch (lang) {
+    case 'javascript':
+    case 'typescript':
+      return scanWithRules(code, [
+        ['tok-comment', /\/\/[^\n]*|\/\*[\s\S]*?\*\//y],
+        ['tok-string', /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/y],
+        ['tok-keyword', kwRe((lang === 'typescript' ? tsKw : jsKw).split('|'))],
+        ['tok-number', NUM_RE()],
+        ['tok-variable', /[A-Za-z_$][\w$]*(?=\s*\()/y],
+        ['tok-prop', /[A-Za-z_$][\w$]*(?=\s*:)/y],
+        ['', IDENT_RE()],
+      ]);
+    case 'json':
+      return scanWithRules(code, [
+        ['tok-key', /"(?:\\.|[^"\\])*"(?=\s*:)/y],
+        ['tok-string', /"(?:\\.|[^"\\])*"/y],
+        ['tok-keyword', kwRe(['true', 'false', 'null'])],
+        ['tok-number', /-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b/y],
+      ]);
+    case 'css':
+      return scanWithRules(code, [
+        ['tok-comment', /\/\*[\s\S]*?\*\//y],
+        ['tok-string', /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/y],
+        ['tok-keyword', /@[A-Za-z-]+/y],
+        ['tok-selector', /^[^\n{};]+(?=\s*\{)/my],
+        ['tok-prop', /[A-Za-z-]+(?=\s*:)/y],
+        ['tok-number', /#[0-9a-fA-F]{3,8}\b|\b\d+(?:\.\d+)?(?:px|em|rem|%|vh|vw|dvh|dvw|s|ms|fr|deg)?\b/y],
+        ['', /[A-Za-z-]+/y],
+      ]);
+    case 'python':
+      return scanWithRules(code, [
+        ['tok-comment', /#[^\n]*/y],
+        ['tok-string', /(?:[rbfuRBFU]{0,2})(?:"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')/y],
+        ['tok-variable', /@[A-Za-z_][\w.]*/y],
+        ['tok-keyword', kwRe('def|class|return|if|elif|else|for|while|import|from|as|with|try|except|finally|raise|pass|break|continue|and|or|not|in|is|lambda|yield|async|await|global|nonlocal|assert|del|None|True|False'.split('|'))],
+        ['tok-number', NUM_RE()],
+        ['tok-variable', /[A-Za-z_]\w*(?=\s*\()/y],
+        ['', /[A-Za-z_]\w*/y],
+      ]);
+    case 'bash':
+      return scanWithRules(code, [
+        ['tok-comment', /#[^\n]*/y],
+        ['tok-string', /"(?:\\.|[^"\\])*"|'[^']*'/y],
+        ['tok-variable', /\$\{[^}]*\}|\$[A-Za-z_][A-Za-z0-9_]*|\$[@*#?$!0-9-]/y],
+        ['tok-keyword', kwRe('if|then|else|elif|fi|for|while|until|do|done|case|esac|function|return|local|export|readonly|declare|set|shift|echo|cd|exit|source'.split('|'))],
+        ['tok-number', NUM_RE()],
+        ['', /[A-Za-z_][\w-]*/y],
+      ]);
+    case 'yaml':
+      return scanWithRules(code, [
+        ['tok-comment', /#[^\n]*/y],
+        ['tok-key', /^[ \t]*-?[ \t]*[^\s:#][^:\n]*?(?=\s*:)/my],
+        ['tok-string', /"(?:\\.|[^"\\])*"|'[^'\n]*'/y],
+        ['tok-keyword', kwRe(['true', 'false', 'null', 'yes', 'no', 'on', 'off'])],
+        ['tok-number', NUM_RE()],
+        ['tok-variable', /[&*][A-Za-z0-9_-]+/y],
+        ['', /[^\s:#]+/y],
+      ]);
+    case 'env':
+      return scanWithRules(code, [
+        ['tok-comment', /^[ \t]*#[^\n]*/my],
+        ['tok-key', /^[A-Za-z_][A-Za-z0-9_]*(?==)/my],
+        ['tok-string', /"(?:\\.|[^"\\])*"|'[^'\n]*'/y],
+        ['tok-number', NUM_RE()],
+        ['', /[^\s=]+/y],
+      ]);
+    case 'markdown':
+      return scanWithRules(code, [
+        ['tok-code', /^```[^\n]*\n[\s\S]*?(?:^```[^\n]*$|$)/my],
+        ['tok-heading', /^#{1,6}\s[^\n]*/my],
+        ['tok-code', /`[^`\n]+`/y],
+        ['tok-string', /\[[^\]\n]*\]\([^)\n]*\)/y],
+        ['tok-keyword', /\*\*[^*\n]+\*\*/y],
+        ['tok-number', /^\s*\d+\./my],
+      ]);
+    case 'html': {
+      const tokens = [];
+      const push = (cls, text) => {
+        if (!text) return;
+        const last = tokens[tokens.length - 1];
+        if (last && last.cls === cls) last.text += text;
+        else tokens.push({ cls, text });
+      };
+      const re = /<!--[\s\S]*?-->|<!DOCTYPE[^>]*>|<\/?[A-Za-z][^>]*>|&[A-Za-z]+;|&#\d+;/g;
+      let last = 0; let m;
+      while ((m = re.exec(code)) !== null) {
+        if (m.index > last) push('', code.slice(last, m.index));
+        const t = m[0];
+        if (t.startsWith('<!--')) push('tok-comment', t);
+        else if (t.startsWith('<!')) push('tok-keyword', t);
+        else if (t.startsWith('&')) push('tok-number', t);
+        else {
+          // Di dalam tag: nama tag, nama atribut, dan nilai string dibedakan.
+          const parts = t.match(/<\/?[A-Za-z][\w-]*|\/?>|[A-Za-z_:][\w:.-]*(?=\s*=)|"(?:[^"]*)"|'(?:[^']*)'|[^\s<>\/=]+|\s+|=/g) || [t];
+          for (const part of parts) {
+            if (/^<\/?[A-Za-z]/.test(part) || part === '>' || part === '/>') push('tok-tag', part);
+            else if (/^["']/.test(part)) push('tok-string', part);
+            else if (/^[A-Za-z_:][\w:.-]*$/.test(part)) push('tok-attr', part);
+            else push('', part);
+          }
+        }
+        last = m.index + t.length;
+      }
+      if (last < code.length) push('', code.slice(last));
+      return tokens;
+    }
+    default:
+      return [{ cls: '', text: code }];
+  }
+}
+
+// Hasilkan HTML per baris logis. Token yang membentang beberapa baris
+// (komentar blok, template string) dipecah per baris supaya tiap baris
+// bisa jadi satu .editor-line dengan gutter-nya sendiri.
+function highlightToLineHtml(code, lang, plain) {
+  const lines = [''];
+  const append = (cls, text) => {
+    const parts = text.split('\n');
+    parts.forEach((part, idx) => {
+      if (idx > 0) lines.push('');
+      if (part) lines[lines.length - 1] += cls ? `<span class="${cls}">${esc(part)}</span>` : esc(part);
+    });
+  };
+  if (plain || lang === 'text') append('', code);
+  else for (const tok of tokenizeCode(code, lang)) append(tok.cls, tok.text);
+  return lines;
+}
+
+function editorNotice(msg) {
+  const el = $('editorNotice');
+  if (!msg) { el.classList.add('hidden'); el.textContent = ''; return; }
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+function updateEditorStatus() {
+  const ta = $('editorText');
+  const before = ta.value.slice(0, ta.selectionStart || 0);
+  const line = before.split('\n').length;
+  const col = before.length - before.lastIndexOf('\n');
+  const totalLines = ta.value.split('\n').length;
+  $('editorStatusPos').textContent = `Baris ${line}, Kolom ${col}`;
+  $('editorStatusMeta').textContent =
+    `${totalLines} baris · ${ta.value.length} karakter · ${editorState.langLabel} · ` +
+    `${editorState.dirty ? 'Belum disimpan' : 'Tersimpan'} · font ${editorState.fontSize}px · ` +
+    `bungkus ${editorState.wrap ? 'aktif' : 'mati'}` +
+    (editorState.plainLarge ? ' · sorotan dimatikan (berkas besar)' : '');
+  const badge = $('editorDirty');
+  badge.textContent = editorState.dirty ? 'Belum disimpan' : 'Tersimpan';
+  badge.className = 'badge ' + (editorState.dirty ? 'manual' : 'running');
+}
+function syncEditorLayout() {
+  const linesEl = $('editorLines');
+  const ta = $('editorText');
+  ta.style.height = linesEl.offsetHeight + 'px';
+  ta.style.width = editorState.wrap ? '' : Math.max(0, linesEl.scrollWidth - 52) + 'px';
+}
+function renderEditorHighlight() {
+  const surface = $('editorSurface');
+  const keepTop = surface.scrollTop; const keepLeft = surface.scrollLeft;
+  const lineHtml = highlightToLineHtml($('editorText').value, editorState.lang, editorState.plainLarge);
+  $('editorLines').innerHTML = lineHtml.map((html, i) =>
+    `<div class="editor-line"><span class="editor-gutter">${i + 1}</span><span class="editor-code">${html}</span></div>`).join('');
+  syncEditorLayout();
+  surface.scrollTop = keepTop; surface.scrollLeft = keepLeft;
+  requestAnimationFrame(syncEditorLayout);
+}
+function scheduleEditorRender() {
+  clearTimeout(editorRenderTimer);
+  editorRenderTimer = setTimeout(renderEditorHighlight, editorState.plainLarge ? 150 : 70);
+}
+function onEditorInput() {
+  editorState.dirty = $('editorText').value !== editorState.savedContent;
+  updateEditorStatus();
+  scheduleEditorRender();
+  if (!$('editorFindBar').classList.contains('hidden')) computeEditorFind(false);
+}
+function confirmDiscardEditor() {
+  return !editorState.open || !editorState.dirty ||
+    confirm('Ada perubahan yang belum disimpan di editor. Buang perubahan itu?');
+}
+
+async function openEditor(p, opts = {}) {
+  if (!opts.skipDirtyConfirm && !confirmDiscardEditor()) return false;
   try {
-    await api('/api/files/write', { method: 'POST', body: JSON.stringify({ path: editorPath, content: $('editorText').value }) });
+    const d = await api('/api/files/read?path=' + encodeURIComponent(p));
+    editorPath = d.path;
+    const [lang, langLabel] = detectEditorLanguage(d.path);
+    const lineCount = d.content.split('\n').length;
+    Object.assign(editorState, {
+      open: true, path: d.path, lang, langLabel,
+      savedContent: d.content, mtimeMs: d.mtimeMs, size: d.size, dirty: false,
+      plainLarge: d.content.length > 200 * 1024 || lineCount > 6000,
+      findMatches: [], findIndex: -1,
+    });
+    $('editorName').textContent = d.path;
+    $('editorLang').textContent = langLabel;
+    $('editorText').value = d.content;
+    $('editorText').setSelectionRange(0, 0);
+    editorNotice(editorState.plainLarge
+      ? 'Berkas besar: sorotan sintaks dimatikan agar editor tetap responsif. Isi tetap bisa diedit dan disimpan.'
+      : '');
+    $('editorCard').classList.remove('hidden');
+    renderEditorHighlight();
+    updateEditorStatus();
+    $('editorSurface').scrollTop = 0; $('editorSurface').scrollLeft = 0;
+    $('editorCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return true;
+  } catch (e) { toast(e.message, 'error'); return false; }
+}
+
+async function saveEditor() {
+  if (!editorState.open) return;
+  const btn = $('editorSave');
+  btn.disabled = true;
+  try {
+    const d = await api('/api/files/write', {
+      method: 'POST',
+      body: JSON.stringify({ path: editorState.path, content: $('editorText').value, expectedMtimeMs: editorState.mtimeMs }),
+    });
+    editorState.savedContent = $('editorText').value;
+    editorState.mtimeMs = d.mtimeMs; editorState.size = d.size; editorState.dirty = false;
+    editorNotice('');
+    updateEditorStatus();
     toast('Berkas tersimpan', 'success');
     loadFiles(currentPath);
+  } catch (e) {
+    if (e.status === 409) {
+      // Teks editor TIDAK dibuang — pengguna memutuskan sendiri langkahnya.
+      editorNotice('Konflik: berkas berubah di disk sejak dibuka, jadi simpan ditolak agar perubahan lain tidak tertimpa. Salin isi editor ini bila perlu, lalu tutup dan buka lagi berkasnya untuk melihat versi terbaru.');
+      toast('Konflik simpan — berkas berubah di disk', 'error');
+    } else toast(e.message, 'error');
+  } finally { btn.disabled = false; }
+}
+$('editorSave').onclick = saveEditor;
+
+function setEditorFullscreen(on) {
+  editorState.fullscreen = on;
+  $('editorCard').classList.toggle('editor-fullscreen', on);
+  document.body.classList.toggle('editor-fullscreen-open', on);
+  const btn = $('editorFullscreenToggle');
+  btn.setAttribute('aria-pressed', String(on));
+  btn.innerHTML = faIcon(on ? 'compress' : 'expand', 'ic ic-inline') + (on ? ' Keluar layar penuh' : ' Layar penuh');
+  requestAnimationFrame(() => { renderEditorHighlight(); });
+}
+$('editorFullscreenToggle').onclick = () => setEditorFullscreen(!editorState.fullscreen);
+
+$('editorClose').onclick = () => {
+  if (!confirmDiscardEditor()) return;
+  if (editorState.fullscreen) setEditorFullscreen(false);
+  editorState.open = false; editorState.dirty = false;
+  $('editorCard').classList.add('hidden');
+};
+
+$('newFileBtn').onclick = async () => {
+  if (!confirmDiscardEditor()) return;
+  const name = prompt('Nama berkas baru (relatif terhadap folder ini):');
+  if (!name || !name.trim()) return;
+  const target = (currentPath ? currentPath + '/' : '') + name.trim();
+  try {
+    const d = await api('/api/files/create', { method: 'POST', body: JSON.stringify({ path: target }) });
+    toast('Berkas baru dibuat', 'success');
+    await loadFiles(currentPath);
+    await openEditor(d.path, { skipDirtyConfirm: true });
   } catch (e) { toast(e.message, 'error'); }
 };
-$('editorClose').onclick = () => $('editorCard').classList.add('hidden');
+
+$('editorWrapToggle').onclick = () => {
+  editorState.wrap = !editorState.wrap;
+  const btn = $('editorWrapToggle');
+  btn.classList.toggle('active', editorState.wrap);
+  btn.setAttribute('aria-pressed', String(editorState.wrap));
+  $('editorSurface').classList.toggle('editor-wrap', editorState.wrap);
+  $('editorSurface').classList.toggle('editor-nowrap', !editorState.wrap);
+  renderEditorHighlight();
+  updateEditorStatus();
+};
+function setEditorFontSize(px) {
+  editorState.fontSize = Math.min(20, Math.max(11, px));
+  $('editorCard').style.setProperty('--editor-font-size', editorState.fontSize + 'px');
+  renderEditorHighlight();
+  updateEditorStatus();
+}
+$('editorFontMinus').onclick = () => setEditorFontSize(editorState.fontSize - 1);
+$('editorFontPlus').onclick = () => setEditorFontSize(editorState.fontSize + 1);
+window.addEventListener('resize', () => { if (editorState.open) syncEditorLayout(); });
+window.addEventListener('beforeunload', (e) => {
+  if (editorState.open && editorState.dirty) { e.preventDefault(); e.returnValue = ''; }
+});
+
+// ---------- Cari / Ganti ----------
+function computeEditorFind(selectFirst) {
+  const q = $('editorFindInput').value;
+  const text = $('editorText').value;
+  editorState.findMatches = [];
+  if (q) {
+    const hay = editorState.findCase ? text : text.toLowerCase();
+    const needle = editorState.findCase ? q : q.toLowerCase();
+    let idx = hay.indexOf(needle);
+    while (idx !== -1) { editorState.findMatches.push(idx); idx = hay.indexOf(needle, idx + Math.max(1, needle.length)); }
+  }
+  if (!editorState.findMatches.length) editorState.findIndex = -1;
+  else if (selectFirst) {
+    const cur = $('editorText').selectionStart || 0;
+    const next = editorState.findMatches.findIndex((m) => m >= cur);
+    selectEditorMatch(next === -1 ? 0 : next);
+    return;
+  } else if (editorState.findIndex >= editorState.findMatches.length) editorState.findIndex = editorState.findMatches.length - 1;
+  updateEditorFindCount();
+}
+function updateEditorFindCount() {
+  const m = editorState.findMatches.length;
+  $('editorFindCount').textContent = m
+    ? `${editorState.findIndex + 1} dari ${m}`
+    : 'tidak ditemukan';
+}
+function selectEditorMatch(i) {
+  const matches = editorState.findMatches;
+  if (!matches.length) { updateEditorFindCount(); return; }
+  editorState.findIndex = ((i % matches.length) + matches.length) % matches.length;
+  const start = matches[editorState.findIndex];
+  const ta = $('editorText');
+  ta.focus();
+  ta.setSelectionRange(start, start + $('editorFindInput').value.length);
+  const lineIdx = ta.value.slice(0, start).split('\n').length - 1;
+  const row = $('editorLines').children[lineIdx];
+  const surface = $('editorSurface');
+  if (row) surface.scrollTop = Math.max(0, row.offsetTop - 60);
+  if (!editorState.wrap) {
+    const col = start - (ta.value.lastIndexOf('\n', start - 1) + 1);
+    const charW = editorState.fontSize * 0.6;
+    surface.scrollLeft = Math.max(0, col * charW - surface.clientWidth / 2);
+  }
+  updateEditorFindCount();
+  updateEditorStatus();
+}
+function setEditorFindOpen(on) {
+  $('editorFindBar').classList.toggle('hidden', !on);
+  $('editorFindToggle').setAttribute('aria-expanded', String(on));
+  $('editorFindToggle').classList.toggle('active', on);
+  if (on) {
+    const sel = $('editorText').value.slice($('editorText').selectionStart, $('editorText').selectionEnd);
+    if (sel && !sel.includes('\n')) $('editorFindInput').value = sel;
+    computeEditorFind(false);
+    $('editorFindInput').focus();
+    $('editorFindInput').select();
+  }
+}
+$('editorFindToggle').onclick = () => setEditorFindOpen($('editorFindBar').classList.contains('hidden'));
+$('editorFindClose').onclick = () => { setEditorFindOpen(false); $('editorText').focus(); };
+$('editorFindInput').addEventListener('input', () => computeEditorFind(true));
+$('editorFindInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); selectEditorMatch(editorState.findIndex + (e.shiftKey ? -1 : 1)); }
+});
+$('editorFindNext').onclick = () => selectEditorMatch(editorState.findIndex + 1);
+$('editorFindPrev').onclick = () => selectEditorMatch(editorState.findIndex - 1);
+$('editorCaseToggle').onclick = () => {
+  editorState.findCase = !editorState.findCase;
+  $('editorCaseToggle').classList.toggle('active', editorState.findCase);
+  $('editorCaseToggle').setAttribute('aria-pressed', String(editorState.findCase));
+  computeEditorFind(true);
+};
+$('editorReplaceOne').onclick = () => {
+  const q = $('editorFindInput').value;
+  if (!q || editorState.findIndex < 0) return;
+  const start = editorState.findMatches[editorState.findIndex];
+  editorReplaceRange(start, start + q.length, $('editorReplaceInput').value);
+  computeEditorFind(true);
+};
+$('editorReplaceAll').onclick = () => {
+  const q = $('editorFindInput').value;
+  if (!q || !editorState.findMatches.length) return;
+  const count = editorState.findMatches.length;
+  const ta = $('editorText');
+  let next;
+  if (editorState.findCase) next = ta.value.split(q).join($('editorReplaceInput').value);
+  else next = ta.value.replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), () => $('editorReplaceInput').value);
+  editorReplaceRange(0, ta.value.length, next, ta.selectionStart, ta.selectionStart);
+  computeEditorFind(false);
+  toast(`${count} kemunculan diganti`, 'success');
+};
+
+// ---------- Perilaku mengetik ----------
+function editorReplaceRange(start, end, text, selStart, selEnd) {
+  const ta = $('editorText');
+  ta.focus();
+  ta.setRangeText(text, start, end, 'end');
+  if (selStart != null) ta.setSelectionRange(selStart, selEnd == null ? selStart : selEnd);
+  onEditorInput();
+}
+$('editorText').addEventListener('input', onEditorInput);
+$('editorText').addEventListener('click', updateEditorStatus);
+$('editorText').addEventListener('keyup', updateEditorStatus);
+document.addEventListener('selectionchange', () => {
+  if (editorState.open && document.activeElement === $('editorText')) updateEditorStatus();
+});
+$('editorText').addEventListener('keydown', (e) => {
+  const ta = $('editorText');
+  const start = ta.selectionStart; const end = ta.selectionEnd;
+  const value = ta.value;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveEditor(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); setEditorFindOpen(true); return; }
+  if (e.key === 'Escape' && editorState.fullscreen) { setEditorFullscreen(false); return; }
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+    if (!e.shiftKey && start === end) { editorReplaceRange(start, end, '  ', start + 2); return; }
+    const selEndLine = value.indexOf('\n', end);
+    const blockEnd = selEndLine === -1 ? value.length : selEndLine;
+    const block = value.slice(lineStart, blockEnd);
+    if (e.shiftKey) {
+      const out = block.replace(/^(?: {1,2}|\t)/gm, '');
+      const removedFirst = (block.match(/^(?: {1,2}|\t)/) || [''])[0].length;
+      editorReplaceRange(lineStart, blockEnd, out,
+        Math.max(lineStart, start - removedFirst), Math.max(lineStart, end - (block.length - out.length)));
+    } else {
+      const indented = block.replace(/^/gm, '  ');
+      const lineCount = block.split('\n').length;
+      editorReplaceRange(lineStart, blockEnd, indented, start + 2, end + 2 * lineCount);
+    }
+    return;
+  }
+  if (e.key === 'Enter' && start === end) {
+    e.preventDefault();
+    const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+    const beforeCursor = value.slice(lineStart, start);
+    const indent = (beforeCursor.match(/^[ \t]*/) || [''])[0];
+    const trimmed = beforeCursor.trimEnd();
+    const opensBlock = /[{[(]$/.test(trimmed) ||
+      ((editorState.lang === 'python' || editorState.lang === 'yaml') && trimmed.endsWith(':'));
+    const nextChar = value[start] || '';
+    if (opensBlock && /[}\])]/.test(nextChar)) {
+      const inner = '\n' + indent + '  ';
+      editorReplaceRange(start, end, inner + '\n' + indent, start + inner.length);
+    } else {
+      const insert = '\n' + indent + (opensBlock ? '  ' : '');
+      editorReplaceRange(start, end, insert, start + insert.length);
+    }
+    return;
+  }
+  const pairs = { '(': ')', '[': ']', '{': '}' };
+  const closers = { ')': '(', ']': '[', '}': '{' };
+  const quotes = new Set(['"', "'", '`']);
+  if (e.key === 'Backspace' && start === end && start > 0) {
+    const prev = value[start - 1]; const next = value[start] || '';
+    if ((pairs[prev] && pairs[prev] === next) || (quotes.has(prev) && prev === next)) {
+      e.preventDefault();
+      editorReplaceRange(start - 1, start + 1, '', start - 1);
+    }
+    return;
+  }
+  if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+  const nextChar = value[end] || '';
+  const prevChar = start > 0 ? value[start - 1] : '';
+  // Ketik karakter penutup yang sudah ada di depan kursor: lewati saja.
+  if (start === end && (closers[e.key] || quotes.has(e.key)) && nextChar === e.key) {
+    e.preventDefault();
+    ta.setSelectionRange(start + 1, start + 1);
+    updateEditorStatus();
+    return;
+  }
+  if (pairs[e.key] || quotes.has(e.key)) {
+    const close = pairs[e.key] || e.key;
+    if (quotes.has(e.key) && /[A-Za-z0-9_]/.test(prevChar)) return; // apostrof dsb.
+    if (quotes.has(e.key) && /[A-Za-z0-9_]/.test(nextChar) && start === end) return;
+    e.preventDefault();
+    if (start !== end) {
+      const selected = value.slice(start, end);
+      editorReplaceRange(start, end, e.key + selected + close, start + 1, end + 1);
+    } else {
+      editorReplaceRange(start, end, e.key + close, start + 1);
+    }
+  }
+});
 $('fileUp').onclick = () => { const parts = currentPath.split('/').filter(Boolean); parts.pop(); loadFiles(parts.join('/')); };
 $('mkdirBtn').onclick = async () => { const n = prompt('Nama folder baru:'); if (n) { await api('/api/files/mkdir', { method: 'POST', body: JSON.stringify({ path: (currentPath ? currentPath + '/' : '') + n }) }); loadFiles(currentPath); } };
 // ---------- Unggah multi-berkas + progress (XHR per berkas, berurutan) ----------

@@ -4,7 +4,7 @@
 
 **Mini-server pribadi untuk HP Android — ubah ponselmu jadi personal cloud kecil, langsung dari Termux.**
 
-[![Version](https://img.shields.io/badge/version-0.15.1-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
+[![Version](https://img.shields.io/badge/version-0.16.0-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
 [![License](https://img.shields.io/badge/license-MIT-FF90E8?style=for-the-badge&labelColor=17140f)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-built--in_only-339933?style=for-the-badge&labelColor=17140f&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-00C2A8?style=for-the-badge&labelColor=17140f)](package.json)
@@ -52,8 +52,19 @@ Server yang bisa menjalankan perintah, membaca file, dan membuka akses jaringan 
 ## Changelog
 
 <details>
-<summary><b>Riwayat versi lengkap (v0.1.0 – v0.15.1)</b> — klik untuk membuka</summary>
+<summary><b>Riwayat versi lengkap (v0.1.0 – v0.16.0)</b> — klik untuk membuka</summary>
 
+
+### v0.16.0
+
+Editor teks di Berkas naik kelas menjadi **editor kode** sungguhan — tetap zero dependency, tokenizer tulisan tangan, dan semua akses berkas tetap terkurung jail:
+
+- **Permukaan kode** — kartu editor kini tepat sesudah daftar berkas (sebelum Link Berbagi), membuka + menggulir ke tampilan saat nama berkas/Edit diketuk. Nomor baris (gutter sticky), lapisan sorotan di belakang textarea transparan dengan metrik font identik dan satu kontainer scroll, jadi gutter/sorotan/kursor tidak pernah lepas sinkron — termasuk saat **Bungkus baris** aktif. Tinggi ±60dvh, **Layar penuh** overlay CSS, ukuran font A−/A+, bilah status (baris/kolom, total baris + karakter, bahasa, status simpan, font, bungkus).
+- **Sorotan sintaks** — deteksi bahasa dari nama/ekstensi: JavaScript/TypeScript, JSON, HTML (tag/atribut), CSS (selektor/properti), Python, Bash, YAML, Markdown, env, teks biasa. Komentar, string, kata kunci, dan angka disorot; seluruh isi berkas di-escape sebelum dirender (tidak bisa menyuntikkan markup). Berkas sangat besar (>200KB atau >6000 baris) ditampilkan polos dengan catatan jujur di bilah status agar tetap responsif; batas editor tetap 512KB.
+- **Perilaku edit** — Tab menyisipkan 2 spasi, Shift+Tab menggeser keluar, Enter menjaga indentasi (ekstra sesudah `{[(` atau `:` di Python/YAML), kurung/kutip tertutup otomatis dengan type-over dan Backspace menghapus pasangan kosong, `Ctrl/Cmd+S` simpan, `Ctrl/Cmd+F` cari/ganti.
+- **Cari/Ganti** — sebelumnya/berikutnya, hitungan "n dari m", peka huruf (Aa), Ganti satu, Ganti Semua; hasil dipilih dan digulir ke tampilan.
+- **Status kotor + keselamatan** — indikator Belum disimpan/Tersimpan, konfirmasi sebelum menutup/membuka berkas lain/Berkas Baru saat kotor, penjaga `beforeunload`. Tombol **Berkas Baru** membuat berkas kosong secara eksklusif (`POST /api/files/create`, mode `wx`): nama yang sudah ada ditolak 409 dan tidak pernah ditimpa. Baca berkas kini menyertakan `size` + `mtimeMs`; simpan mengirim `expectedMtimeMs` dan ditolak **409 konflik** bila berkas berubah di disk sejak dibuka — teks editor tidak dibuang, pengguna diarahkan menyalin lalu membuka ulang.
+- Smoke test: 298 pemeriksaan (285 sebelumnya + 13 baru: create eksklusif/bersarang, create kedua 409 + isi utuh, read size/mtimeMs, write mtime cocok, konflik 409 + isi tidak tertimpa, struktur kartu/toolbar/cari-ganti/status, tokenizer + deteksi bahasa, status kotor/konflik, pintasan/perilaku edit, CSS gutter/sorotan/layar penuh, dokumentasi Bantuan).
 
 ### v0.15.1
 
@@ -315,7 +326,7 @@ Delapan fitur baru sekaligus (semua zero-dependency, semua state baru di `data/`
 | Area | Yang bisa dilakukan |
 |---|---|
 | **Dashboard** | CPU / RAM / disk / baterai / jaringan / info perangkat, grafik riwayat 24 jam (sparkline), Aksi Cepat (Restart Server, Wake Lock, Mode LAN), Papan Tempel catatan |
-| **Pengelola Berkas** | Jelajah, editor teks, unggah multi-berkas + progress, pencarian rekursif, unduh ZIP, galeri foto — semuanya **terkurung (jailed)** anti `../` & symlink escape |
+| **Pengelola Berkas** | Jelajah, **editor kode** (nomor baris, sorotan sintaks JS/TS/JSON/HTML/CSS/Python/Bash/YAML/Markdown/env, cari/ganti, bungkus baris, font, layar penuh, berkas baru eksklusif, deteksi konflik simpan), unggah multi-berkas + progress, pencarian rekursif, unduh ZIP, galeri foto — semuanya **terkurung (jailed)** anti `../` & symlink escape |
 | **Terminal** | xterm.js sungguhan (PTY + resize asli), bar tombol mobile (Esc/Tab/Ctrl sticky/panah/simbol), Layar Penuh, zoom font, Salin/Tempel, sesi tanpa batas waktu |
 | **Panel Server** | Panel ala Pterodactyl: register/start/stop/restart (SIGTERM → SIGKILL grup), **statistik live CPU/RAM per grup proses** + sparkline riwayat ±10 menit, **konsol** (log live + kirim perintah ke stdin, bersihkan/unduh log), **backup tersimpan per server + restore** (retensi 5, snapshot pra-restore), **Edit Server**, **variabel lingkungan per server** (nilai tidak pernah ditampilkan API), **Perintah Instal** sekali-jalan per server, **picker folder kerja** + **builder perintah** (chip preset + saran dari package.json/folder), pemakaian disk per server, template "egg" (Node/Python/Bash), **batas RAM lunak** (pantau + insiden/restart — bukan cgroups), autostart, **watchdog** (backoff + catatan insiden), Jadwal Tugas (harian/interval) |
 | **Aplikasi** | 9Router *terdeteksi* otomatis · Python File Server *terkelola* · **Filebrowser** & **Syncthing** one-click · **Nextcloud** installer terpandu 3 tahap — semua dengan verifikasi checksum |
@@ -449,7 +460,7 @@ keinode/
 npm test
 ```
 
-Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lalu memeriksa alur setup → login → status (termasuk field device & network) → files → processes (termasuk persistensi flag autostart) → tunnel (tanpa auth 401; start menjawab jujur sesuai ada/tidaknya cloudflared di environment tes) → App Center (katalog per kind; start app belum terpasang ditolak; File Server Python di-start → port 8000 harus menjawab → di-stop) → installer v0.11.0 (katalog installable + immich absen; install-status awal; seluruh jalur validasi install: id tak dikenal, tanpa/di bawah minimum password, stage Nextcloud tidak valid/melompat; unit extractZip anti zip-slip) → watchdog (persistensi flag, endpoint insiden, unit-test logika backoff/jendela) → riwayat (401 tanpa auth + shape) → Papan Tempel (CRUD) → Jadwal Tugas (CRUD + validasi) → wake lock (dua bentuk jawaban jujur) → Mode LAN (persistensi di settings.json) → galeri (shape + root kosong) → pencarian file (substring, case-insensitive, jail) → ZIP (magic `PK`, isi folder & file tunggal) → restart tanpa auth (401) → aset frontend (penanganan tema `keinode-theme` + navbar melayang `floatingNav` ada di HTML) → info sistem → log viewer (3 sumber + penolakan source asing & clear non-server + clear server) → export backup (kunci data + definisi-saja) → hapus riwayat → aset ikon Font Awesome (tersaji, tanpa emoji folder/file) → shape baterai (dua panggilan status berurutan + `getBattery()` dua kali, bentuk jujur di semua environment) → aset vendor xterm.js (tersaji, direferensikan HTML, renderer lama hilang) → ganti password → terminal WebSocket (upgrade tanpa auth ditolak 401; dengan auth, perintah `echo` harus kembali lewat frame WS; pesan resize JSON tidak merusak sesi; input diawali `{` non-JSON tetap diteruskan) → keluar semua sesi (sesi lama 401, masuk lagi, sesi baru berfungsi) → konsistensi desain v0.15.1 (header satu baris, view header 10 view, id unik, target 44px/dock sama lebar, semantik warna, glosarium). Total 285 pemeriksaan.
+Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lalu memeriksa alur setup → login → status (termasuk field device & network) → files → processes (termasuk persistensi flag autostart) → tunnel (tanpa auth 401; start menjawab jujur sesuai ada/tidaknya cloudflared di environment tes) → App Center (katalog per kind; start app belum terpasang ditolak; File Server Python di-start → port 8000 harus menjawab → di-stop) → installer v0.11.0 (katalog installable + immich absen; install-status awal; seluruh jalur validasi install: id tak dikenal, tanpa/di bawah minimum password, stage Nextcloud tidak valid/melompat; unit extractZip anti zip-slip) → watchdog (persistensi flag, endpoint insiden, unit-test logika backoff/jendela) → riwayat (401 tanpa auth + shape) → Papan Tempel (CRUD) → Jadwal Tugas (CRUD + validasi) → wake lock (dua bentuk jawaban jujur) → Mode LAN (persistensi di settings.json) → galeri (shape + root kosong) → pencarian file (substring, case-insensitive, jail) → ZIP (magic `PK`, isi folder & file tunggal) → restart tanpa auth (401) → aset frontend (penanganan tema `keinode-theme` + navbar melayang `floatingNav` ada di HTML) → info sistem → log viewer (3 sumber + penolakan source asing & clear non-server + clear server) → export backup (kunci data + definisi-saja) → hapus riwayat → aset ikon Font Awesome (tersaji, tanpa emoji folder/file) → shape baterai (dua panggilan status berurutan + `getBattery()` dua kali, bentuk jujur di semua environment) → aset vendor xterm.js (tersaji, direferensikan HTML, renderer lama hilang) → ganti password → terminal WebSocket (upgrade tanpa auth ditolak 401; dengan auth, perintah `echo` harus kembali lewat frame WS; pesan resize JSON tidak merusak sesi; input diawali `{` non-JSON tetap diteruskan) → keluar semua sesi (sesi lama 401, masuk lagi, sesi baru berfungsi) → konsistensi desain v0.15.1 (header satu baris, view header 10 view, id unik, target 44px/dock sama lebar, semantik warna, glosarium) → editor kode v0.16.0 (create eksklusif, konflik mtime, struktur/tokenizer/perilaku editor). Total 298 pemeriksaan.
 
 ---
 
@@ -475,6 +486,7 @@ Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lal
 - [x] **v0.14.0** — Panel Server lanjutan: backup tersimpan + restore (retensi 5), env per server (tertutupi API), Edit Server, disk per server, sparkline riwayat konsol, ekstra konsol, picker folder, builder perintah + saran folder, Perintah Instal per server
 - [x] **v0.15.0** — Polesan: view Bantuan di dalam app (akordeon + pencarian + FAQ jujur), navbar dioptimalkan (dock 5 pill + sheet Lainnya), drawer hamburger berisi semua view, grid aksi kartu seragam, README di-restyle modern (diagram Mermaid + callout)
 - [x] **v0.15.1** — Konsistensi desain: header satu baris 44px, view header standar 10 view, target sentuh 44px + dock sama lebar, token tipografi, semantik warna tetap, glosarium bahasa/ikon Indonesia, perbaikan duplikat id backup
+- [x] **v0.16.0** — Editor kode di Berkas: nomor baris + sorotan sintaks tulisan tangan (JS/TS/JSON/HTML/CSS/Python/Bash/YAML/Markdown/env), cari/ganti, bungkus baris/font/layar penuh, berkas baru eksklusif, deteksi konflik simpan via mtime
 
 ### Berikutnya
 

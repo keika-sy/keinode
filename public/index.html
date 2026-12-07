@@ -160,6 +160,7 @@
       <div class="row"><strong>Lokasi:</strong> <span id="filePath">/</span>
         <button id="fileUp" class="btn small"><i data-fa="arrow-up" class="ic ic-inline"></i> Naik</button>
         <button id="mkdirBtn" class="btn small"><i data-fa="folder-plus" class="ic ic-inline"></i> Folder</button>
+        <button id="newFileBtn" class="btn small"><i data-fa="plus" class="ic ic-inline"></i> Berkas Baru</button>
         <button id="zipCurrentBtn" class="btn small"><i data-fa="file-zipper" class="ic ic-inline"></i> ZIP folder ini</button>
         <label class="btn small yellow upload-label"><i data-fa="upload" class="ic ic-inline"></i> Unggah <input id="uploadInput" type="file" multiple hidden></label>
       </div>
@@ -181,6 +182,43 @@
         <p id="galleryInfo" class="muted"></p>
         <div id="galleryGrid" class="gal-grid"></div>
         <div class="row row-after"><button id="galleryMore" class="btn small yellow hidden">Muat lebih banyak</button></div>
+      </div>
+    </div>
+    <div id="editorCard" class="card editor-card hidden">
+      <div class="row editor-toolbar">
+        <strong id="editorName"></strong>
+        <span id="editorLang" class="badge">Teks biasa</span>
+        <span id="editorDirty" class="badge running">Tersimpan</span>
+        <span class="editor-toolbar-spacer"></span>
+        <button id="editorSave" class="btn small yellow"><i data-fa="floppy-disk" class="ic ic-inline"></i> Simpan</button>
+        <button id="editorClose" class="btn small">Tutup</button>
+      </div>
+      <div class="row editor-tools">
+        <button id="editorFindToggle" class="btn small" aria-expanded="false" aria-controls="editorFindBar"><i data-fa="magnifying-glass" class="ic ic-inline"></i> Cari/Ganti</button>
+        <button id="editorWrapToggle" class="btn small active" aria-pressed="true">Bungkus baris</button>
+        <button id="editorFontMinus" class="btn small" aria-label="Perkecil font editor">A−</button>
+        <button id="editorFontPlus" class="btn small" aria-label="Perbesar font editor">A+</button>
+        <button id="editorFullscreenToggle" class="btn small" aria-pressed="false"><i data-fa="expand" class="ic ic-inline"></i> Layar penuh</button>
+      </div>
+      <div id="editorFindBar" class="editor-findbar hidden">
+        <input id="editorFindInput" class="flex-input" placeholder="Cari teks…" autocomplete="off" aria-label="Teks yang dicari">
+        <button id="editorFindPrev" class="btn small"><i data-fa="arrow-up" class="ic ic-inline"></i> Sebelumnya</button>
+        <button id="editorFindNext" class="btn small">Berikutnya</button>
+        <span id="editorFindCount" class="muted">tidak ditemukan</span>
+        <button id="editorCaseToggle" class="btn small" aria-pressed="false" title="Peka huruf besar/kecil">Aa</button>
+        <input id="editorReplaceInput" class="flex-input" placeholder="Ganti dengan…" autocomplete="off" aria-label="Teks pengganti">
+        <button id="editorReplaceOne" class="btn small yellow">Ganti</button>
+        <button id="editorReplaceAll" class="btn small yellow">Ganti Semua</button>
+        <button id="editorFindClose" class="btn small" aria-label="Tutup cari/ganti"><i data-fa="xmark" class="ic ic-inline"></i> Tutup</button>
+      </div>
+      <p id="editorNotice" class="editor-notice hidden" role="alert"></p>
+      <div id="editorSurface" class="editor-surface editor-wrap">
+        <div id="editorLines" class="editor-lines" aria-hidden="true"></div>
+        <textarea id="editorText" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Isi berkas"></textarea>
+      </div>
+      <div class="editor-statusbar">
+        <span id="editorStatusPos">Baris 1, Kolom 1</span>
+        <span id="editorStatusMeta"></span>
       </div>
     </div>
     <div class="card">
@@ -218,12 +256,6 @@
         <button id="galleryClose" class="btn small">Tutup</button>
       </div>
       <p class="muted" style="color:#ddd">Pratinjau memakai berkas asli (belum ada thumbnail server-side) — foto besar bisa lambat dimuat.</p>
-    </div>
-    <div id="editorCard" class="card hidden">
-      <div class="row"><strong id="editorName"></strong>
-        <button id="editorSave" class="btn small yellow"><i data-fa="floppy-disk" class="ic ic-inline"></i> Simpan</button>
-        <button id="editorClose" class="btn small">Tutup</button></div>
-      <textarea id="editorText" rows="16" spellcheck="false"></textarea>
     </div>
   </section>
 
@@ -540,6 +572,7 @@
       <summary><i data-fa="folder" class="ic ic-inline"></i> Pengelola Berkas</summary>
       <div class="help-body">
         <p>Semua operasi file terkurung (<em>jail</em>) di dalam root Pengelola Berkas — path <code>..</code> dan symlink yang mencoba keluar selalu ditolak. Dari sini kamu bisa: masuk folder, buat folder, upload banyak file sekaligus (ada bilah progres), unduh folder sebagai ZIP, edit file teks langsung, cari nama file secara rekursif, dan melihat foto lewat mode Galeri (memindai DCIM/Camera, Pictures, Screenshots).</p>
+        <p><strong>Editor kode:</strong> ketuk nama berkas atau tombol Edit untuk membuka editor (nomor baris + sorotan sintaks JavaScript/TypeScript, JSON, HTML, CSS, Python, Bash, YAML, Markdown, dan env). Tombol <strong>Berkas Baru</strong> membuat berkas kosong di folder yang sedang dibuka — nama yang sudah ada ditolak, tidak pernah ditimpa. Pintasan: <code>Ctrl/Cmd+S</code> simpan, <code>Ctrl/Cmd+F</code> cari/ganti, <code>Tab</code>/<code>Shift+Tab</code> indentasi, Enter menjaga indentasi, kurung/kutip tertutup otomatis. Toolbar editor juga punya Bungkus baris, ukuran font A−/A+, dan Layar penuh; bilah status menunjukkan baris/kolom, bahasa, dan status simpan. Batas ukuran editor 512KB; berkas sangat besar (&gt;200KB atau &gt;6000 baris) ditampilkan polos tanpa sorotan agar tetap responsif. Bila berkas berubah di disk sejak dibuka, Simpan ditolak (konflik) supaya perubahan lain tidak tertimpa — salin isi editor bila perlu, lalu tutup dan buka lagi berkasnya. Perubahan yang belum disimpan selalu dimintai konfirmasi sebelum editor ditutup atau berkas lain dibuka.</p>
         <p><strong>Link Berbagi:</strong> tombol Bagikan pada file membuat link publik <code>/s/&lt;token&gt;</code> dengan masa berlaku (1 jam / 24 jam / 7 hari / tanpa batas) dan batas jumlah unduhan opsional. Link hanya berfungsi selama server bisa dijangkau pembuka (localhost, WiFi yang sama via Mode LAN, atau tunnel aktif), dan bisa dicabut kapan pun dari daftar Link Berbagi.</p>
       </div>
     </details>
