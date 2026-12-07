@@ -292,7 +292,7 @@ function getLogLines(source, linesParam) {
     const file = path.join(DATA_DIR, 'keinode.log');
     let raw;
     try { raw = fs.readFileSync(file, 'utf8'); }
-    catch { return { source, lines: [], note: 'File log server (data/keinode.log) belum ada — file ini ditulis saat server dijalankan via CLI keinode / restart dari dashboard.' }; }
+    catch { return { source, lines: [], note: 'Berkas log server (data/keinode.log) belum ada — berkas ini ditulis saat server dijalankan via CLI keinode / restart dari dashboard.' }; }
     const all = raw.split('\n').filter((l) => l.length > 0);
     return { source, lines: all.slice(-lines) };
   }
