@@ -22,6 +22,8 @@ const { createShares } = require('./lib/shares');
 const { createInstaller } = require('./lib/installer');
 const { createSites } = require('./lib/sites');
 const { createServerBackups } = require('./lib/serverbackups');
+const { createTrash } = require('./lib/trash');
+const { archiveKind, archiveBaseName, extractArchive, MAX_ARCHIVE_BYTES } = require('./lib/archive');
 const { spawn, execFile } = require('child_process');
 const PKG = require('./package.json');
 
@@ -86,6 +88,11 @@ scheduler.start();
 
 // Backup lengkap/restore (v0.10.0) + link berbagi per file.
 const backupSvc = createBackup({ configDir: CONFIG_DIR, dataDir: DATA_DIR, version: PKG.version });
+// Tong sampah Berkas (v0.19.0): hapus = pindah ke data/trash, bukan
+// permanen. config/auth.json dilindungi dari hapus lewat Berkas, dan isi
+// tong sampah berumur >30 hari dibersihkan saat boot + tiap daftar diminta.
+const trash = createTrash({ dataDir: DATA_DIR, files, protectedPaths: [path.join(CONFIG_DIR, 'auth.json')] });
+try { trash.autoClean(); } catch { /* best-effort */ }
 const shares = createShares(DATA_DIR, files);
 
 // Backup tersimpan per server (Panel Server v0.14.0, lib/serverbackups.js).
@@ -239,6 +246,7 @@ const ZIP_MAX_TOTAL = 200 * 1024 * 1024;
 async function collectZipEntries(userPath) {
   const abs = files.resolveSafe(userPath || '');
   const st = await fs.promises.stat(abs);
+  if (abs === path.join(CONFIG_DIR, 'auth.json')) throw new Error('Berkas ini dilindungi dan tidak dapat diarsipkan');
   if (st.isFile()) return { entries: [{ name: path.basename(abs), filePath: abs }], skipped: 0 };
   if (!st.isDirectory()) throw new Error('Lokasi bukan berkas atau folder');
   const parent = path.dirname(abs);
@@ -253,6 +261,10 @@ async function collectZipEntries(userPath) {
     for (const e of list) {
       if (entries.length >= ZIP_MAX_FILES) { skipped++; continue; }
       const full = path.join(dir, e.name);
+      // Rahasia & tong sampah tidak pernah ikut ZIP unduhan/kompres/backup
+      // server: config/auth.json (hash password) dan data/trash/**.
+      if (full === path.join(CONFIG_DIR, 'auth.json')) { skipped++; continue; }
+      if (full === trash.trashDir || full.startsWith(trash.trashDir + path.sep)) { skipped++; continue; }
       let isDir = e.isDirectory();
       let isFile = e.isFile();
       if (e.isSymbolicLink()) {
@@ -524,6 +536,70 @@ const server = http.createServer(async (req, res) => {
 
       if (p === '/api/files' && req.method === 'GET') return sendJson(res, 200, await files.list(url.searchParams.get('path') || ''));
       if (p === '/api/files/search' && req.method === 'GET') return sendJson(res, 200, await files.search(url.searchParams.get('q') || '', url.searchParams.get('path') || ''));
+      // Pencarian isi berkas teks (v0.19.0) — substring, bukan regex.
+      if (p === '/api/files/search-content' && req.method === 'GET') return sendJson(res, 200, await files.searchContent(url.searchParams.get('q') || '', url.searchParams.get('path') || ''));
+      // Ekstrak arsip ZIP/TAR.GZ (v0.19.0): dest 'folder' (bawaan, folder
+      // baru bernama arsip di sampingnya) atau 'here' (folder arsip itu
+      // sendiri). Entri yang menarget config/auth.json atau tong sampah
+      // dilewati; folder tujuan baru dibersihkan bila ekstraksi gagal.
+      if (p === '/api/files/extract' && req.method === 'POST') {
+        const b = await readJson(req);
+        const abs = files.resolveSafe(b.path || '');
+        const kind = archiveKind(abs);
+        if (!kind) throw new Error('Hanya arsip ZIP dan TAR.GZ yang dapat diekstrak');
+        const st = await fs.promises.stat(abs);
+        if (!st.isFile()) throw new Error('Bukan berkas arsip');
+        if (st.size > MAX_ARCHIVE_BYTES) throw new Error('Arsip terlalu besar untuk diekstrak (maksimal 200 MB)');
+        const parentAbs = path.dirname(abs);
+        let destAbs = parentAbs;
+        let createdDest = false;
+        if (b.dest !== 'here') {
+          const base = archiveBaseName(path.basename(abs)).replace(/[/\\]/g, '_') || 'arsip';
+          destAbs = path.join(parentAbs, base);
+          let n = 1;
+          while (fs.existsSync(destAbs)) { destAbs = path.join(parentAbs, `${base} (${n})`); n++; }
+          fs.mkdirSync(destAbs, { recursive: true });
+          createdDest = true;
+        }
+        try {
+          const buf = await fs.promises.readFile(abs);
+          const result = extractArchive(buf, kind, destAbs, {
+            shouldSkip: (target) => target === path.join(CONFIG_DIR, 'auth.json')
+              || target === trash.trashDir || target.startsWith(trash.trashDir + path.sep),
+          });
+          return sendJson(res, 200, { ok: true, dest: path.relative(files.root, destAbs), ...result });
+        } catch (e) {
+          if (createdDest) { try { fs.rmSync(destAbs, { recursive: true, force: true }); } catch { /* abaikan */ } }
+          throw e;
+        }
+      }
+      // Kompres berkas/folder menjadi ZIP di sampingnya (v0.19.0),
+      // memakai penulis ZIP + pengumpul entri yang sama dengan unduh ZIP
+      // (plafon 1.000 berkas / 200 MB; yang terlewat dilaporkan jujur).
+      if (p === '/api/files/compress' && req.method === 'POST') {
+        const b = await readJson(req);
+        if (!String(b.path || '').trim()) throw new Error('Folder utama tidak dapat dikompres dari sini');
+        const abs = files.resolveSafe(b.path);
+        if (abs === files.root) throw new Error('Folder utama tidak dapat dikompres dari sini');
+        if (abs === trash.trashDir || abs.startsWith(trash.trashDir + path.sep)) throw new Error('Isi tong sampah tidak dapat dikompres');
+        const { entries, skipped } = await collectZipEntries(b.path);
+        if (!entries.length) throw new Error('Tidak ada isi yang dapat dikompres');
+        const parentAbs = path.dirname(abs);
+        const stem = archiveBaseName(path.basename(abs)) || path.basename(abs);
+        let destAbs = path.join(parentAbs, stem + '.zip');
+        let n = 1;
+        while (fs.existsSync(destAbs)) { destAbs = path.join(parentAbs, `${stem} (${n}).zip`); n++; }
+        const zipBuf = createZip(entries);
+        const tmpDest = destAbs + '.tmp-' + process.pid;
+        fs.writeFileSync(tmpDest, zipBuf);
+        fs.renameSync(tmpDest, destAbs);
+        return sendJson(res, 200, { ok: true, path: path.relative(files.root, destAbs), size: zipBuf.length, entries: entries.length, skipped });
+      }
+      // Tong sampah (v0.19.0).
+      if (p === '/api/files/trash' && req.method === 'GET') return sendJson(res, 200, trash.list());
+      if (p === '/api/files/trash/restore' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, trash.restore(b.id)); }
+      if (p === '/api/files/trash/delete' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, trash.removePermanent(b.id)); }
+      if (p === '/api/files/trash/empty' && req.method === 'POST') return sendJson(res, 200, trash.empty());
       if (p === '/api/files/zip' && req.method === 'GET') {
         const target = url.searchParams.get('path') || '';
         const { entries, skipped } = await collectZipEntries(target);
@@ -539,7 +615,8 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/files/write' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await files.writeText(b.path, b.content, b.expectedMtimeMs)); }
       if (p === '/api/files/mkdir' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await files.mkdir(b.path)); }
       if (p === '/api/files/rename' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await files.rename(b.from, b.to)); }
-      if (p === '/api/files/delete' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await files.remove(b.path)); }
+      // Hapus di Berkas = pindah ke tong sampah (v0.19.0), bukan permanen.
+      if (p === '/api/files/delete' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, trash.move(b.path)); }
       if (p === '/api/files/download' && req.method === 'GET') {
         const abs = files.resolveSafe(url.searchParams.get('path') || '');
         const st = await fs.promises.stat(abs);

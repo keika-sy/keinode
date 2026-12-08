@@ -63,7 +63,7 @@ async function checkAuth() {
   $('drawerUserName').textContent = s.username || '—';
   if (!statusLoadedOnce) renderStatusSkeleton();
   loadStatus(); loadFiles(''); loadProcesses(); loadApps(); loadSites(); loadTemplates();
-  loadHistory(); loadNotes(); loadWakelock(); loadLan(); loadShares();
+  loadHistory(); loadNotes(); loadWakelock(); loadLan(); loadShares(); loadTrash();
   clearInterval(statusTimer); statusTimer = setInterval(loadStatus, 5000);
   // Riwayat cukup diambil tiap 30 detik (sesuai irama sampler di server).
   clearInterval(historyTimer); historyTimer = setInterval(loadHistory, 30000);
@@ -97,7 +97,7 @@ function showView(name) {
   if (name === 'tunnel') loadTunnel();
   if (name === 'apps') loadApps();
   if (name === 'hosting') loadSites();
-  if (name === 'files') loadShares();
+  if (name === 'files') { loadShares(); loadTrash(); }
   if (name === 'processes') loadProcesses();
   if (name === 'log') loadLogs();
   if (name === 'settings') loadSettings();
@@ -458,6 +458,8 @@ function fileRowHtml(e) {
   // Edit hanya untuk berkas teks dan SVG; gambar biner/PDF tidak dibuka
   // di editor teks.
   const canEdit = e.type === 'file' && (!kind || ext === 'svg');
+  const lowerPath = String(e.path || '').toLowerCase();
+  const isArchive = e.type === 'file' && (lowerPath.endsWith('.zip') || lowerPath.endsWith('.tar.gz') || lowerPath.endsWith('.tgz'));
   return `
     <div class="filerow">
       <span class="name" data-path="${esc(e.path)}" data-type="${e.type}" data-size="${e.size == null ? '' : e.size}">${e.type === 'dir' ? faIcon('folder', 'ic ic-folder') : faIcon('file', 'ic ic-file')} ${esc(label)}</span>
@@ -468,6 +470,8 @@ function fileRowHtml(e) {
         ${canEdit ? `<button class="btn small" data-act="edit" data-path="${esc(e.path)}">${faIcon('pen', 'ic ic-inline')} Edit</button>` : ''}
         <a class="btn small" href="/api/files/download?path=${encodeURIComponent(e.path)}">${faIcon('download', 'ic ic-inline')} Unduh</a>
         <button class="btn small" data-act="share" data-path="${esc(e.path)}">${faIcon('link', 'ic ic-inline')} Bagikan</button>` : `<a class="btn small" href="/api/files/zip?path=${encodeURIComponent(e.path)}">${faIcon('file-zipper', 'ic ic-inline')} ZIP</a>`}
+        ${isArchive ? `<button class="btn small" data-act="extract" data-path="${esc(e.path)}">${faIcon('file-zipper', 'ic ic-inline')} Ekstrak</button>` : ''}
+        <button class="btn small" data-act="compress" data-path="${esc(e.path)}">${faIcon('file-zipper', 'ic ic-inline')} Kompres</button>
         <button class="btn small danger" data-act="del" data-path="${esc(e.path)}">${faIcon('trash', 'ic ic-inline')} Hapus</button>
       </span>
       </div>
@@ -484,7 +488,28 @@ function bindFileRows() {
     if (b.dataset.act === 'preview') openFilePreview(b.dataset.path, b.dataset.size === '' ? null : Number(b.dataset.size));
     if (b.dataset.act === 'edit') openEditor(b.dataset.path);
     if (b.dataset.act === 'share') openSharePanel(b.dataset.path);
-    if (b.dataset.act === 'del' && confirm('Hapus ' + b.dataset.path + '? Isinya tidak dapat dikembalikan.')) { await api('/api/files/delete', { method: 'POST', body: JSON.stringify({ path: b.dataset.path }) }); loadFiles(currentPath); }
+    if (b.dataset.act === 'extract') {
+      const toFolder = confirm('Ekstrak ' + b.dataset.path + ' ke folder baru bernama arsip di sampingnya?\n\nOK = folder baru, Batal = folder ini.');
+      try {
+        const d = await api('/api/files/extract', { method: 'POST', body: JSON.stringify({ path: b.dataset.path, dest: toFolder ? 'folder' : 'here' }) });
+        toast('Terekstrak ' + d.extracted + ' berkas ke /' + d.dest + (d.skipped ? ' (' + d.skipped + ' dilewati)' : ''), 'success');
+        loadFiles(currentPath);
+      } catch (e) { toast(e.message, 'error'); }
+    }
+    if (b.dataset.act === 'compress') {
+      try {
+        const d = await api('/api/files/compress', { method: 'POST', body: JSON.stringify({ path: b.dataset.path }) });
+        toast('ZIP dibuat: /' + d.path + (d.skipped ? ' (' + d.skipped + ' dilewati)' : ''), 'success');
+        loadFiles(currentPath);
+      } catch (e) { toast(e.message, 'error'); }
+    }
+    if (b.dataset.act === 'del' && confirm('Pindahkan ' + b.dataset.path + ' ke tong sampah? Masih dapat dipulihkan dari Tong Sampah.')) {
+      try {
+        await api('/api/files/delete', { method: 'POST', body: JSON.stringify({ path: b.dataset.path }) });
+        toast('Dipindahkan ke tong sampah', 'success');
+        loadFiles(currentPath); loadTrash();
+      } catch (e) { toast(e.message, 'error'); }
+    }
   });
 }
 async function loadFiles(p) {
@@ -500,10 +525,37 @@ function clearSearch() {
   $('searchClear').classList.add('hidden');
   $('searchInfo').classList.add('hidden');
 }
+let searchMode = 'name';
+function setSearchMode(mode) {
+  searchMode = mode;
+  $('searchModeName').classList.toggle('active', mode === 'name');
+  $('searchModeContent').classList.toggle('active', mode === 'content');
+  $('searchModeName').setAttribute('aria-pressed', String(mode === 'name'));
+  $('searchModeContent').setAttribute('aria-pressed', String(mode === 'content'));
+  $('searchInput').placeholder = mode === 'content' ? 'Cari teks di dalam berkas…' : 'Cari berkas atau folder…';
+}
+$('searchModeName').onclick = () => setSearchMode('name');
+$('searchModeContent').onclick = () => setSearchMode('content');
 async function runSearch() {
   const q = $('searchInput').value.trim();
   if (!q) return;
   try {
+    if (searchMode === 'content') {
+      const data = await api('/api/files/search-content?q=' + encodeURIComponent(q) + '&path=' + encodeURIComponent(currentPath));
+      $('searchInfo').textContent = `${data.matches.length} kecocokan untuk "${q}" di /${data.path} — ${data.scanned} berkas dipindai, ${data.skipped} dilewati${data.truncated ? ' (hasil dibatasi)' : ''}`;
+      $('searchInfo').classList.remove('hidden');
+      $('searchClear').classList.remove('hidden');
+      $('fileList').innerHTML = data.matches.map((m) => `
+        <div class="filerow">
+          <span class="name" data-grep-path="${esc(m.path)}" data-grep-line="${m.line}">${faIcon('file-lines', 'ic ic-file')} ${esc(m.path)}:${m.line}</span>
+          <div class="filemeta"><span class="muted">${esc(m.snippet)}</span></div>
+        </div>`).join('') || emptyState('magnifying-glass', 'Tidak ada isi berkas yang cocok dengan pencarian itu. Coba kata kunci lain.');
+      $('fileList').querySelectorAll('[data-grep-path]').forEach((el) => el.onclick = () => {
+        clearSearch();
+        openEditorAtLine(el.dataset.grepPath, Number(el.dataset.grepLine));
+      });
+      return;
+    }
     const data = await api('/api/files/search?q=' + encodeURIComponent(q) + '&path=' + encodeURIComponent(currentPath));
     $('searchInfo').textContent = `${data.results.length} hasil untuk "${q}" di /${data.path}${data.truncated ? ' (dibatasi 200 hasil pertama)' : ''}`;
     $('searchInfo').classList.remove('hidden');
@@ -512,6 +564,49 @@ async function runSearch() {
     bindFileRows();
   } catch (e) { toast(e.message, 'error'); }
 }
+// ---------- Tong sampah (v0.19.0) ----------
+async function loadTrash() {
+  try {
+    const data = await api('/api/files/trash');
+    const items = data.items || [];
+    $('trashList').innerHTML = items.map((i) => `
+      <div class="filerow">
+        <span class="name">${faIcon(i.isDir ? 'folder' : 'file', i.isDir ? 'ic ic-folder' : 'ic ic-file')} ${esc(i.name)}</span>
+        <div class="filemeta">
+          <span class="muted">dari /${esc(i.originalPath)} · dihapus ${esc(new Date(i.deletedAt).toLocaleString('id-ID'))} · ${fmtBytes(i.size)}</span>
+          <span class="fileactions">
+            <button class="btn small" data-trash-restore="${esc(i.id)}">${faIcon('rotate-right', 'ic ic-inline')} Pulihkan</button>
+            <button class="btn small danger" data-trash-del="${esc(i.id)}" data-trash-name="${esc(i.name)}">${faIcon('trash', 'ic ic-inline')} Hapus permanen</button>
+          </span>
+        </div>
+      </div>`).join('') || emptyState('trash', 'Tong sampah kosong. Berkas yang dihapus dari Berkas akan muncul di sini.');
+    $('trashInfo').textContent = items.length ? items.length + ' isi · ' + fmtBytes(data.totalSize) : '';
+    $('trashEmptyBtn').classList.toggle('hidden', !items.length);
+    $('trashList').querySelectorAll('[data-trash-restore]').forEach((b) => b.onclick = async () => {
+      try {
+        const d = await api('/api/files/trash/restore', { method: 'POST', body: JSON.stringify({ id: b.dataset.trashRestore }) });
+        toast('Dipulihkan ke /' + d.path, 'success');
+        loadTrash(); loadFiles(currentPath);
+      } catch (e) { toast(e.message, 'error'); }
+    });
+    $('trashList').querySelectorAll('[data-trash-del]').forEach((b) => b.onclick = async () => {
+      if (!confirm('Hapus permanen ' + b.dataset.trashName + '? Ini tidak dapat dibatalkan.')) return;
+      try {
+        await api('/api/files/trash/delete', { method: 'POST', body: JSON.stringify({ id: b.dataset.trashDel }) });
+        toast('Dihapus permanen', 'success');
+        loadTrash();
+      } catch (e) { toast(e.message, 'error'); }
+    });
+  } catch { /* abaikan — daftar dicoba lagi saat Berkas dibuka */ }
+}
+$('trashEmptyBtn').onclick = async () => {
+  if (!confirm('Kosongkan tong sampah? Semua isinya dihapus permanen dan tidak dapat dibatalkan.')) return;
+  try {
+    const d = await api('/api/files/trash/empty', { method: 'POST', body: '{}' });
+    toast('Tong sampah dikosongkan (' + d.removed + ' isi)', 'success');
+    loadTrash();
+  } catch (e) { toast(e.message, 'error'); }
+};
 // ---------- Link Berbagi per berkas (v0.10.0) ----------
 let shareTargetPath = '';
 function openSharePanel(p) {
@@ -1049,6 +1144,23 @@ async function openEditor(p, opts = {}) {
     $('editorCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
     return true;
   } catch (e) { toast(e.message, 'error'); return false; }
+}
+
+// Buka editor lalu lompat ke baris tertentu (hasil pencarian isi v0.19.0).
+async function openEditorAtLine(p, line) {
+  const ok = await openEditor(p);
+  if (!ok) return false;
+  const ta = $('editorText');
+  const lines = ta.value.split('\n');
+  const target = Math.min(Math.max(1, Number(line) || 1), lines.length);
+  let offset = 0;
+  for (let i = 0; i < target - 1; i++) offset += lines[i].length + 1;
+  ta.focus();
+  ta.setSelectionRange(offset, offset + (lines[target - 1] || '').length);
+  const row = $('editorLines').children[target - 1];
+  if (row) $('editorSurface').scrollTop = Math.max(0, row.offsetTop - 60);
+  updateEditorStatus();
+  return true;
 }
 
 async function saveEditor() {

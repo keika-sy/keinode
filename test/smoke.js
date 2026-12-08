@@ -1089,7 +1089,7 @@ async function main() {
       check('pratinjau v0.17.0: sandbox persis allow-scripts, tanpa izin berbahaya', html.includes('sandbox="allow-scripts"') && !html.includes('allow-same-origin') && !appJs.includes('allow-same-origin') && !html.includes('allow-top-navigation') && !appJs.includes('allow-top-navigation') && !html.includes('allow-forms') && !appJs.includes('allow-forms') && html.includes('referrerpolicy="no-referrer"'));
       check('pratinjau v0.17.0: render srcdoc dari isi editor saat ini, bukan innerHTML', appJs.includes("$('editorPreviewFrame').srcdoc = $('editorText').value") && appJs.includes('function renderEditorPreview(') && appJs.includes('function setEditorPreview(') && !appJs.includes("editorPreviewFrame').innerHTML") && !appJs.includes('editorPreviewWrap\').innerHTML'));
       check('pratinjau v0.17.0: hanya HTML, reset saat ganti/tutup berkas, kontrol kode nonaktif', appJs.includes("editorState.lang === 'html'") && appJs.includes('function isEditorHtml(') && appJs.includes('function resetEditorPreview(') && appJs.includes('preview: false') && appJs.includes("$('editorFindToggle').disabled = on") && appJs.includes("$('editorWrapToggle').disabled = on") && appJs.includes("$('editorFontMinus').disabled = on") && appJs.includes("faIcon(on ? 'code' : 'eye'") && appJs.includes("' Kode' : ' Pratinjau'") && appJs.includes('aria-pressed'));
-      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.18.0');
+      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.19.0');
       // --- v0.18.0: pratinjau Markdown + gambar/PDF ---
       check('pratinjau v0.18.0: Markdown ikut tombol Pratinjau, wadah + catatan sendiri', html.includes('id="editorMarkdownPreview"') && html.includes('id="editorPreviewNote"') && appJs.includes('function isEditorMarkdown(') && appJs.includes("editorState.lang === 'markdown'") && appJs.includes('function isEditorPreviewable(') && appJs.includes('tautan atau gambar relatif mungkin tidak termuat') && html.includes('<strong>Pratinjau Markdown:</strong>'));
       check('pratinjau v0.18.0: renderer Markdown escape HTML mentah + saring URL berbahaya', appJs.includes('function renderMarkdown(') && appJs.includes('function renderMarkdownInline(') && appJs.includes('function mdSafeUrl(') && appJs.includes('/^https?:/i') && appJs.includes('/^mailto:/i') && appJs.includes('/^[a-z][a-z0-9+.-]*:/i') && appJs.includes("u.startsWith('//')") && appJs.includes('esc(text.slice(last, m.index))') && appJs.includes("esc(buf.join('\\n'))") && appJs.includes('rel="noopener noreferrer"') && !appJs.includes('renderMarkdown($(\'editorText\').value).replace'));
@@ -1555,6 +1555,170 @@ async function main() {
       check('sites v0.12.1: hapus situs D (cleanup) -> 200', r.status === 200 && r.data.ok === true, JSON.stringify(r).slice(0, 120));
       r = await req('GET', '/api/sites');
       check('sites v0.12.1: daftar kembali persis seperti sebelum blok (cleanup bersih)', r.status === 200 && Array.isArray(r.data) && JSON.stringify(r.data.map((s) => s.id).sort()) === JSON.stringify(baseIds121), JSON.stringify(r).slice(0, 120));
+    }
+
+    // --- v0.19.0: arsip (ekstrak/kompres) + pencarian isi + tong sampah ---
+    {
+      const { createZip } = require('../lib/zip');
+      const { readZip } = require('../lib/zipread');
+      const zlib = require('zlib');
+      const html19 = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      const appJs19 = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+      const serverJs19 = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+      check('v0.19.0: UI mode Isi + kartu Tong Sampah + aksi Ekstrak/Kompres + buka editor per baris',
+        ['searchModeName', 'searchModeContent', 'trashList', 'trashEmptyBtn', 'trashInfo'].every((id) => html19.includes('id="' + id + '"'))
+        && appJs19.includes('data-act="extract"') && appJs19.includes('data-act="compress"')
+        && appJs19.includes('async function openEditorAtLine(') && appJs19.includes('ke tong sampah? Masih dapat dipulihkan')
+        && html19.includes('<strong>Arsip:</strong>') && html19.includes('<strong>Pencarian isi:</strong>') && html19.includes('<strong>Tong Sampah:</strong>'));
+      check('v0.19.0: ZIP unduhan/kompres mengecualikan config/auth.json + tong sampah',
+        serverJs19.includes("path.join(CONFIG_DIR, 'auth.json')") && serverJs19.includes('trash.trashDir'));
+
+      // Ekstrak ZIP ke folder baru bernama arsip.
+      fs.writeFileSync(path.join(rootDir, 'arsip1.zip'), createZip([
+        { name: 'folder/isi.txt', data: Buffer.from('isi arsip') },
+        { name: 'akar.txt', data: Buffer.from('di akar') },
+      ]));
+      r = await req('POST', '/api/files/extract', { path: 'arsip1.zip', dest: 'folder' });
+      check('arsip v0.19.0: ekstrak ZIP ke folder baru + laporan jumlah',
+        r.status === 200 && r.data.dest === 'arsip1' && r.data.extracted === 2 && r.data.skipped === 0
+        && fs.readFileSync(path.join(rootDir, 'arsip1', 'folder', 'isi.txt'), 'utf8') === 'isi arsip',
+        JSON.stringify(r).slice(0, 160));
+
+      // Zip-slip ditolak, folder tujuan baru dibersihkan.
+      fs.writeFileSync(path.join(rootDir, 'jahat.zip'), createZip([{ name: '../jahat.txt', data: Buffer.from('x') }]));
+      r = await req('POST', '/api/files/extract', { path: 'jahat.zip', dest: 'folder' });
+      check('arsip v0.19.0: zip-slip ditolak + tidak ada berkas kabur/folder sisa',
+        r.status === 400 && !fs.existsSync(path.join(tmp, 'jahat.txt')) && !fs.existsSync(path.join(rootDir, 'jahat')),
+        'status=' + r.status);
+
+      // Entri symlink ZIP dilewati (mode unix di central directory dipatch).
+      const linkZip = Buffer.from(createZip([
+        { name: 'biasa.txt', data: Buffer.from('biasa') },
+        { name: 'tautan.txt', data: Buffer.from('/etc/passwd') },
+      ]));
+      let cdAt = linkZip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+      cdAt = linkZip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]), cdAt + 4);
+      linkZip.writeUInt32LE((0o120777 << 16) >>> 0, cdAt + 38);
+      fs.writeFileSync(path.join(rootDir, 'tautan.zip'), linkZip);
+      r = await req('POST', '/api/files/extract', { path: 'tautan.zip', dest: 'folder' });
+      check('arsip v0.19.0: entri symlink ZIP dilewati + dihitung',
+        r.status === 200 && r.data.extracted === 1 && r.data.skipped === 1
+        && !fs.existsSync(path.join(rootDir, 'tautan', 'tautan.txt')),
+        JSON.stringify(r).slice(0, 160));
+
+      // TAR.GZ tulisan tangan: berkas + hardlink (dilewati).
+      const tarEntry = (name, data, type = '0') => {
+        const buf = Buffer.alloc(512 + Math.ceil(data.length / 512) * 512);
+        buf.write(name, 0, 100, 'utf8');
+        buf.write('0000644\0', 100, 8, 'ascii');
+        buf.write(data.length.toString(8).padStart(11, '0') + '\0', 124, 12, 'ascii');
+        buf.write('00000000000\0', 136, 12, 'ascii');
+        buf[156] = type.charCodeAt(0);
+        buf.write('ustar\0', 257, 6, 'ascii');
+        data.copy(buf, 512);
+        return buf;
+      };
+      const tarBuf = Buffer.concat([
+        tarEntry('folder/halo.txt', Buffer.from('halo tar')),
+        tarEntry('tautan-keras', Buffer.alloc(0), '1'),
+        Buffer.alloc(1024),
+      ]);
+      fs.writeFileSync(path.join(rootDir, 'buat.tar.gz'), zlib.gzipSync(tarBuf));
+      r = await req('POST', '/api/files/extract', { path: 'buat.tar.gz', dest: 'folder' });
+      check('arsip v0.19.0: ekstrak TAR.GZ + hardlink dilewati',
+        r.status === 200 && r.data.dest === 'buat' && r.data.extracted === 1 && r.data.skipped === 1
+        && fs.readFileSync(path.join(rootDir, 'buat', 'folder', 'halo.txt'), 'utf8') === 'halo tar',
+        JSON.stringify(r).slice(0, 160));
+      const tarJahat = zlib.gzipSync(Buffer.concat([tarEntry('../jahat2.txt', Buffer.from('x')), Buffer.alloc(1024)]));
+      fs.writeFileSync(path.join(rootDir, 'jahat.tar.gz'), tarJahat);
+      r = await req('POST', '/api/files/extract', { path: 'jahat.tar.gz', dest: 'folder' });
+      check('arsip v0.19.0: traversal TAR ditolak', r.status === 400 && !fs.existsSync(path.join(tmp, 'jahat2.txt')), 'status=' + r.status);
+
+      // Kompres folder -> ZIP valid di sampingnya + tabrakan nama berakhiran.
+      fs.mkdirSync(path.join(rootDir, 'kompresku'), { recursive: true });
+      fs.writeFileSync(path.join(rootDir, 'kompresku', 'a.txt'), 'aaa');
+      r = await req('POST', '/api/files/compress', { path: 'kompresku' });
+      const zipNames = r.status === 200 ? readZip(fs.readFileSync(path.join(rootDir, 'kompresku.zip'))).map((e) => e.name) : [];
+      const rCompress2 = await req('POST', '/api/files/compress', { path: 'kompresku' });
+      check('arsip v0.19.0: kompres folder jadi ZIP valid + tabrakan nama berakhiran (1)',
+        r.status === 200 && r.data.path === 'kompresku.zip' && zipNames.includes('kompresku/a.txt')
+        && rCompress2.status === 200 && rCompress2.data.path === 'kompresku (1).zip',
+        JSON.stringify([r.data, rCompress2.data]).slice(0, 200));
+
+      // Pencarian isi: cocok per baris, lewati node_modules/data/biner.
+      fs.mkdirSync(path.join(rootDir, 'grepku', 'node_modules'), { recursive: true });
+      fs.mkdirSync(path.join(rootDir, 'grepku', 'data'), { recursive: true });
+      fs.writeFileSync(path.join(rootDir, 'grepku', 'kode.js'), 'baris satu\nconst x = "NeedleXYZ";\nbaris tiga\n');
+      fs.writeFileSync(path.join(rootDir, 'grepku', 'node_modules', 'skip.js'), 'NeedleXYZ di node_modules\n');
+      fs.writeFileSync(path.join(rootDir, 'grepku', 'data', 'skip.txt'), 'NeedleXYZ di data\n');
+      fs.writeFileSync(path.join(rootDir, 'grepku', 'biner.txt'), Buffer.concat([Buffer.from('NeedleXYZ'), Buffer.from([0]), Buffer.from('biner')]));
+      r = await req('GET', '/api/files/search-content?q=needlexyz&path=grepku');
+      check('grep v0.19.0: isi ditemukan per baris + node_modules/data/biner dilewati',
+        r.status === 200 && r.data.matches.length === 1 && r.data.matches[0].path === 'grepku/kode.js'
+        && r.data.matches[0].line === 2 && r.data.matches[0].snippet.includes('NeedleXYZ')
+        && r.data.scanned >= 1 && r.data.skipped >= 1,
+        JSON.stringify(r.data).slice(0, 220));
+
+      // Tong sampah: hapus = pindah, meta tersimpan, backup tidak memuatnya.
+      fs.writeFileSync(path.join(rootDir, 'sampahku.txt'), 'isi sampah');
+      r = await req('POST', '/api/files/delete', { path: 'sampahku.txt' });
+      const trashId = r.data.trashId;
+      const rTrashList = await req('GET', '/api/files/trash');
+      check('tong sampah v0.19.0: hapus memindah + meta.json + daftar',
+        r.status === 200 && !!trashId && !fs.existsSync(path.join(rootDir, 'sampahku.txt'))
+        && fs.existsSync(path.join(dataDir, 'trash', trashId, 'meta.json'))
+        && rTrashList.data.items.some((i) => i.id === trashId && i.originalPath === 'sampahku.txt'),
+        JSON.stringify(r.data).slice(0, 160));
+      const backupRes = await fetch(BASE + '/api/backup/download', { headers: { Cookie: cookie } });
+      const backupNames = readZip(Buffer.from(await backupRes.arrayBuffer())).map((e) => e.name);
+      check('tong sampah v0.19.0: Backup Lengkap tidak memuat data/trash',
+        backupRes.status === 200 && !backupNames.some((n) => n.startsWith('data/trash/')));
+
+      // Pulihkan dengan tabrakan nama -> akhiran (1), isi asli utuh.
+      fs.writeFileSync(path.join(rootDir, 'sampahku.txt'), 'pengganti');
+      r = await req('POST', '/api/files/trash/restore', { id: trashId });
+      check('tong sampah v0.19.0: pulihkan tabrakan nama berakhiran (1)',
+        r.status === 200 && r.data.path === 'sampahku (1).txt'
+        && fs.readFileSync(path.join(rootDir, 'sampahku (1).txt'), 'utf8') === 'isi sampah'
+        && fs.readFileSync(path.join(rootDir, 'sampahku.txt'), 'utf8') === 'pengganti',
+        JSON.stringify(r.data).slice(0, 160));
+
+      // Hapus permanen + kosongkan.
+      fs.writeFileSync(path.join(rootDir, 'permanen.txt'), 'x');
+      const rDelPerm = await req('POST', '/api/files/delete', { path: 'permanen.txt' });
+      r = await req('POST', '/api/files/trash/delete', { id: rDelPerm.data.trashId });
+      const rAfterPerm = await req('GET', '/api/files/trash');
+      check('tong sampah v0.19.0: hapus permanen hanya isi tong sampah',
+        r.status === 200 && !rAfterPerm.data.items.some((i) => i.id === rDelPerm.data.trashId)
+        && !fs.existsSync(path.join(dataDir, 'trash', rDelPerm.data.trashId)));
+      fs.writeFileSync(path.join(rootDir, 'kosongkan.txt'), 'x');
+      await req('POST', '/api/files/delete', { path: 'kosongkan.txt' });
+      r = await req('POST', '/api/files/trash/empty', {});
+      const rAfterEmpty = await req('GET', '/api/files/trash');
+      check('tong sampah v0.19.0: kosongkan menghapus semua isi',
+        r.status === 200 && r.data.removed >= 1 && rAfterEmpty.data.items.length === 0,
+        JSON.stringify(r.data).slice(0, 120));
+
+      // Isi berumur >30 hari dibersihkan otomatis saat daftar diminta.
+      const oldDir = path.join(dataDir, 'trash', 'lama12345');
+      fs.mkdirSync(oldDir, { recursive: true });
+      fs.writeFileSync(path.join(oldDir, 'payload'), 'lama');
+      fs.writeFileSync(path.join(oldDir, 'meta.json'), JSON.stringify({
+        id: 'lama12345', originalPath: 'lama.txt', name: 'lama.txt',
+        deletedAt: new Date(Date.now() - 31 * 24 * 3600 * 1000).toISOString(), size: 4, isDir: false,
+      }));
+      r = await req('GET', '/api/files/trash');
+      check('tong sampah v0.19.0: isi >30 hari dibersihkan otomatis',
+        r.status === 200 && !r.data.items.some((i) => i.id === 'lama12345') && !fs.existsSync(oldDir));
+
+      // Wajib login.
+      const noAuthTrash = await fetch(BASE + '/api/files/trash');
+      const noAuthExtract = await fetch(BASE + '/api/files/extract', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: 'arsip1.zip' }),
+      });
+      check('v0.19.0: endpoint tong sampah/ekstrak wajib login',
+        noAuthTrash.status === 401 && noAuthExtract.status === 401,
+        `trash=${noAuthTrash.status} extract=${noAuthExtract.status}`);
     }
 
     // --- v0.11.4 (audit N1a): shutdown rapi menghentikan proses managed ---
