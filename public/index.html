@@ -200,6 +200,8 @@
       </div>
       <div class="row editor-tools">
         <button id="editorFindToggle" class="btn small" aria-expanded="false" aria-controls="editorFindBar"><i data-fa="magnifying-glass" class="ic ic-inline"></i> Cari/Ganti</button>
+        <button id="editorPreviewToggle" class="btn small hidden" aria-pressed="false" aria-controls="editorPreviewWrap"><i data-fa="eye" class="ic ic-inline"></i> Pratinjau</button>
+        <button id="editorPreviewReload" class="btn small hidden" aria-label="Muat ulang pratinjau"><i data-fa="rotate-right" class="ic ic-inline"></i> Muat ulang</button>
         <button id="editorWrapToggle" class="btn small active" aria-pressed="true">Bungkus baris</button>
         <button id="editorFontMinus" class="btn small" aria-label="Perkecil font editor">A−</button>
         <button id="editorFontPlus" class="btn small" aria-label="Perbesar font editor">A+</button>
@@ -220,6 +222,10 @@
       <div id="editorSurface" class="editor-surface editor-wrap">
         <div id="editorLines" class="editor-lines" aria-hidden="true"></div>
         <textarea id="editorText" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Isi berkas"></textarea>
+      </div>
+      <div id="editorPreviewWrap" class="editor-preview-wrap hidden">
+        <iframe id="editorPreviewFrame" class="editor-preview-frame" title="Pratinjau HTML" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+        <p class="editor-preview-note muted">CSS/JS inline dan CDN jalan; berkas relatif (mis. style.css, gambar lokal) tidak termuat — pakai Hosting untuk situs lengkap.</p>
       </div>
       <div class="editor-statusbar">
         <span id="editorStatusPos">Baris 1, Kolom 1</span>
@@ -577,6 +583,7 @@
       <div class="help-body">
         <p>Semua berkas dibatasi di folder utama Berkas; lokasi <code>..</code> dan symlink yang keluar ditolak. Kamu dapat mengunggah banyak berkas, mengunduh ZIP, mencari berkas, mengedit teks, dan membuka Galeri.</p>
         <p><strong>Editor kode:</strong> ketuk nama berkas atau tombol Edit untuk membuka editor dengan nomor baris dan sorotan sintaks JavaScript/TypeScript, JSON, HTML, CSS, Python, Bash, YAML, Markdown, dan env. Tombol <strong>Berkas Baru</strong> membuat berkas kosong di folder yang sedang dibuka; nama yang sudah ada ditolak dan tidak pernah ditimpa.</p>
+        <p><strong>Pratinjau HTML:</strong> untuk berkas <code>.html</code>/<code>.htm</code>, tombol <strong>Pratinjau</strong> merender isi editor saat ini, termasuk perubahan yang belum disimpan; tombol <strong>Kode</strong> kembali ke editor dan <strong>Muat ulang</strong> merender ulang. Pratinjau berjalan terisolasi (sandbox) sehingga script di dalamnya tidak dapat mengakses sesi atau API KeiNode. CSS/JS inline dan CDN jalan, tetapi berkas relatif seperti <code>style.css</code> atau gambar lokal tidak termuat — pakai Hosting untuk situs lengkap.</p>
         <p><strong>Pintasan editor:</strong> <code>Ctrl/Cmd+S</code> untuk menyimpan, <code>Ctrl/Cmd+F</code> untuk cari/ganti, <code>Tab</code>/<code>Shift+Tab</code> untuk indentasi, dan Enter untuk menjaga indentasi. Kurung dan kutip tertutup otomatis. Toolbar juga menyediakan Bungkus baris, ukuran font A−/A+, dan Layar penuh; bilah status menunjukkan baris/kolom, bahasa, dan status simpan.</p>
         <p><strong>Batas dan konflik:</strong> batas ukuran editor 512 KB. Berkas lebih dari 200 KB atau 6.000 baris ditampilkan polos tanpa sorotan agar tetap responsif. Jika berkas berubah sejak dibuka, Simpan ditolak agar perubahan lain tidak tertimpa; salin isi editor bila perlu, lalu buka ulang berkasnya. Perubahan yang belum disimpan selalu dimintai konfirmasi sebelum editor ditutup atau berkas lain dibuka.</p>
         <p><strong>Link Berbagi:</strong> tombol Bagikan membuat link publik dengan masa berlaku dan batas unduhan pilihan. Link hanya bekerja saat KeiNode dapat dijangkau pembuka dan dapat dicabut kapan pun.</p>

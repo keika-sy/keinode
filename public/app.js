@@ -516,7 +516,7 @@ $('zipCurrentBtn').onclick = () => { location.href = '/api/files/zip?path=' + en
 const editorState = {
   open: false, path: '', lang: 'text', langLabel: 'Teks biasa',
   savedContent: '', mtimeMs: null, size: 0, dirty: false,
-  wrap: true, fontSize: 13, fullscreen: false, plainLarge: false,
+  wrap: true, fontSize: 13, fullscreen: false, plainLarge: false, preview: false,
   findMatches: [], findIndex: -1, findCase: false,
 };
 let editorRenderTimer = null;
@@ -713,7 +713,8 @@ function updateEditorStatus() {
     `${totalLines} baris · ${ta.value.length} karakter · ${editorState.langLabel} · ` +
     `${editorState.dirty ? 'Belum disimpan' : 'Tersimpan'} · Font ${editorState.fontSize}px · ` +
     `Bungkus baris ${editorState.wrap ? 'aktif' : 'mati'}` +
-    (editorState.plainLarge ? ' · sorotan dimatikan (berkas besar)' : '');
+    (editorState.plainLarge ? ' · sorotan dimatikan (berkas besar)' : '') +
+    (editorState.preview ? ' · Pratinjau' : '');
   const badge = $('editorDirty');
   badge.textContent = editorState.dirty ? 'Belum disimpan' : 'Tersimpan';
   badge.className = 'badge ' + (editorState.dirty ? 'manual' : 'running');
@@ -725,6 +726,7 @@ function syncEditorLayout() {
   ta.style.width = editorState.wrap ? '' : Math.max(0, linesEl.scrollWidth - 52) + 'px';
 }
 function renderEditorHighlight() {
+  if (editorState.preview) return; // permukaan kode tersembunyi; tata letak dijaga
   const surface = $('editorSurface');
   const keepTop = surface.scrollTop; const keepLeft = surface.scrollLeft;
   const lineHtml = highlightToLineHtml($('editorText').value, editorState.lang, editorState.plainLarge);
@@ -749,6 +751,58 @@ function confirmDiscardEditor() {
     confirm('Ada perubahan yang belum disimpan di editor. Buang perubahan itu?');
 }
 
+// ---------- Pratinjau HTML (v0.17.0) ----------
+// Hanya untuk berkas .html/.htm. Isi editor saat ini (termasuk yang belum
+// disimpan) dirender lewat srcdoc ke iframe sandbox="allow-scripts" SAJA:
+// tanpa izin origin sama, script pratinjau berjalan di origin buram dan
+// tidak bisa menyentuh sesi/API KeiNode. Berkas relatif tidak termuat.
+function isEditorHtml() { return editorState.lang === 'html'; }
+function renderEditorPreview() {
+  $('editorPreviewFrame').srcdoc = $('editorText').value;
+}
+function syncEditorPreviewUI() {
+  const html = isEditorHtml();
+  const on = html && editorState.preview;
+  editorState.preview = on;
+  const btn = $('editorPreviewToggle');
+  btn.classList.toggle('hidden', !html);
+  btn.classList.toggle('active', on);
+  btn.setAttribute('aria-pressed', String(on));
+  btn.innerHTML = faIcon(on ? 'code' : 'eye', 'ic ic-inline') + (on ? ' Kode' : ' Pratinjau');
+  $('editorPreviewReload').classList.toggle('hidden', !on);
+  $('editorSurface').classList.toggle('hidden', on);
+  $('editorPreviewWrap').classList.toggle('hidden', !on);
+  // Kontrol kode tidak relevan saat pratinjau: nonaktifkan konsisten.
+  $('editorFindToggle').disabled = on;
+  $('editorWrapToggle').disabled = on;
+  $('editorFontMinus').disabled = on;
+  $('editorFontPlus').disabled = on;
+  if (on) setEditorFindOpen(false);
+}
+function setEditorPreview(on) {
+  if (on && !isEditorHtml()) return;
+  editorState.preview = !!on;
+  syncEditorPreviewUI();
+  if (editorState.preview) renderEditorPreview();
+  else {
+    $('editorPreviewFrame').srcdoc = ''; // hentikan script pratinjau
+    renderEditorHighlight();
+  }
+  updateEditorStatus();
+}
+function resetEditorPreview() {
+  editorState.preview = false;
+  $('editorPreviewFrame').srcdoc = '';
+  syncEditorPreviewUI();
+}
+$('editorPreviewToggle').onclick = () => setEditorPreview(!editorState.preview);
+$('editorPreviewReload').onclick = () => {
+  if (!editorState.preview) return;
+  // Kosongkan dulu supaya nilai srcdoc yang sama tetap dirender ulang.
+  $('editorPreviewFrame').srcdoc = '';
+  requestAnimationFrame(() => { if (editorState.preview) renderEditorPreview(); });
+};
+
 async function openEditor(p, opts = {}) {
   if (!opts.skipDirtyConfirm && !confirmDiscardEditor()) return false;
   try {
@@ -760,12 +814,13 @@ async function openEditor(p, opts = {}) {
       open: true, path: d.path, lang, langLabel,
       savedContent: d.content, mtimeMs: d.mtimeMs, size: d.size, dirty: false,
       plainLarge: d.content.length > 200 * 1024 || lineCount > 6000,
-      findMatches: [], findIndex: -1,
+      findMatches: [], findIndex: -1, preview: false,
     });
     $('editorName').textContent = d.path;
     $('editorLang').textContent = langLabel;
     $('editorText').value = d.content;
     $('editorText').setSelectionRange(0, 0);
+    resetEditorPreview(); // berkas baru selalu mulai dari tampilan kode
     editorNotice(editorState.plainLarge
       ? 'Berkas besar ditampilkan tanpa sorotan sintaks agar editor tetap responsif.'
       : '');
@@ -854,6 +909,7 @@ $('editorFullscreenToggle').onclick = () => setEditorFullscreen(!editorState.ful
 $('editorClose').onclick = async () => {
   if (!confirmDiscardEditor()) return;
   if (editorState.fullscreen) await setEditorFullscreen(false);
+  resetEditorPreview();
   editorState.open = false; editorState.dirty = false;
   $('editorCard').classList.add('hidden');
 };
@@ -872,6 +928,7 @@ $('newFileBtn').onclick = async () => {
 };
 
 $('editorWrapToggle').onclick = () => {
+  if (editorState.preview) return;
   editorState.wrap = !editorState.wrap;
   const btn = $('editorWrapToggle');
   btn.classList.toggle('active', editorState.wrap);
@@ -882,6 +939,7 @@ $('editorWrapToggle').onclick = () => {
   updateEditorStatus();
 };
 function setEditorFontSize(px) {
+  if (editorState.preview) return;
   editorState.fontSize = Math.min(20, Math.max(11, px));
   $('editorCard').style.setProperty('--editor-font-size', editorState.fontSize + 'px');
   renderEditorHighlight();
@@ -952,7 +1010,7 @@ function setEditorFindOpen(on) {
     $('editorFindInput').select();
   }
 }
-$('editorFindToggle').onclick = () => setEditorFindOpen($('editorFindBar').classList.contains('hidden'));
+$('editorFindToggle').onclick = () => { if (!editorState.preview) setEditorFindOpen($('editorFindBar').classList.contains('hidden')); };
 $('editorFindClose').onclick = () => { setEditorFindOpen(false); $('editorText').focus(); };
 $('editorFindInput').addEventListener('input', () => computeEditorFind(true));
 $('editorFindInput').addEventListener('keydown', (e) => {

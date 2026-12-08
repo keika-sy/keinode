@@ -528,6 +528,11 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
 #editorText::selection{background:var(--editor-selection);color:transparent}
 .editor-surface.editor-wrap #editorText{white-space:pre-wrap;overflow-wrap:anywhere}
 .editor-surface.editor-nowrap #editorText{white-space:pre}
+/* Pratinjau HTML: iframe terisolasi (sandbox) mengisi area yang sama
+   dengan permukaan kode; catatan jujur di bawahnya tidak menyusut. */
+.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px;animation:panelIn var(--dur-base) var(--ease-spring) backwards}
+.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0;border:2px solid var(--ink);box-shadow:var(--sh-sm);background:#fff}
+.editor-preview-note{flex:0 0 auto;margin:0}
 .editor-statusbar{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);margin-top:var(--sp-2);font-size:var(--fs-muted);line-height:1.45;color:var(--faded)}
 .editor-statusbar #editorStatusPos{font-weight:700;color:var(--ink)}
 /* Layar penuh editor: Fullscreen API sungguhan (:fullscreen, bilah alamat
@@ -541,11 +546,12 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
   padding:max(var(--sp-2),env(safe-area-inset-top)) max(var(--sp-2),env(safe-area-inset-right)) max(var(--sp-2),env(safe-area-inset-bottom)) max(var(--sp-2),env(safe-area-inset-left));
 }
 .editor-card.editor-fullscreen .editor-surface,.editor-card:fullscreen .editor-surface{flex:1 1 auto;height:auto;min-height:0;max-height:none}
+.editor-card.editor-fullscreen .editor-preview-wrap,.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}
 /* Baris kontrol tidak boleh menyusut: overflow-x:auto pada .editor-tools dan
    overflow:hidden pada bilah status membuat ukuran minimum otomatis flex
    item jadi 0, sehingga barisnya terjepit jadi garis tipis (screenshot HP
    8 Des 2026). Hanya permukaan kode yang menyerap/menyerahkan tinggi. */
-.editor-card.editor-fullscreen>*:not(.editor-surface),.editor-card:fullscreen>*:not(.editor-surface){flex:0 0 auto}
+.editor-card.editor-fullscreen>*:not(.editor-surface):not(.editor-preview-wrap),.editor-card:fullscreen>*:not(.editor-surface):not(.editor-preview-wrap){flex:0 0 auto}
 .editor-card.editor-fullscreen #editorDirty,.editor-card:fullscreen #editorDirty{white-space:nowrap;flex:0 0 auto}
 .editor-card.editor-fullscreen .editor-toolbar,.editor-card:fullscreen .editor-toolbar{margin-bottom:var(--sp-2);flex-wrap:nowrap}
 .editor-card.editor-fullscreen #editorName,.editor-card:fullscreen #editorName{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
