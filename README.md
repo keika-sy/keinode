@@ -4,7 +4,7 @@
 
 **Mini-server pribadi untuk HP Android — ubah ponselmu jadi personal cloud kecil, langsung dari Termux.**
 
-[![Version](https://img.shields.io/badge/version-0.16.4-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
+[![Version](https://img.shields.io/badge/version-0.16.5-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
 [![License](https://img.shields.io/badge/license-MIT-FF90E8?style=for-the-badge&labelColor=17140f)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-built--in_only-339933?style=for-the-badge&labelColor=17140f&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-00C2A8?style=for-the-badge&labelColor=17140f)](package.json)
@@ -52,8 +52,17 @@ Server yang bisa menjalankan perintah, membaca berkas, dan membuka akses jaringa
 ## Changelog
 
 <details>
-<summary><b>Riwayat versi lengkap (v0.1.0 – v0.16.4)</b> — klik untuk membuka</summary>
+<summary><b>Riwayat versi lengkap (v0.1.0 – v0.16.5)</b> — klik untuk membuka</summary>
 
+
+### v0.16.5
+
+Logo resmi K-Node menggantikan logo teks:
+
+- **Simbol K-Node** — huruf K blok dengan lubang node di sambungan kedua lengannya; wordmark Archivo 900 di-outline, NODE di kotak kuning bayangan keras. Header dan drawer memakai lockup SVG, otomatis bertukar versi gelap saat tema gelap.
+- **Favicon + ikon web** — favicon SVG/ICO (K di atas kuning, tetap kelihatan di tema browser gelap), apple-touch-icon, icon 192/512, maskable, dan webmanifest (PWA) dengan theme-color kuning.
+- Server kini menyajikan MIME benar untuk PNG/ICO/webmanifest.
+- Smoke test: 317 pemeriksaan (314 sebelumnya + 3 penjaga logo/favicon).
 
 ### v0.16.4
 
@@ -500,7 +509,7 @@ keinode/
 npm test
 ```
 
-Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lalu memeriksa alur buat akun → masuk → status (termasuk field device & network) → berkas → server (termasuk persistensi flag autostart) → tunnel (tanpa auth 401; start menjawab jujur sesuai ada/tidaknya cloudflared di environment tes) → App Center (katalog per kind; start app belum terpasang ditolak; File Server Python di-start → port 8000 harus menjawab → di-stop) → pemasangan v0.11.0 (katalog installable + immich absen; status pemasangan awal; seluruh jalur validasi pemasangan: id tak dikenal, tanpa/di bawah minimum password, tahap Nextcloud tidak valid/melompat; unit extractZip anti zip-slip) → watchdog (persistensi flag, endpoint insiden, unit-test logika backoff/jendela) → riwayat (401 tanpa auth + shape) → Papan Tempel (CRUD) → Jadwal Tugas (CRUD + validasi) → wake lock (dua bentuk jawaban jujur) → Mode LAN (persistensi di settings.json) → galeri (shape + root kosong) → pencarian berkas (substring, case-insensitive, jail) → ZIP (magic `PK`, isi folder dan berkas tunggal) → restart tanpa auth (401) → aset frontend (penanganan tema `keinode-theme` + navbar melayang `floatingNav` ada di HTML) → info sistem → penampil log (3 sumber + penolakan sumber asing dan pengosongan log non-server) → export backup (kunci data + definisi-saja) → hapus riwayat → aset ikon Font Awesome (tersaji, tanpa emoji folder/berkas) → shape baterai (dua panggilan status berurutan + `getBattery()` dua kali, bentuk jujur di semua environment) → aset vendor xterm.js (tersaji, direferensikan HTML, renderer lama hilang) → ganti password → terminal WebSocket (upgrade tanpa auth ditolak 401; dengan auth, perintah `echo` harus kembali lewat frame WS; pesan resize JSON tidak merusak sesi; input diawali `{` non-JSON tetap diteruskan) → keluar semua sesi (sesi lama 401, masuk lagi, sesi baru berfungsi) → konsistensi desain v0.15.1 (header satu baris, view header 10 view, id unik, target 44px/dock sama lebar, semantik warna, glosarium) → editor kode v0.16.0 (buat berkas eksklusif, konflik simpan, struktur/tokenizer/perilaku editor) → microcopy v0.16.1 (kebocoran internal, glosarium, deskripsi, status, peringatan) → animasi v0.16.2 (token gerak, keyframes view/sheet/panel/galeri/badge, kurangi gerak) → layar penuh editor v0.16.3 (Fullscreen API + cadangan overlay, sinkronisasi keadaan, toolbar padat) → v0.16.4 (baris kontrol layar penuh tidak terjepit). Total 314 pemeriksaan.
+Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lalu memeriksa alur buat akun → masuk → status (termasuk field device & network) → berkas → server (termasuk persistensi flag autostart) → tunnel (tanpa auth 401; start menjawab jujur sesuai ada/tidaknya cloudflared di environment tes) → App Center (katalog per kind; start app belum terpasang ditolak; File Server Python di-start → port 8000 harus menjawab → di-stop) → pemasangan v0.11.0 (katalog installable + immich absen; status pemasangan awal; seluruh jalur validasi pemasangan: id tak dikenal, tanpa/di bawah minimum password, tahap Nextcloud tidak valid/melompat; unit extractZip anti zip-slip) → watchdog (persistensi flag, endpoint insiden, unit-test logika backoff/jendela) → riwayat (401 tanpa auth + shape) → Papan Tempel (CRUD) → Jadwal Tugas (CRUD + validasi) → wake lock (dua bentuk jawaban jujur) → Mode LAN (persistensi di settings.json) → galeri (shape + root kosong) → pencarian berkas (substring, case-insensitive, jail) → ZIP (magic `PK`, isi folder dan berkas tunggal) → restart tanpa auth (401) → aset frontend (penanganan tema `keinode-theme` + navbar melayang `floatingNav` ada di HTML) → info sistem → penampil log (3 sumber + penolakan sumber asing dan pengosongan log non-server) → export backup (kunci data + definisi-saja) → hapus riwayat → aset ikon Font Awesome (tersaji, tanpa emoji folder/berkas) → shape baterai (dua panggilan status berurutan + `getBattery()` dua kali, bentuk jujur di semua environment) → aset vendor xterm.js (tersaji, direferensikan HTML, renderer lama hilang) → ganti password → terminal WebSocket (upgrade tanpa auth ditolak 401; dengan auth, perintah `echo` harus kembali lewat frame WS; pesan resize JSON tidak merusak sesi; input diawali `{` non-JSON tetap diteruskan) → keluar semua sesi (sesi lama 401, masuk lagi, sesi baru berfungsi) → konsistensi desain v0.15.1 (header satu baris, view header 10 view, id unik, target 44px/dock sama lebar, semantik warna, glosarium) → editor kode v0.16.0 (buat berkas eksklusif, konflik simpan, struktur/tokenizer/perilaku editor) → microcopy v0.16.1 (kebocoran internal, glosarium, deskripsi, status, peringatan) → animasi v0.16.2 (token gerak, keyframes view/sheet/panel/galeri/badge, kurangi gerak) → layar penuh editor v0.16.3 (Fullscreen API + cadangan overlay, sinkronisasi keadaan, toolbar padat) → v0.16.4 (baris kontrol layar penuh tidak terjepit) → logo K-Node v0.16.5 (lockup SVG terang/gelap, favicon, ikon web, MIME aset). Total 317 pemeriksaan.
 
 ---
 
@@ -531,6 +540,7 @@ Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lal
 - [x] **v0.16.2** — Animasi: sistem gerak token durasi/easing, masuk view berurutan, sheet/drawer/panel/galeri/toast beranimasi, kurangi gerak dihormati
 - [x] **v0.16.3** — Layar penuh editor sungguhan: Fullscreen API + cadangan overlay, toolbar padat, sinkronisasi keluar sistem
 - [x] **v0.16.4** — Baris alat/bilah status editor layar penuh tidak terjepit (flex none)
+- [x] **v0.16.5** — Logo resmi K-Node: lockup SVG terang/gelap, favicon, ikon web/PWA
 
 ### Berikutnya
 

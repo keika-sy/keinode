@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>KeiNode</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta name="theme-color" content="#FFC900">
 <script>
   // Terapkan tema SEBELUM paint pertama supaya tidak ada kedipan terang->gelap.
   try { document.documentElement.dataset.theme = localStorage.getItem('keinode-theme') || 'light'; } catch (e) { document.documentElement.dataset.theme = 'light'; }
@@ -17,7 +22,7 @@
 <header class="topbar">
   <div class="top-left">
     <button id="menuBtn" class="btn small iconbtn hidden" title="Menu navigasi" aria-label="Buka menu navigasi"><i data-fa="bars" class="ic"></i></button>
-    <div class="logo">KEI<span>NODE</span></div>
+    <div class="logo"><img class="logo-light" src="logo.svg" alt="KeiNode"><img class="logo-dark" src="logo-dark.svg" alt="" aria-hidden="true"></div>
   </div>
   <div class="top-actions">
     <button id="helpBtn" class="btn small iconbtn hidden" title="Bantuan" aria-label="Bantuan"><i data-fa="circle-question" class="ic"></i></button>
@@ -729,7 +734,7 @@ rm config/auth.json
   <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
   <aside id="navDrawer" class="drawer" aria-hidden="true" aria-label="Menu navigasi lengkap">
     <div class="drawer-head">
-      <div class="logo">KEI<span>NODE</span></div>
+      <div class="logo"><img class="logo-light" src="logo.svg" alt="KeiNode"><img class="logo-dark" src="logo-dark.svg" alt="" aria-hidden="true"></div>
       <button id="drawerClose" class="btn small iconbtn" title="Tutup menu" aria-label="Tutup menu"><i data-fa="xmark" class="ic"></i></button>
     </div>
     <nav class="drawer-list">
