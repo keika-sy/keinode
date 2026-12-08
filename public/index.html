@@ -111,7 +111,8 @@
     </div>
     <div class="card term-card">
       <div id="termWrap" class="term-wrap">
-      <div id="termScreen" class="term-screen"></div>
+      <div id="termTabs" class="term-tabs" role="tablist" aria-label="Tab terminal"></div>
+      <div id="termScreens"></div>
       <div id="termKeys" class="term-keys">
         <button class="tkey" data-k="esc">Esc</button>
         <button class="tkey" data-k="tab">Tab</button>
@@ -150,7 +151,7 @@
         <button id="termHelpToggle" class="term-help-toggle" type="button" aria-expanded="false" aria-controls="termHelp">Bantuan</button>
       </div>
       <div id="termHelp" class="term-help hidden">
-        <p class="muted">Ketuk terminal untuk membuka keyboard. Ctrl dan Alt ditekan sekali, lalu ketik hurufnya. Salin memerlukan teks terpilih; Tempel memerlukan izin browser.</p>
+        <p class="muted">Ketuk terminal untuk membuka keyboard. Ctrl dan Alt ditekan sekali, lalu ketik hurufnya. Salin memerlukan teks terpilih; Tempel memerlukan izin browser. Tombol + membuka tab terminal baru (maksimal 5); tiap tab shell-nya sendiri.</p>
       </div>
       </div>
     </div>
@@ -527,6 +528,23 @@
         <button id="setLanCopy" class="btn small">Salin alamat</button>
       </div>
       <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Perangkat lain di WiFi yang sama dapat membuka halaman masuk. Perubahan berlaku setelah KeiNode dijalankan ulang.</p>
+      <h4>Cek Kesehatan Layanan</h4>
+      <label>Interval cek kesehatan
+        <select id="healthIntervalSel">
+          <option value="0">Mati</option>
+          <option value="30">30 detik</option>
+          <option value="60">1 menit</option>
+          <option value="120">2 menit</option>
+          <option value="300">5 menit</option>
+        </select>
+      </label>
+      <p class="muted">Server dan situs yang berjalan diperiksa lewat alamat lokalnya. Tombol Cek sekarang di kartu tetap bisa dipakai saat interval mati.</p>
+      <h4>Notifikasi Termux</h4>
+      <div class="row">
+        <button id="notifyToggle" class="btn small">Notifikasi: Memuat…</button>
+        <span id="notifyState" class="muted">Memuat…</span>
+      </div>
+      <p class="muted">Kejadian penting (server berhenti, Watchdog, backup, layanan bermasalah/sehat lagi) dikirim sebagai notifikasi Android bila Termux:API terpasang.</p>
     </div>
     <div class="card">
       <h3><i data-fa="hard-drive" class="ic ic-inline"></i> Data</h3>
@@ -629,6 +647,7 @@
         <p><strong>Variabel lingkungan:</strong> tulis <code>KEY=VALUE</code> per baris. Nilainya <strong>tidak ditampilkan lagi</strong> setelah disimpan karena dapat berisi rahasia.</p>
         <p><strong>Batas RAM lunak:</strong> KeiNode memantau pemakaian dan mencatat insiden atau menjalankan ulang server. Batas ini tidak dipaksakan oleh Android.</p>
         <p><strong>Autostart dan Watchdog:</strong> Autostart menyalakan server bersama KeiNode. Watchdog menjalankan ulang server yang berhenti sendiri, maksimal 5 kali per 10 menit.</p>
+        <p><strong>Kesehatan layanan:</strong> server yang port-nya diketahui (variabel <code>PORT</code> atau argumen <code>--port</code>) diperiksa berkala lewat alamat lokalnya. Badge <em>Sehat</em> berarti menjawab HTTP 2xx/3xx; <em>Bermasalah</em> berarti kode lain, tidak menjawab, atau koneksi ditolak. Ketuk <em>Cek sekarang</em> untuk memeriksa saat itu juga; intervalnya diatur di Pengaturan.</p>
       </div>
     </details>
 
@@ -637,6 +656,7 @@
       <div class="help-body">
         <p>Hanya <strong>situs statis</strong> HTML/CSS/JS. Folder situs harus berisi <code>index.html</code>.</p>
         <p>Kosongkan Port untuk memilih otomatis (8100–8199). Port pilihan harus bebas dan bukan port layanan KeiNode. Menghapus situs <strong>tidak</strong> menghapus foldernya. Aktifkan Mode LAN sebelum menyalakan situs agar perangkat lain dapat membukanya.</p>
+        <p>Situs yang berjalan juga ikut cek kesehatan berkala (badge Sehat/Bermasalah di kartunya, tombol <em>Cek sekarang</em> untuk cek manual).</p>
       </div>
     </details>
 
@@ -657,6 +677,7 @@
       <summary><i data-fa="terminal" class="ic ic-inline"></i> Terminal</summary>
       <div class="help-body">
         <p>Ketuk <em>Hubungkan</em>, lalu ketuk terminal untuk membuka keyboard. Aplikasi layar penuh seperti vim dan nano didukung.</p>
+        <p>Tombol <strong>+</strong> membuka tab terminal baru — maksimal 5 tab, tiap tab shell dan riwayat layarnya sendiri. Menutup tab yang tersambung meminta konfirmasi dan mengakhiri shell-nya. Beralih tab tidak memutus tab lain.</p>
         <p>Tombol di bawah terminal menyediakan Esc, Tab, panah, dan simbol. <strong>Ctrl dan Alt</strong> ditekan sekali lalu diikuti huruf. Sesi tidak dibatasi waktu.</p>
       </div>
     </details>
@@ -699,6 +720,7 @@
       <summary><i data-fa="gear" class="ic ic-inline"></i> Pengaturan &amp; Akun</summary>
       <div class="help-body">
         <p>Ganti password, atur Mode LAN dan backup, hapus riwayat atau catatan, dan keluar dari semua sesi. Mengganti password memutuskan sesi lain.</p>
+        <p><strong>Cek kesehatan</strong> mengatur seberapa sering server dan situs yang berjalan diperiksa (bisa dimatikan; cek manual tetap ada). <strong>Notifikasi Termux</strong> mengirim kejadian penting sebagai notifikasi Android bila Termux:API terpasang; bila tidak terdeteksi, pengaturannya jujur menuliskannya dan tidak ada yang dikirim.</p>
       </div>
     </details>
 

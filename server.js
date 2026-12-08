@@ -23,6 +23,8 @@ const { createInstaller } = require('./lib/installer');
 const { createSites } = require('./lib/sites');
 const { createServerBackups } = require('./lib/serverbackups');
 const { createTrash } = require('./lib/trash');
+const { createHealth } = require('./lib/health');
+const { createNotifier } = require('./lib/notify');
 const { archiveKind, archiveBaseName, extractArchive, MAX_ARCHIVE_BYTES } = require('./lib/archive');
 const { spawn, execFile } = require('child_process');
 const PKG = require('./package.json');
@@ -67,7 +69,24 @@ const HOST = process.env.KEINODE_HOST || (settings.get().lanMode ? '0.0.0.0' : '
 
 const auth = createAuth(CONFIG_DIR);
 const files = createFiles(ROOT_DIR);
-const processes = createProcesses(DATA_DIR, ROOT_DIR);
+// Notifikasi Termux (v0.20.0): bawaan aktif, diam bila termux-notification
+// tidak ada. Kegagalan kirim dicatat ke log insiden (processes dibuat
+// sesudahnya — closure membaca variabelnya saat kejadian benar-benar ada).
+let processes = null;
+const notifier = createNotifier({
+  getEnabled: () => settings.get().notificationsEnabled,
+  onError: (key, err) => {
+    console.log(`[notifikasi] gagal mengirim (${key}): ${err.message}`);
+    if (processes) processes.addIncident('keinode', 'notify-failed', `Notifikasi Termux gagal dikirim: ${err.message}`);
+  },
+});
+processes = createProcesses(DATA_DIR, ROOT_DIR, {
+  onEvent: (type, name, detail) => {
+    if (type === 'auto-restart') notifier.notify(`watchdog-restart:${name}`, `Server "${name}" dijalankan ulang otomatis oleh Watchdog.`);
+    else if (type === 'gave-up') notifier.notify(`watchdog-gave-up:${name}`, `Server "${name}" berhenti berulang kali — Watchdog berhenti mencoba.`);
+    else if (type === 'exit') notifier.notify(`server-exit:${name}`, `Server "${name}" berhenti sendiri. ${detail}.`);
+  },
+});
 const tunnel = createTunnel(PORT);
 const installer = createInstaller({ dataDir: DATA_DIR, catalogFile: path.join(__dirname, 'apps', 'catalog.json'), processes, filesRoot: files.root });
 const apps = createApps(path.join(__dirname, 'apps', 'catalog.json'), processes, installer);
@@ -110,6 +129,37 @@ const sites = createSites(DATA_DIR, {
   getLanIp: computeLanIp,
 });
 
+// Cek kesehatan layanan (v0.20.0, lib/health.js): probe HTTP loopback
+// ke Panel Server (port dari env PORT / argumen --port) dan situs
+// Hosting yang berjalan. Proses hosting-* dikecualikan dari daftar
+// server supaya situs tidak dicek dua kali. Transisi sehat<->bermasalah
+// menjadi notifikasi Termux.
+function healthTargets() {
+  const targets = [];
+  for (const d of processes.list()) {
+    if (d.name.startsWith('hosting-') || !d.port) continue;
+    targets.push({ key: `server:${d.name}`, kind: 'server', name: d.name, port: d.port, running: d.status === 'running' });
+  }
+  for (const s of sites.list()) {
+    targets.push({ key: `site:${s.id}`, kind: 'site', name: s.name, port: s.port, running: s.status === 'running' });
+  }
+  return targets;
+}
+const health = createHealth({
+  dataDir: DATA_DIR,
+  getTargets: healthTargets,
+  getIntervalSec: () => settings.get().healthIntervalSec,
+  onTransition: (target, prevStatus, entry) => {
+    if (entry.status === 'down') {
+      const why = entry.httpCode ? `HTTP ${entry.httpCode}` : entry.error === 'timeout' ? 'tidak menjawab' : 'koneksi ditolak';
+      notifier.notify(`health-down:${target.key}`, `Layanan "${target.name}" bermasalah (${why}).`);
+    } else if (entry.status === 'up') {
+      notifier.notify(`health-up:${target.key}`, `Layanan "${target.name}" sehat lagi.`);
+    }
+  },
+});
+health.start();
+
 // Backup otomatis: cek berkala (tiap jam + sekali tak lama setelah boot).
 // Jadwal dari Pengaturan (settings.backupSchedule: off|daily|weekly);
 // backup dibuat bila belum ada sama sekali atau yang terbaru sudah lebih
@@ -127,8 +177,10 @@ function maybeAutoBackup() {
   try {
     const name = backupSvc.runAutoBackup();
     console.log(`[backup] backup otomatis (${sched}) dibuat: ${name}`);
+    notifier.notify('backup-auto-ok', 'Backup otomatis selesai dibuat.');
   } catch (e) {
     console.log(`[backup] backup otomatis GAGAL: ${e.message}`);
+    notifier.notify('backup-auto-fail', `Backup otomatis gagal: ${e.message}`);
   }
   autoBackupBusy = false;
 }
@@ -316,7 +368,7 @@ function getLogLines(source, linesParam) {
     const when = new Date(i.t);
     const stamp = Number.isNaN(when.getTime()) ? 'Waktu tidak diketahui' : when.toLocaleString('id-ID');
     const detail = i.detail ? i.detail.charAt(0).toUpperCase() + i.detail.slice(1) : '';
-    return `${stamp}  [${i.process}] ${{ exit: 'Berhenti', 'gave-up': 'Menyerah', 'auto-restart': 'Dijalankan ulang otomatis', 'mem-limit': 'Batas RAM' }[i.event] || 'Insiden'} — ${detail}`;
+    return `${stamp}  [${i.process}] ${{ exit: 'Berhenti', 'gave-up': 'Menyerah', 'auto-restart': 'Dijalankan ulang otomatis', 'mem-limit': 'Batas RAM', 'notify-failed': 'Notifikasi gagal' }[i.event] || 'Insiden'} — ${detail}`;
   });
   return { source, lines: inc.slice(-lines), note: inc.length ? undefined : 'Belum ada insiden tercatat.' };
 }
@@ -499,8 +551,35 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, await fn(appAct[1]));
       }
 
+      // --- Cek kesehatan + notifikasi (v0.20.0) ---
+      if (p === '/api/health' && req.method === 'GET') {
+        return sendJson(res, 200, {
+          intervalSec: settings.get().healthIntervalSec,
+          notifications: notifier.status(),
+          items: health.snapshot(),
+        });
+      }
+      if (p === '/api/health/check' && req.method === 'POST') {
+        const b = await readJson(req);
+        try {
+          if (b.key) return sendJson(res, 200, { key: b.key, health: await health.checkKey(b.key) });
+          return sendJson(res, 200, { items: await health.checkAll() });
+        } catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/health/settings' && req.method === 'POST') {
+        const b = await readJson(req);
+        if (b.intervalSec !== undefined) settings.setHealthIntervalSec(b.intervalSec);
+        if (b.notificationsEnabled !== undefined) settings.setNotificationsEnabled(b.notificationsEnabled);
+        return sendJson(res, 200, {
+          intervalSec: settings.get().healthIntervalSec,
+          notifications: notifier.status(),
+        });
+      }
+
       // --- Hosting: cPanel mini situs statis (v0.12.0, lib/sites.js) ---
-      if (p === '/api/sites' && req.method === 'GET') return sendJson(res, 200, sites.list());
+      if (p === '/api/sites' && req.method === 'GET') {
+        return sendJson(res, 200, sites.list().map((s) => ({ ...s, health: health.get(`site:${s.id}`) })));
+      }
       if (p === '/api/sites' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 201, sites.create(b)); }
       const siteCmd = p.match(/^\/api\/sites\/([0-9a-f]+)\/(start|stop)$/);
       if (siteCmd && req.method === 'POST') return sendJson(res, 200, await sites[siteCmd[2]](siteCmd[1]));
@@ -520,6 +599,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/system/restart' && req.method === 'POST') {
         sendJson(res, 200, { ok: true });
         setTimeout(async () => {
+          try { terminalSvc.closeAll(); health.stop(); } catch { /* best-effort */ }
           await stopAllManaged();
           try { tunnel.stop(); } catch { /* best-effort */ }
           try {
@@ -665,7 +745,9 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, await files.saveUpload(url.searchParams.get('path') || '', name, buf));
       }
 
-      if (p === '/api/processes' && req.method === 'GET') return sendJson(res, 200, processes.list());
+      if (p === '/api/processes' && req.method === 'GET') {
+        return sendJson(res, 200, processes.list().map((d) => ({ ...d, health: d.port && !d.name.startsWith('hosting-') ? health.get(`server:${d.name}`) : null })));
+      }
       if (p === '/api/processes' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 201, processes.register(b)); }
       if (p === '/api/processes' && req.method === 'PUT') {
         const b = await readJson(req);
@@ -711,8 +793,15 @@ const server = http.createServer(async (req, res) => {
       // lib/serverbackups.js.
       const procBackup = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/backup$/);
       if (procBackup && req.method === 'POST') {
-        try { return sendJson(res, 200, await serverBackups.create(decodeURIComponent(procBackup[1]))); }
-        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Terjadi kesalahan' }); }
+        const backupName = decodeURIComponent(procBackup[1]);
+        try {
+          const result = await serverBackups.create(backupName);
+          notifier.notify(`backup-server-ok:${backupName}`, `Backup server "${backupName}" selesai dibuat.`);
+          return sendJson(res, 200, result);
+        } catch (e) {
+          notifier.notify(`backup-server-fail:${backupName}`, `Backup server "${backupName}" gagal: ${e.message}`);
+          return sendJson(res, e.statusCode || 400, { error: e.message || 'Terjadi kesalahan' });
+        }
       }
       const procBackups = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/backups$/);
       if (procBackups && req.method === 'GET') {
@@ -821,7 +910,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 // Terminal interaktif via WebSocket di /ws/terminal (auth cookie wajib, cek di lib/terminal.js).
-attachTerminal(server, { auth, rootDir: files.root });
+const terminalSvc = attachTerminal(server, { auth, rootDir: files.root });
 
 // --- Shutdown rapi (v0.11.4, audit N1) ---
 // Hentikan SEMUA proses managed yang sedang jalan lewat stop() yang
@@ -846,6 +935,7 @@ async function shutdownServer() {
   // Matikan juga proses tunnel (best-effort) supaya tidak ada
   // cloudflared yatim yang tetap membuka akses publik.
   try { tunnel.stop(); } catch { /* abaikan */ }
+  try { terminalSvc.closeAll(); health.stop(); } catch { /* abaikan */ }
   try { history.stop(); scheduler.stop(); clearInterval(autoBackupTimer); clearTimeout(autoBackupFirst); } catch { /* abaikan */ }
   await stopAllManaged();
   server.close(() => process.exit(0));

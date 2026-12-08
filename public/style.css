@@ -188,9 +188,30 @@ pre:last-child{margin-bottom:0}
    .term-screen tetap mengisi layar (height:auto + flex:1 di sana menimpa
    68dvh ini). */
 .term-wrap{display:flex;flex-direction:column}
+/* Tab terminal (v0.20.0): bilah tab bisa digeser mendatar di HP,
+   target sentuh 44px, tab aktif merah muda (--active). */
+.term-tabs{display:flex;gap:var(--sp-2);overflow-x:auto;padding-bottom:var(--sp-2);scrollbar-width:none}
+.term-tabs::-webkit-scrollbar{display:none}
+.term-tab{display:flex;flex:0 0 auto;align-items:stretch;border:2px solid var(--ink);background:var(--card);box-shadow:var(--sh-sm)}
+.term-tab.active{background:var(--active);color:#16130e}
+.term-tab-main{min-height:44px;padding:var(--sp-2) var(--sp-3);background:none;border:0;color:inherit;font-family:inherit;font-weight:700;font-size:var(--fs-btn-small);cursor:pointer;white-space:nowrap}
+.term-tab-dot{display:inline-block;width:9px;height:9px;border-radius:50%;border:2px solid var(--ink);background:var(--badge-idle);margin-right:var(--sp-2);vertical-align:middle}
+.term-tab.connected .term-tab-dot{background:var(--positive)}
+.term-tab.disconnected .term-tab-dot{background:var(--danger)}
+.term-tab-close{min-width:44px;min-height:44px;background:none;border:0;border-left:2px solid var(--ink);color:inherit;font-family:inherit;font-weight:700;cursor:pointer}
+.term-tab-add{flex:0 0 auto;min-width:44px;min-height:44px;border:2px solid var(--ink);background:var(--yellow);color:#16130e;box-shadow:var(--sh-sm);font-family:inherit;font-weight:700;font-size:var(--fs-body);cursor:pointer}
+.term-tab-add:disabled{opacity:.45;cursor:default}
+#termScreens{display:flex;flex-direction:column}
 .term-screen{background:#16130e;border:2px solid var(--ink);box-shadow:var(--sh-lg);height:68dvh;min-height:340px;padding:var(--sp-2);overflow:hidden}
+.term-screen.hidden{display:none}
 .term-wrap:fullscreen{background:var(--bg);padding:var(--sp-2);overflow:auto}
+.term-wrap:fullscreen #termScreens{flex:1 1 auto;min-height:0}
 .term-wrap:fullscreen .term-screen{flex:1 1 auto;height:auto;min-height:0}
+/* Badge kesehatan layanan (v0.20.0) */
+.badge.health-up{background:var(--positive);color:#16130e}
+.badge.health-down{background:var(--danger);color:var(--danger-ink)}
+.badge.health-unknown,.badge.health-off{background:var(--badge-idle);color:var(--ink)}
+.health-line{margin-top:var(--sp-2)}
 .lan-url{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-top:var(--sp-3);padding:var(--sp-3);border:2px dashed var(--dashed)}
 .lan-url strong{font-size:var(--fs-body);overflow-wrap:anywhere}
 .lan-url.hidden{display:none}

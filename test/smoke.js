@@ -1089,7 +1089,7 @@ async function main() {
       check('pratinjau v0.17.0: sandbox persis allow-scripts, tanpa izin berbahaya', html.includes('sandbox="allow-scripts"') && !html.includes('allow-same-origin') && !appJs.includes('allow-same-origin') && !html.includes('allow-top-navigation') && !appJs.includes('allow-top-navigation') && !html.includes('allow-forms') && !appJs.includes('allow-forms') && html.includes('referrerpolicy="no-referrer"'));
       check('pratinjau v0.17.0: render srcdoc dari isi editor saat ini, bukan innerHTML', appJs.includes("$('editorPreviewFrame').srcdoc = $('editorText').value") && appJs.includes('function renderEditorPreview(') && appJs.includes('function setEditorPreview(') && !appJs.includes("editorPreviewFrame').innerHTML") && !appJs.includes('editorPreviewWrap\').innerHTML'));
       check('pratinjau v0.17.0: hanya HTML, reset saat ganti/tutup berkas, kontrol kode nonaktif', appJs.includes("editorState.lang === 'html'") && appJs.includes('function isEditorHtml(') && appJs.includes('function resetEditorPreview(') && appJs.includes('preview: false') && appJs.includes("$('editorFindToggle').disabled = on") && appJs.includes("$('editorWrapToggle').disabled = on") && appJs.includes("$('editorFontMinus').disabled = on") && appJs.includes("faIcon(on ? 'code' : 'eye'") && appJs.includes("' Kode' : ' Pratinjau'") && appJs.includes('aria-pressed'));
-      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.19.0');
+      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.20.0');
       // --- v0.18.0: pratinjau Markdown + gambar/PDF ---
       check('pratinjau v0.18.0: Markdown ikut tombol Pratinjau, wadah + catatan sendiri', html.includes('id="editorMarkdownPreview"') && html.includes('id="editorPreviewNote"') && appJs.includes('function isEditorMarkdown(') && appJs.includes("editorState.lang === 'markdown'") && appJs.includes('function isEditorPreviewable(') && appJs.includes('tautan atau gambar relatif mungkin tidak termuat') && html.includes('<strong>Pratinjau Markdown:</strong>'));
       check('pratinjau v0.18.0: renderer Markdown escape HTML mentah + saring URL berbahaya', appJs.includes('function renderMarkdown(') && appJs.includes('function renderMarkdownInline(') && appJs.includes('function mdSafeUrl(') && appJs.includes('/^https?:/i') && appJs.includes('/^mailto:/i') && appJs.includes('/^[a-z][a-z0-9+.-]*:/i') && appJs.includes("u.startsWith('//')") && appJs.includes('esc(text.slice(last, m.index))') && appJs.includes("esc(buf.join('\\n'))") && appJs.includes('rel="noopener noreferrer"') && !appJs.includes('renderMarkdown($(\'editorText\').value).replace'));
@@ -1719,6 +1719,170 @@ async function main() {
       check('v0.19.0: endpoint tong sampah/ekstrak wajib login',
         noAuthTrash.status === 401 && noAuthExtract.status === 401,
         `trash=${noAuthTrash.status} extract=${noAuthExtract.status}`);
+    }
+
+    // --- v0.20.0 tahap 3: tab terminal + kesehatan + notifikasi ---
+    {
+      const html20 = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      const app20 = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+      check('v0.20.0: UI tab terminal + Cek sekarang + Notifikasi Termux + Sehat/Bermasalah + versi',
+        html20.includes('id="termTabs"') && html20.includes('aria-label="Tab terminal"')
+        && html20.includes('Cek Kesehatan Layanan') && html20.includes('id="healthIntervalSel"')
+        && html20.includes('Notifikasi Termux') && html20.includes('id="notifyToggle"')
+        && app20.includes('const TERM_MAX_TABS = 5') && app20.includes('Cek sekarang')
+        && app20.includes('>Sehat</span>') && app20.includes('>Bermasalah</span>')
+        && require('../lib/terminal').MAX_SESSIONS === 5
+        && require('../package.json').version === '0.20.0');
+
+      // Tab terminal: 5 sesi bersamaan diterima, sesi ke-6 ditolak 429.
+      const tabSockets = [];
+      let tabsOk = true;
+      for (let i = 0; i < 5; i++) {
+        const c = await wsConnect(true);
+        if (c.status !== 101 || !c.socket) tabsOk = false;
+        else tabSockets.push(c.socket);
+      }
+      const sixth = await wsConnect(true);
+      check('terminal v0.20.0: 5 sesi tab diterima, sesi ke-6 ditolak 429',
+        tabsOk && tabSockets.length === 5 && sixth.status === 429,
+        `tabs=${tabSockets.length} sixth=${sixth.status}`);
+      if (sixth.socket) sixth.socket.destroy();
+      for (const s of tabSockets) s.destroy();
+      // Peta sesi harus bersih sesudah tab ditutup: sesi baru diterima lagi.
+      let reopened = null;
+      for (let i = 0; i < 25 && !reopened; i++) {
+        const c = await wsConnect(true);
+        if (c.status === 101 && c.socket) reopened = c.socket;
+        else { if (c.socket) c.socket.destroy(); await sleep(200); }
+      }
+      check('terminal v0.20.0: peta sesi bersih sesudah tab ditutup (sesi baru 101)', !!reopened);
+      if (reopened) reopened.destroy();
+
+      // Kesehatan: probe HTTP loopback sungguhan (server tes lokal).
+      const { probePort, createHealth } = require('../lib/health');
+      let probeStatus = 200;
+      const probeSrv = http.createServer((rq, rs) => { rs.writeHead(probeStatus); rs.end('ok'); });
+      await new Promise((res) => probeSrv.listen(0, '127.0.0.1', res));
+      const probePortNum = probeSrv.address().port;
+      const up200 = await probePort(probePortNum);
+      probeStatus = 302;
+      const up302 = await probePort(probePortNum);
+      check('kesehatan v0.20.0: probe HTTP 200/302 -> up + kode + ms',
+        up200.status === 'up' && up200.httpCode === 200 && typeof up200.ms === 'number'
+        && up302.status === 'up' && up302.httpCode === 302,
+        JSON.stringify([up200, up302]));
+      probeStatus = 500;
+      const down500 = await probePort(probePortNum);
+      check('kesehatan v0.20.0: probe HTTP 500 -> down (pemetaan status)',
+        down500.status === 'down' && down500.httpCode === 500, JSON.stringify(down500));
+      await new Promise((res) => probeSrv.close(res));
+      const refused = await probePort(probePortNum);
+      check('kesehatan v0.20.0: probe port tertutup -> down refused, tidak reject',
+        refused.status === 'down' && refused.httpCode === null && refused.error === 'refused',
+        JSON.stringify(refused));
+
+      // Kesehatan: transisi + riwayat + persistensi health.json.
+      const healthDir = fs.mkdtempSync(path.join(tmp, 'health-unit-'));
+      const transitions = [];
+      let fakeStatus = 'up';
+      const healthUnit = createHealth({
+        dataDir: healthDir,
+        getTargets: () => [
+          { key: 'server:api', name: 'api', port: 12345, running: true },
+          { key: 'server:mati', name: 'mati', port: 12346, running: false },
+        ],
+        probeImpl: async () => ({ status: fakeStatus, httpCode: fakeStatus === 'up' ? 200 : 500, ms: 3, error: null }),
+        onTransition: (t, prev, entry) => transitions.push([t.key, prev, entry.status]),
+      });
+      const h1 = await healthUnit.checkKey('server:api');
+      fakeStatus = 'down';
+      const h2 = await healthUnit.checkKey('server:api');
+      const healthFile = JSON.parse(fs.readFileSync(path.join(healthDir, 'health.json'), 'utf8'));
+      check('kesehatan v0.20.0: cek pertama tanpa transisi, up->down dilaporkan + riwayat tersimpan',
+        h1.status === 'up' && h2.status === 'down' && h2.history.length === 2
+        && transitions.length === 1 && transitions[0][1] === 'up' && transitions[0][2] === 'down'
+        && healthFile['server:api'].status === 'down' && healthFile['server:api'].history.length === 2,
+        JSON.stringify({ h1, h2, transitions }));
+      let err404 = null; let err409 = null;
+      try { await healthUnit.checkKey('server:tidak-ada'); } catch (e) { err404 = e.statusCode; }
+      try { await healthUnit.checkKey('server:mati'); } catch (e) { err409 = e.statusCode; }
+      check('kesehatan v0.20.0: checkKey tak dikenal 404, layanan mati 409', err404 === 404 && err409 === 409,
+        `404=${err404} 409=${err409}`);
+
+      // Notifikasi: argumen terpisah tanpa shell + dedupe + binary absen.
+      const { createNotifier, buildArgs, findInPath } = require('../lib/notify');
+      const evil = 'halo"; rm -rf / # $(reboot)';
+      const args = buildArgs(evil);
+      check('notifikasi v0.20.0: buildArgs judul/isi terpisah, isi berbahaya tetap satu argumen',
+        JSON.stringify(args) === JSON.stringify(['--title', 'KeiNode', '--content', evil]));
+      const sentCalls = [];
+      let fakeNow = 1000000;
+      const notifierUnit = createNotifier({
+        available: true,
+        now: () => fakeNow,
+        execFileImpl: (cmd, a, opts, cb) => { sentCalls.push([cmd, a]); cb(null); },
+      });
+      const n1 = notifierUnit.notify('health-down:server:api', 'bermasalah');
+      const n2 = notifierUnit.notify('health-down:server:api', 'bermasalah lagi');
+      const n3 = notifierUnit.notify('health-up:server:api', 'sehat lagi');
+      fakeNow += 5 * 60 * 1000 + 1;
+      const n4 = notifierUnit.notify('health-down:server:api', 'bermasalah lagi');
+      check('notifikasi v0.20.0: dedupe kunci sama 5 menit, kunci beda + sesudah jendela terkirim',
+        n1.sent === true && n2.sent === false && n2.reason === 'deduped'
+        && n3.sent === true && n4.sent === true && sentCalls.length === 3
+        && sentCalls.every(([cmd]) => cmd === 'termux-notification'),
+        JSON.stringify({ n1, n2, n3, n4, calls: sentCalls.length }));
+      let execCalled = 0;
+      const missingBin = createNotifier({ available: false, execFileImpl: () => { execCalled++; } });
+      const disabled = createNotifier({ available: true, getEnabled: () => false, execFileImpl: () => { execCalled++; } });
+      const nm = missingBin.notify('x', 'isi');
+      const nd = disabled.notify('x', 'isi');
+      check('notifikasi v0.20.0: binary absen / nonaktif = no-op jujur, exec tidak dipanggil',
+        nm.sent === false && nm.reason === 'unavailable' && nd.sent === false && nd.reason === 'disabled'
+        && execCalled === 0 && missingBin.status().available === false
+        && findInPath('termux-notification-tidak-ada-xyz', '/nonexistent-dir-xyz') === false);
+
+      // Pengaturan: bawaan, persistensi, validasi, normalisasi sampah.
+      const { createSettings } = require('../lib/settings');
+      const setDir = fs.mkdtempSync(path.join(tmp, 'settings-unit-'));
+      const setUnit = createSettings(setDir);
+      const defaults = setUnit.get();
+      setUnit.setHealthIntervalSec(120);
+      setUnit.setNotificationsEnabled(false);
+      const reloaded = createSettings(setDir).get();
+      let invalidThrew = false;
+      try { setUnit.setHealthIntervalSec(45); } catch { invalidThrew = true; }
+      fs.writeFileSync(path.join(setDir, 'settings.json'),
+        JSON.stringify({ healthIntervalSec: 'cepat', notificationsEnabled: 'ya', lanMode: true }));
+      const normalized = createSettings(setDir).get();
+      check('pengaturan v0.20.0: healthIntervalSec/notificationsEnabled persisten + validasi + normalisasi',
+        defaults.healthIntervalSec === 60 && defaults.notificationsEnabled === true
+        && reloaded.healthIntervalSec === 120 && reloaded.notificationsEnabled === false
+        && invalidThrew && normalized.healthIntervalSec === 60
+        && normalized.notificationsEnabled === true && normalized.lanMode === true,
+        JSON.stringify({ defaults, reloaded, normalized }));
+
+      // API kesehatan + pengaturan lewat server tes yang sedang jalan.
+      r = await req('GET', '/api/health');
+      const healthShape = r.status === 200 && typeof r.data.intervalSec === 'number'
+        && !!r.data.notifications && typeof r.data.notifications.enabled === 'boolean'
+        && typeof r.data.notifications.available === 'boolean' && !!r.data.items;
+      r = await req('POST', '/api/health/settings', { intervalSec: 120, notificationsEnabled: false });
+      const settingsFile20 = JSON.parse(fs.readFileSync(path.join(configDir, 'settings.json'), 'utf8'));
+      const rGet20 = await req('GET', '/api/health');
+      check('api v0.20.0: GET /api/health + POST settings tersimpan ke settings.json',
+        healthShape && r.status === 200 && r.data.intervalSec === 120
+        && r.data.notifications.enabled === false
+        && settingsFile20.healthIntervalSec === 120 && settingsFile20.notificationsEnabled === false
+        && rGet20.data.intervalSec === 120 && rGet20.data.notifications.enabled === false,
+        JSON.stringify({ r: r.data, file: settingsFile20 }));
+      r = await req('POST', '/api/health/settings', { intervalSec: 45 });
+      const badInterval = r.status;
+      r = await req('POST', '/api/health/check', { key: 'server:tidak-ada-xyz' });
+      check('api v0.20.0: interval tidak valid 400 + cek kunci tak dikenal 404',
+        badInterval === 400 && r.status === 404, `interval=${badInterval} check=${r.status}`);
+      // Kembalikan pengaturan tes ke bawaan supaya cek sesudahnya netral.
+      await req('POST', '/api/health/settings', { intervalSec: 60, notificationsEnabled: true });
     }
 
     // --- v0.11.4 (audit N1a): shutdown rapi menghentikan proses managed ---

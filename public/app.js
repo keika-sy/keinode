@@ -1656,6 +1656,31 @@ $('consoleDownload').onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
 
+// Badge + baris detail kesehatan layanan (v0.20.0). running=false ->
+// Mati (tidak diperiksa); belum pernah dicek -> Belum dicek.
+function healthBadgeHtml(health, running) {
+  if (!health) return '';
+  if (!running) return ' <span class="badge health-off">Kesehatan: Mati</span>';
+  if (health.status === 'up') return ' <span class="badge health-up">Sehat</span>';
+  if (health.status === 'down') return ' <span class="badge health-down">Bermasalah</span>';
+  return ' <span class="badge health-unknown">Belum dicek</span>';
+}
+function healthLineHtml(health, running) {
+  if (!health || !running || !health.checkedAt) return '';
+  const when = new Date(health.checkedAt).toLocaleTimeString('id-ID');
+  const what = health.httpCode
+    ? `HTTP ${health.httpCode}`
+    : health.error === 'timeout' ? 'tidak menjawab' : 'koneksi ditolak';
+  const ms = health.ms == null ? '' : ` · ${health.ms} ms`;
+  return `<div class="muted health-line">${faIcon('gauge-high', 'ic ic-inline')} Kesehatan: ${esc(what)}${ms} · terakhir dicek ${esc(when)}</div>`;
+}
+async function checkHealthNow(key, reload) {
+  try {
+    await api('/api/health/check', { method: 'POST', body: JSON.stringify({ key }) });
+    toast('Kesehatan layanan diperiksa', 'success');
+  } catch (e) { toast(e.message, 'error'); }
+  reload();
+}
 function fmtUptime(sec) {
   if (sec == null) return '—';
   if (sec < 60) return sec + ' detik';
@@ -1716,9 +1741,10 @@ async function loadProcesses() {
   lastProcList = list;
   anyInstallingRendered = list.some((pr) => pr.installing);
   $('procList').innerHTML = list.map((pr) => `
-    <div class="card"><div class="row"><strong>${esc(pr.name)}</strong> <span class="badge ${esc(pr.status)}">${esc(PROCESS_STATUS_LABEL[pr.status] || 'Tidak diketahui')}${pr.pid ? ' · pid ' + pr.pid : ''}</span>${pr.installing ? ' <span class="badge manual">Memasang…</span>' : ''}${pr.autostart ? ' <span class="badge manual">Autostart</span>' : ''}${pr.watchdog ? ' <span class="badge manual">Watchdog</span>' : ''}${pr.memLimitMB > 0 ? ` <span class="badge manual">Batas RAM lunak ${pr.memLimitMB} MB${pr.limitAction === 'restart' ? ' · jalankan ulang' : ''}</span>` : ''}${pr.restartCount ? ` <span class="badge">Dijalankan ulang ${pr.restartCount}×</span>` : ''}</div>
+    <div class="card"><div class="row"><strong>${esc(pr.name)}</strong> <span class="badge ${esc(pr.status)}">${esc(PROCESS_STATUS_LABEL[pr.status] || 'Tidak diketahui')}${pr.pid ? ' · pid ' + pr.pid : ''}</span>${pr.installing ? ' <span class="badge manual">Memasang…</span>' : ''}${pr.autostart ? ' <span class="badge manual">Autostart</span>' : ''}${pr.watchdog ? ' <span class="badge manual">Watchdog</span>' : ''}${pr.memLimitMB > 0 ? ` <span class="badge manual">Batas RAM lunak ${pr.memLimitMB} MB${pr.limitAction === 'restart' ? ' · jalankan ulang' : ''}</span>` : ''}${pr.restartCount ? ` <span class="badge">Dijalankan ulang ${pr.restartCount}×</span>` : ''}${healthBadgeHtml(pr.health, pr.status === 'running')}</div>
     <div class="muted proc-meta">${esc(pr.command.join(' '))} · folder: ${esc(pr.cwd)} · ${faIcon('hard-drive', 'ic ic-inline')} Penyimpanan: ${pr.diskMB == null ? (pr.diskPartial ? '— (terlalu banyak berkas)' : '—') : pr.diskMB + ' MB'}${pr.installCommand ? ` · perintah pasang: ${esc(pr.installCommand.join(' '))}` : ''}${pr.envKeys && pr.envKeys.length ? ` · variabel: ${esc(pr.envKeys.join(', '))}` : ''}${pr.lastExit ? ` · terakhir berhenti (kode ${pr.lastExit.code == null ? 'tidak diketahui' : pr.lastExit.code}${pr.lastExit.signal ? ', sinyal ' + esc(pr.lastExit.signal) : ''})` : ''}</div>
     ${procStatsHtml(pr)}
+    ${healthLineHtml(pr.health, pr.status === 'running')}
     <div class="act-main">
       <button class="btn small yellow" data-act="start" data-name="${esc(pr.name)}" ${pr.installing ? 'disabled' : ''}>${faIcon('play', 'ic ic-inline')} Start</button>
       <button class="btn small" data-act="stop" data-name="${esc(pr.name)}">${faIcon('stop', 'ic ic-inline')} Stop</button>
@@ -1734,7 +1760,9 @@ async function loadProcesses() {
     <div class="act-sub">
       <button class="btn small${pr.autostart ? ' active' : ''}" data-act="autostart" data-name="${esc(pr.name)}" data-on="${pr.autostart ? '1' : ''}">${pr.autostart ? 'Autostart: Aktif' : 'Autostart: Mati'}</button>
       <button class="btn small${pr.watchdog ? ' active' : ''}" data-act="watchdog" data-name="${esc(pr.name)}" data-on="${pr.watchdog ? '1' : ''}">${pr.watchdog ? 'Watchdog: Aktif' : 'Watchdog: Mati'}</button>
-    </div></div>`).join('') || '<div class="card">' + emptyState('server', 'Belum ada server terdaftar. Buat server lewat formulir di atas.') + '</div>';
+    </div>
+    ${pr.health ? `<div class="act-sub"><button class="btn small" data-act="health" data-name="${esc(pr.name)}" ${pr.status === 'running' ? '' : 'disabled'}>${faIcon('gauge-high', 'ic ic-inline')} Cek sekarang</button></div>` : ''}
+    </div>`).join('') || '<div class="card">' + emptyState('server', 'Belum ada server terdaftar. Buat server lewat formulir di atas.') + '</div>';
   $('procList').querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
     const name = b.dataset.name;
     try {
@@ -1748,6 +1776,7 @@ async function loadProcesses() {
       else if (b.dataset.act === 'del') { await api('/api/processes', { method: 'DELETE', body: JSON.stringify({ name }) }); }
       else if (b.dataset.act === 'autostart') { await api('/api/processes', { method: 'PUT', body: JSON.stringify({ name, autostart: !b.dataset.on }) }); }
       else if (b.dataset.act === 'watchdog') { await api('/api/processes', { method: 'PUT', body: JSON.stringify({ name, watchdog: !b.dataset.on }) }); }
+      else if (b.dataset.act === 'health') { await checkHealthNow('server:' + name, loadProcesses); return; }
       else await api('/api/processes/' + b.dataset.act, { method: 'POST', body: JSON.stringify({ name }) });
     } catch (e) { toast(e.message, 'error'); }
     loadProcesses();
@@ -2148,16 +2177,19 @@ $('cpBtn').onclick = async () => {
   } catch (e) { msg.textContent = e.message; msg.className = 'error'; }
 };
 
-// ---------- Terminal (xterm.js vendored lokal + WebSocket) ----------
+// ---------- Terminal (xterm.js vendored lokal + WebSocket, multi-tab v0.20.0) ----------
 // Renderer = xterm.js (public/vendor/, MIT) — emulator terminal penuh:
 // ANSI lengkap, aplikasi full-screen (vim/top/nano/htop) dirender benar
 // selama shell berjalan di mode PTY (lewat `script`, lihat lib/terminal.js).
-// Protokol WS: string = input mentah; JSON {"type":"resize",cols,rows} =
-// kontrol ukuran (server me-resize PTY beneran via stty). Output server
-// selalu text mentah -> term.write().
-let term = null;        // instance Terminal xterm.js
-let fitAddon = null;    // instance FitAddon
-let termWs = null;
+// Tiap tab = instance xterm + WebSocket + shell sendiri (maksimal 5,
+// sama dengan batas sesi server); beralih tab mempertahankan buffer
+// dan scrollback tab lain. Protokol WS: string = input mentah; JSON
+// {"type":"resize",cols,rows} = kontrol ukuran per sesi. Output server
+// selalu text mentah -> tab.term.write().
+const TERM_MAX_TABS = 5;
+let termTabs = [];       // {id, label, el, term, fit, ws, status}
+let activeTermId = null;
+let termSeq = 0;
 let ctrlArmed = false;  // sticky Ctrl: input berikutnya diubah jadi karakter kontrol
 let altArmed = false;   // sticky Alt: input berikutnya didahului ESC
 
@@ -2167,14 +2199,82 @@ try {
   if (Number.isFinite(saved)) termFontSize = Math.max(10, Math.min(20, saved));
 } catch { /* mode privat dsb */ }
 
-function termSend(data) { if (termWs && termWs.readyState === WebSocket.OPEN) termWs.send(data); }
-function termSendResize() {
-  if (term) termSend(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+function activeTermTab() { return termTabs.find((t) => t.id === activeTermId) || null; }
+function termSend(data, tab) {
+  const t = tab || activeTermTab();
+  if (t && t.ws && t.ws.readyState === WebSocket.OPEN) t.ws.send(data);
 }
-function fitTerm() {
-  if (!term || !fitAddon) return;
-  try { fitAddon.fit(); } catch { /* kontainer lagi hidden — abaikan */ }
-  termSendResize();
+function termSendResize(tab) {
+  const t = tab || activeTermTab();
+  if (t && t.term) termSend(JSON.stringify({ type: 'resize', cols: t.term.cols, rows: t.term.rows }), t);
+}
+function fitTerm(tab) {
+  const t = tab || activeTermTab();
+  if (!t || !t.term || !t.fit) return;
+  try { t.fit.fit(); } catch { /* kontainer lagi hidden — abaikan */ }
+  termSendResize(t);
+}
+
+const TERM_STATUS_TEXT = {
+  idle: 'Belum tersambung', connecting: 'Menghubungkan…',
+  connected: 'Tersambung', disconnected: 'Terputus', failed: 'Koneksi gagal',
+};
+function syncTermControls() {
+  const t = activeTermTab();
+  if (!t) return;
+  $('termStatus').textContent = TERM_STATUS_TEXT[t.status] || 'Belum tersambung';
+  $('termConnect').disabled = !!t.ws;
+  $('termDisconnect').disabled = !t.ws;
+}
+function renderTermTabs() {
+  const bar = $('termTabs');
+  bar.innerHTML = termTabs.map((t) => `
+    <div class="term-tab ${t.id === activeTermId ? 'active' : ''} ${t.status === 'connected' || t.status === 'connecting' ? 'connected' : t.status === 'disconnected' || t.status === 'failed' ? 'disconnected' : ''}" role="tab" aria-selected="${t.id === activeTermId}">
+      <button class="term-tab-main" data-termtab="${t.id}" title="${esc(t.label)} — ${esc(TERM_STATUS_TEXT[t.status] || '')}"><span class="term-tab-dot"></span>${esc(t.label)}</button>
+      <button class="term-tab-close" data-termtab-close="${t.id}" aria-label="Tutup ${esc(t.label)}" title="Tutup tab">×</button>
+    </div>`).join('')
+    + `<button id="termTabAdd" class="term-tab-add" aria-label="Tab terminal baru" title="Tab terminal baru (maksimal ${TERM_MAX_TABS})" ${termTabs.length >= TERM_MAX_TABS ? 'disabled' : ''}>+</button>`;
+  bar.querySelectorAll('[data-termtab]').forEach((b) => b.onclick = () => switchTermTab(b.dataset.termtab));
+  bar.querySelectorAll('[data-termtab-close]').forEach((b) => b.onclick = () => closeTermTab(b.dataset.termtabClose));
+  const add = $('termTabAdd');
+  if (add) add.onclick = () => createTermTab(true);
+}
+function switchTermTab(id) {
+  const t = termTabs.find((x) => x.id === id);
+  if (!t) return;
+  activeTermId = id;
+  for (const x of termTabs) x.el.classList.toggle('hidden', x.id !== id);
+  renderTermTabs();
+  syncTermControls();
+  if (t.term) { setTimeout(() => { fitTerm(t); t.term.focus(); }, 30); }
+}
+function createTermTab(connect) {
+  if (termTabs.length >= TERM_MAX_TABS) {
+    toast(`Maksimal ${TERM_MAX_TABS} tab terminal — tutup tab lain dulu`, 'error');
+    return null;
+  }
+  termSeq++;
+  const el = document.createElement('div');
+  el.className = 'term-screen hidden';
+  $('termScreens').appendChild(el);
+  const tab = { id: 'tab-' + termSeq, label: 'Tab ' + termSeq, el, term: null, fit: null, ws: null, status: 'idle' };
+  termTabs.push(tab);
+  switchTermTab(tab.id);
+  if (connect) connectTermTab(tab);
+  return tab;
+}
+function closeTermTab(id) {
+  const idx = termTabs.findIndex((t) => t.id === id);
+  if (idx < 0) return;
+  const tab = termTabs[idx];
+  if (tab.ws && !confirm(`Tutup ${tab.label}? Shell di tab ini akan diakhiri.`)) return;
+  if (tab.ws) { try { tab.ws.close(); } catch { /* abaikan */ } tab.ws = null; }
+  if (tab.term) { try { tab.term.dispose(); } catch { /* abaikan */ } }
+  tab.el.remove();
+  termTabs.splice(idx, 1);
+  if (!termTabs.length) { createTermTab(false); return; }
+  if (activeTermId === id) switchTermTab(termTabs[Math.min(idx, termTabs.length - 1)].id);
+  else renderTermTabs();
 }
 
 // Ubah satu chunk input seolah Ctrl ditahan: a-z -> \x01-\x1a, spasi -> \x00,
@@ -2188,13 +2288,14 @@ function ctrlTransform(data) {
   }).join('');
 }
 
-// Satu-satunya jalur input dari xterm (onData) — menerapkan sticky Ctrl/Alt.
-function termKeyInput(data) {
+// Satu-satunya jalur input dari xterm (onData) — menerapkan sticky Ctrl/Alt,
+// selalu ke tab pemilik instance xterm itu.
+function termKeyInput(data, tab) {
   let out = String(data);
   if (ctrlArmed) { ctrlArmed = false; out = ctrlTransform(out); }
   if (altArmed) { altArmed = false; out = '\x1b' + out; }
   syncModButtons();
-  termSend(out);
+  termSend(out, tab);
 }
 
 // Jalur input dari tombol bar ekstra. ctrlSeq = varian bila sticky Ctrl aktif
@@ -2208,7 +2309,8 @@ function termKeyButton(seq, ctrlSeq) {
   if (altArmed) { altArmed = false; out = '\x1b' + out; }
   syncModButtons();
   termSend(out);
-  if (term) term.focus();
+  const t = activeTermTab();
+  if (t && t.term) t.term.focus();
 }
 
 function syncModButtons() {
@@ -2230,26 +2332,28 @@ const TERM_KEYS = {
 };
 document.querySelectorAll('#termKeys .tkey').forEach((b) => {
   b.onclick = () => {
-    if (b.dataset.k === 'ctrl') { ctrlArmed = !ctrlArmed; syncModButtons(); if (term) term.focus(); return; }
-    if (b.dataset.k === 'alt') { altArmed = !altArmed; syncModButtons(); if (term) term.focus(); return; }
+    const t = activeTermTab();
+    if (b.dataset.k === 'ctrl') { ctrlArmed = !ctrlArmed; syncModButtons(); if (t && t.term) t.term.focus(); return; }
+    if (b.dataset.k === 'alt') { altArmed = !altArmed; syncModButtons(); if (t && t.term) t.term.focus(); return; }
     const def = TERM_KEYS[b.dataset.k];
     if (def) termKeyButton(def[0], def[1]);
   };
 });
 
-// Buat instance xterm sekali saja (lazy, saat pertama kali Hubungkan).
+// Buat instance xterm untuk satu tab (lazy, saat pertama kali Hubungkan).
 // Return false + tampilkan pesan jujur bila file vendor gagal dimuat —
 // layar tidak boleh jadi kotak kosong tanpa penjelasan.
-function initTerm() {
-  if (term) return true;
+function initTermTab(tab) {
+  if (tab.term) return true;
   const TerminalCtor = window.Terminal;
   const FitCtor = window.FitAddon && (window.FitAddon.FitAddon || window.FitAddon);
   if (!TerminalCtor || !FitCtor) {
-    $('termScreen').innerHTML = '<p class="error" style="padding:14px">Terminal gagal dimuat. Muat ulang halaman.</p>';
-    $('termStatus').textContent = 'Terminal gagal dimuat';
+    tab.el.innerHTML = '<p class="error" style="padding:14px">Terminal gagal dimuat. Muat ulang halaman.</p>';
+    tab.status = 'failed';
+    renderTermTabs(); syncTermControls();
     return false;
   }
-  term = new TerminalCtor({
+  tab.term = new TerminalCtor({
     fontFamily: "ui-monospace, Menlo, Consolas, 'Liberation Mono', monospace",
     fontSize: termFontSize,
     scrollback: 5000,
@@ -2263,40 +2367,46 @@ function initTerm() {
       brightBlue: '#91caff', brightMagenta: '#eebefa', brightCyan: '#99e9f2', brightWhite: '#ffffff',
     },
   });
-  fitAddon = new FitCtor();
-  term.loadAddon(fitAddon);
-  term.open($('termScreen'));
-  term.onData((data) => termKeyInput(data));
-  term.onResize(() => termSendResize());
+  tab.fit = new FitCtor();
+  tab.term.loadAddon(tab.fit);
+  tab.term.open(tab.el);
+  tab.term.onData((data) => termKeyInput(data, tab));
+  tab.term.onResize(() => termSendResize(tab));
   return true;
 }
 
-$('termConnect').onclick = () => {
-  if (termWs) return;
-  if (!initTerm()) return;
+function connectTermTab(tab) {
+  if (!tab || tab.ws) return;
+  if (!initTermTab(tab)) return;
   const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-  termWs = new WebSocket(proto + location.host + '/ws/terminal');
-  $('termStatus').textContent = 'Menghubungkan…';
-  termWs.onopen = () => {
-    $('termStatus').textContent = 'Tersambung';
-    $('termConnect').disabled = true; $('termDisconnect').disabled = false;
-    fitTerm();
-    term.focus();
+  tab.status = 'connecting';
+  renderTermTabs(); syncTermControls();
+  const ws = new WebSocket(proto + location.host + '/ws/terminal');
+  tab.ws = ws;
+  ws.onopen = () => {
+    tab.status = 'connected';
+    renderTermTabs(); syncTermControls();
+    fitTerm(tab);
+    if (tab.id === activeTermId) tab.term.focus();
   };
-  termWs.onmessage = (ev) => { if (term) term.write(String(ev.data)); };
-  termWs.onclose = () => {
-    if (term) term.write('\r\n[KeiNode] Koneksi terminal tertutup.\r\n');
-    $('termStatus').textContent = 'Terputus';
-    $('termConnect').disabled = false; $('termDisconnect').disabled = true;
+  ws.onmessage = (ev) => { if (tab.term) tab.term.write(String(ev.data)); };
+  ws.onclose = () => {
+    if (tab.term) tab.term.write('\r\n[KeiNode] Koneksi terminal tertutup.\r\n');
+    if (tab.ws === ws) tab.ws = null;
+    if (tab.status !== 'failed') tab.status = 'disconnected';
     ctrlArmed = false; altArmed = false; syncModButtons();
-    termWs = null;
+    renderTermTabs(); syncTermControls();
   };
-  termWs.onerror = () => { $('termStatus').textContent = 'Koneksi gagal'; };
-};
-$('termDisconnect').onclick = () => { if (termWs) termWs.close(); };
-// Layar penuh: #termWrap (layar + bar tombol + kontrol) jadi elemen fullscreen
-// supaya bar tombol tetap kelihatan di bawah terminal. Keluar/masuk fullscreen
-// mengubah ukuran kontainer -> fit ulang + kirim resize ke server.
+  ws.onerror = () => {
+    tab.status = 'failed';
+    renderTermTabs(); syncTermControls();
+  };
+}
+$('termConnect').onclick = () => connectTermTab(activeTermTab());
+$('termDisconnect').onclick = () => { const t = activeTermTab(); if (t && t.ws) t.ws.close(); };
+// Layar penuh: #termWrap (tab + layar + bar tombol + kontrol) jadi elemen
+// fullscreen supaya bar tombol tetap kelihatan di bawah terminal.
+// Keluar/masuk fullscreen mengubah ukuran kontainer -> fit ulang tab aktif.
 $('termFull').onclick = () => {
   const wrap = $('termWrap');
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -2311,18 +2421,26 @@ document.addEventListener('fullscreenchange', () => {
 });
 // Bantuan terminal: teks penjelasan yang dulu selalu tampil sebagai
 // paragraf panjang di bawah kontrol kini panel lipat (default tertutup).
-// Membuka/menutup panel mengubah tinggi #termScreen -> fit ulang xterm.
+// Membuka/menutup panel mengubah tinggi layar -> fit ulang tab aktif.
 $('termHelpToggle').onclick = () => {
   const open = $('termHelp').classList.toggle('hidden') === false;
   $('termHelpToggle').setAttribute('aria-expanded', String(open));
   setTimeout(fitTerm, 50);
 };
-$('termCtrlC').onclick = () => { ctrlArmed = false; altArmed = false; syncModButtons(); termSend('\x03'); if (term) term.focus(); };
+$('termCtrlC').onclick = () => {
+  ctrlArmed = false; altArmed = false; syncModButtons();
+  termSend('\x03');
+  const t = activeTermTab();
+  if (t && t.term) t.term.focus();
+};
 
 function setTermFont(size) {
   termFontSize = Math.max(10, Math.min(20, size));
   try { localStorage.setItem('keinode-term-font', String(termFontSize)); } catch { /* abaikan */ }
-  if (term) { term.options.fontSize = termFontSize; fitTerm(); }
+  // Ukuran font berlaku untuk semua tab; yang tersembunyi di-fit saat
+  // diaktifkan lagi.
+  for (const t of termTabs) if (t.term) t.term.options.fontSize = termFontSize;
+  fitTerm();
 }
 $('termFontUp').onclick = () => setTermFont(termFontSize + 1);
 $('termFontDown').onclick = () => setTermFont(termFontSize - 1);
@@ -2335,26 +2453,31 @@ async function copyTextFallback(text) {
   ta.remove();
 }
 $('termCopy').onclick = async () => {
-  if (!term) { $('termStatus').textContent = 'Ketuk Hubungkan untuk memulai terminal'; return; }
-  const sel = term.getSelection();
+  const t = activeTermTab();
+  if (!t || !t.term) { $('termStatus').textContent = 'Ketuk Hubungkan untuk memulai terminal'; return; }
+  const sel = t.term.getSelection();
   if (!sel) { $('termStatus').textContent = 'Tidak ada teks terpilih'; return; }
   try { await navigator.clipboard.writeText(sel); $('termStatus').textContent = 'Teks tersalin'; }
   catch { await copyTextFallback(sel); $('termStatus').textContent = 'Teks tersalin'; }
 };
 $('termPaste').onclick = async () => {
-  if (!term) { $('termStatus').textContent = 'Ketuk Hubungkan untuk memulai terminal'; return; }
+  const t = activeTermTab();
+  if (!t || !t.term) { $('termStatus').textContent = 'Ketuk Hubungkan untuk memulai terminal'; return; }
   let text = '';
   try { text = await navigator.clipboard.readText(); }
   catch { text = window.prompt('Tempel teks di sini untuk dikirim ke terminal:') || ''; }
   if (!text) return;
   // term.paste() menghormati bracketed-paste aplikasi (vim dkk.); fallback kirim mentah.
-  if (typeof term.paste === 'function') term.paste(text); else termSend(text);
-  term.focus();
+  if (typeof t.term.paste === 'function') t.term.paste(text); else termSend(text, t);
+  t.term.focus();
 };
 
 // Ukuran terminal mengikuti kontainer: resize jendela / rotasi HP.
-window.addEventListener('resize', () => { if (term && !$('tab-terminal').classList.contains('hidden')) fitTerm(); });
-window.addEventListener('orientationchange', () => setTimeout(() => { if (term) fitTerm(); }, 150));
+window.addEventListener('resize', () => { if (!$('tab-terminal').classList.contains('hidden')) fitTerm(); });
+window.addEventListener('orientationchange', () => setTimeout(fitTerm, 150));
+
+// Tab pertama selalu ada (belum tersambung sampai Hubungkan diketuk).
+createTermTab(false);
 
 // ---------- Tunnel (Cloudflare, opt-in) ----------
 const TUNNEL_STATUS_LABEL = { stopped: 'Berhenti', starting: 'Memulai…', online: 'Berjalan', error: 'Gagal' };
@@ -2581,8 +2704,9 @@ async function loadSites() {
     const sites = await api('/api/sites');
     $('siteList').innerHTML = sites.map((s) => `
     <div class="card"><h3>${esc(s.name)}</h3>
-    <span class="badge ${s.status === 'running' ? 'running' : 'stopped'}">${s.status === 'running' ? 'Berjalan' : 'Berhenti'}</span> <span class="muted">port ${s.port}${s.pid ? ' · pid ' + s.pid : ''}</span>
+    <span class="badge ${s.status === 'running' ? 'running' : 'stopped'}">${s.status === 'running' ? 'Berjalan' : 'Berhenti'}</span>${healthBadgeHtml(s.health, s.status === 'running')} <span class="muted">port ${s.port}${s.pid ? ' · pid ' + s.pid : ''}</span>
     <p class="muted proc-meta">${faIcon('folder', 'ic ic-inline')} /${esc(s.root)}</p>
+    ${healthLineHtml(s.health, s.status === 'running')}
     ${siteUrlBlock('Lokal', s.urls && s.urls.local)}
     ${siteUrlBlock('LAN', s.urls && s.urls.lan)}
     <div class="site-actions-main">
@@ -2596,6 +2720,9 @@ async function loadSites() {
     <div class="site-actions-sub">
       <button class="btn small" data-sitelog="${esc(s.processName)}">${faIcon('file-lines', 'ic ic-inline')} Log</button>
       <button class="btn small" data-sitefiles="${esc(s.root)}">${faIcon('folder', 'ic ic-inline')} Kelola Berkas</button>
+    </div>
+    <div class="site-actions-sub">
+      <button class="btn small" data-sitehealth="${esc(s.id)}" ${s.status === 'running' ? '' : 'disabled'}>${faIcon('gauge-high', 'ic ic-inline')} Cek sekarang</button>
     </div></div>`).join('') || '<div class="card">' + emptyState('globe', 'Belum ada situs. Siapkan folder berisi index.html di Berkas, lalu buat situs di atas.') + '</div>';
     $('siteList').querySelectorAll('[data-siteact]').forEach((b) => b.onclick = async () => {
       const id = b.dataset.id;
@@ -2613,6 +2740,7 @@ async function loadSites() {
       } catch (e) { toast(e.message, 'error'); }
       loadSites();
     });
+    $('siteList').querySelectorAll('[data-sitehealth]').forEach((b) => b.onclick = () => checkHealthNow('site:' + b.dataset.sitehealth, loadSites));
     $('siteList').querySelectorAll('[data-sitecopy]').forEach((b) => b.onclick = async () => {
       try { await navigator.clipboard.writeText(b.dataset.sitecopy); }
       catch { await copyTextFallback(b.dataset.sitecopy); }
@@ -2724,8 +2852,37 @@ async function loadSettings() {
     const d = await api('/api/system/lan');
     renderLan(d); // sinkronkan kontrol + kotak alamat LAN di Dashboard + Pengaturan
   } catch { /* abaikan */ }
+  loadHealthSettings();
   loadBackups();
 }
+// Cek kesehatan + notifikasi Termux (v0.20.0) di Pengaturan.
+let notifyEnabled = true;
+function renderHealthSettings(d) {
+  $('healthIntervalSel').value = String(d.intervalSec);
+  notifyEnabled = !!(d.notifications && d.notifications.enabled);
+  $('notifyToggle').textContent = 'Notifikasi: ' + (notifyEnabled ? 'Aktif' : 'Mati');
+  $('notifyToggle').classList.toggle('active', notifyEnabled);
+  $('notifyState').textContent = d.notifications && d.notifications.available
+    ? 'termux-notification terdeteksi'
+    : 'termux-notification tidak terdeteksi — pasang Termux:API agar notifikasi terkirim';
+}
+async function loadHealthSettings() {
+  try { renderHealthSettings(await api('/api/health')); } catch { /* abaikan */ }
+}
+$('healthIntervalSel').onchange = async () => {
+  try {
+    const d = await api('/api/health/settings', { method: 'POST', body: JSON.stringify({ intervalSec: Number($('healthIntervalSel').value) }) });
+    renderHealthSettings(d);
+    toast('Interval cek kesehatan: ' + (d.intervalSec === 0 ? 'Mati' : d.intervalSec + ' detik'), 'success');
+  } catch (e) { toast(e.message, 'error'); loadHealthSettings(); }
+};
+$('notifyToggle').onclick = async () => {
+  try {
+    const d = await api('/api/health/settings', { method: 'POST', body: JSON.stringify({ notificationsEnabled: !notifyEnabled }) });
+    renderHealthSettings(d);
+    toast('Notifikasi Termux: ' + (d.notifications.enabled ? 'Aktif' : 'Mati'), 'success');
+  } catch (e) { toast(e.message, 'error'); }
+};
 $('setLanToggle').onclick = async () => {
   try {
     const cur = await api('/api/system/lan');
