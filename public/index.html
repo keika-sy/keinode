@@ -66,22 +66,22 @@
         <div class="row"><strong>Baterai %</strong><span id="histBattMeta" class="muted">Memuat…</span></div>
         <svg id="histBatt" class="spark" viewBox="0 0 300 60" preserveAspectRatio="none" aria-label="Grafik baterai"></svg>
       </div>
-      <p class="muted">Sampel tiap 30 detik, disimpan maks 24 jam. Nilai yang tidak terbaca tampil sebagai celah.</p>
+      <p class="muted">Sampel tiap 30 detik, disimpan hingga 24 jam. Titik yang tidak terbaca dikosongkan pada grafik.</p>
     </div>
     <div class="card">
       <h3><i data-fa="bolt" class="ic ic-inline"></i> Aksi Cepat</h3>
       <div class="row">
-        <button id="restartBtn" class="btn danger"><i data-fa="rotate-right" class="ic ic-inline"></i> Restart Server</button>
+        <button id="restartBtn" class="btn danger"><i data-fa="rotate-right" class="ic ic-inline"></i> Jalankan ulang KeiNode</button>
         <span id="restartMsg" class="muted"></span>
       </div>
       <p class="muted">KeiNode dijalankan ulang dan halaman dimuat ulang otomatis. Tunnel ikut berhenti.</p>
-      <h4>Wake Lock (Termux)</h4>
+      <h4>Wake Lock Termux</h4>
       <div class="row">
-        <button id="wlLock" class="btn small yellow"><i data-fa="lock" class="ic ic-inline"></i> Kunci (Wake Lock)</button>
+        <button id="wlLock" class="btn small yellow"><i data-fa="lock" class="ic ic-inline"></i> Kunci</button>
         <button id="wlUnlock" class="btn small"><i data-fa="lock-open" class="ic ic-inline"></i> Lepas</button>
         <span id="wlState" class="muted">Memuat…</span>
       </div>
-      <p class="muted">Menahan Android menidurkan Termux. Status mengikuti aksi terakhir di sini.</p>
+      <p class="muted">Menahan Android menidurkan Termux. Status berdasarkan aksi terakhir; Android tidak menyediakan status sebenarnya.</p>
       <h4>Mode LAN</h4>
       <div class="row">
         <button id="lanToggle" class="btn small">Mode LAN: Memuat…</button>
@@ -96,7 +96,7 @@
     </div>
     <div class="card">
       <h3><i data-fa="note-sticky" class="ic ic-inline"></i> Papan Tempel</h3>
-      <p class="muted">Simpan maks 50 catatan untuk disalin dari perangkat lain yang sudah masuk.</p>
+      <p class="muted">Simpan hingga 50 catatan dan salin dari perangkat lain yang sudah masuk.</p>
       <label>Catatan baru <textarea id="noteText" rows="3" placeholder="Tempel / ketik teks di sini…" maxlength="10000"></textarea></label>
       <button id="noteAdd" class="btn yellow">Simpan Catatan</button>
       <p id="noteMsg"></p>
@@ -164,7 +164,7 @@
     <div class="card">
       <div class="row"><strong>Lokasi:</strong> <span id="filePath">/</span>
         <button id="fileUp" class="btn small"><i data-fa="arrow-up" class="ic ic-inline"></i> Naik</button>
-        <button id="mkdirBtn" class="btn small"><i data-fa="folder-plus" class="ic ic-inline"></i> Folder</button>
+        <button id="mkdirBtn" class="btn small"><i data-fa="folder-plus" class="ic ic-inline"></i> Folder Baru</button>
         <button id="newFileBtn" class="btn small"><i data-fa="plus" class="ic ic-inline"></i> Berkas Baru</button>
         <button id="zipCurrentBtn" class="btn small"><i data-fa="file-zipper" class="ic ic-inline"></i> ZIP folder ini</button>
         <label class="btn small yellow upload-label"><i data-fa="upload" class="ic ic-inline"></i> Unggah <input id="uploadInput" type="file" multiple hidden></label>
@@ -173,7 +173,7 @@
       <div class="row">
         <input id="searchInput" class="flex-input" placeholder="Cari berkas atau folder…" autocomplete="off">
         <button id="searchBtn" class="btn small yellow"><i data-fa="magnifying-glass" class="ic ic-inline"></i> Cari</button>
-        <button id="searchClear" class="btn small hidden"><i data-fa="xmark" class="ic ic-inline"></i> Hapus hasil</button>
+        <button id="searchClear" class="btn small hidden"><i data-fa="xmark" class="ic ic-inline"></i> Bersihkan pencarian</button>
       </div>
       <p id="searchInfo" class="muted hidden"></p>
       <div class="row">
@@ -230,7 +230,7 @@
       <h3><i data-fa="link" class="ic ic-inline"></i> Link Berbagi</h3>
       <div id="sharePanel" class="hidden">
         <p>Bagikan berkas: <strong id="shareTarget"></strong></p>
-        <label>Kedaluwarsa
+        <label>Masa berlaku
           <select id="shareTtl">
             <option value="1">1 jam</option>
             <option value="24" selected>24 jam</option>
@@ -238,7 +238,7 @@
             <option value="">Tanpa batas</option>
           </select>
         </label>
-        <label>Maks unduhan (kosongkan = tanpa batas) <input id="shareMaxDl" type="number" min="1" step="1" placeholder="tanpa batas"></label>
+        <label>Batas unduhan (kosongkan untuk tanpa batas) <input id="shareMaxDl" type="number" min="1" step="1" placeholder="Tanpa batas"></label>
         <div class="row">
           <button id="shareCreate" class="btn yellow"><i data-fa="link" class="ic ic-inline"></i> Buat Link</button>
           <button id="shareClose" class="btn small">Tutup</button>
@@ -276,13 +276,13 @@
       <h3 id="procFormTitle"><i data-fa="plus" class="ic ic-inline"></i> Buat Server</h3>
       <div class="chiprow" id="tplChips"><span class="muted">Memuat template…</span></div>
       <p class="muted" id="tplDesc"></p>
-      <label>Nama <input id="procName" placeholder="contoh: webku"></label>
+      <label>Nama <input id="procName" placeholder="Contoh: webku"></label>
       <label>Perintah (daftar teks JSON) <input id="procCmd" placeholder='["node","app.js"]'></label>
       <div class="chiprow" id="cmdChips"></div>
       <p class="muted" id="cmdChipsHint">Ketuk saran untuk mengisi Perintah. Saran tambahan muncul setelah folder kerja dipilih.</p>
-      <label>Perintah Instal (daftar teks JSON, opsional) <input id="procInstall" placeholder='["npm","install"]'></label>
+      <label>Perintah Pasang (daftar teks JSON, opsional) <input id="procInstall" placeholder='["npm","install"]'></label>
       <div class="chiprow" id="installChips"></div>
-      <p class="muted">Dijalankan sekali lewat tombol <strong>Instal</strong> saat server berhenti. Hasilnya tampil di log konsol.</p>
+      <p class="muted">Dijalankan sekali lewat tombol <strong>Pasang</strong> saat server berhenti. Hasilnya tampil di log konsol.</p>
       <label>Folder Kerja (opsional — kosong berarti folder utama Berkas) <input id="procCwd" placeholder=""></label>
       <div class="row">
         <button id="cwdPick" class="btn small"><i data-fa="folder" class="ic ic-inline"></i> Pilih Folder</button>
@@ -304,14 +304,14 @@
       <label>Aksi saat batas RAM terlampaui
         <select id="procLimitAction">
           <option value="none">Tidak ada — catat insiden saja</option>
-          <option value="restart">Restart otomatis (maks 1x per 5 menit)</option>
+          <option value="restart">Jalankan ulang otomatis (maksimal 1 kali per 5 menit)</option>
         </select>
       </label>
       <label class="checkrow"><input type="checkbox" id="procAutostart"> Autostart — jalankan otomatis saat KeiNode menyala</label>
-      <label class="checkrow"><input type="checkbox" id="procWatchdog"> Watchdog — jalankan ulang otomatis bila server berhenti sendiri (jeda 5/15/30 detik, maks 5 kali per 10 menit)</label>
+      <label class="checkrow"><input type="checkbox" id="procWatchdog"> Watchdog — jalankan ulang otomatis bila server berhenti sendiri (jeda 5/15/30 detik, maksimal 5 kali per 10 menit)</label>
       <div class="row">
-        <button id="procAdd" class="btn yellow">Tambah</button>
-        <button id="procCancelEdit" class="btn hidden">Batal Edit</button>
+        <button id="procAdd" class="btn yellow">Buat Server</button>
+        <button id="procCancelEdit" class="btn hidden">Batalkan perubahan</button>
       </div>
       <p class="muted">Perintah dijalankan langsung tanpa shell. Hentikan server sebelum mengubah perintah atau folder kerjanya.</p>
     </div>
@@ -325,7 +325,7 @@
       <h3><i data-fa="calendar-days" class="ic ic-inline"></i> Jadwal Tugas</h3>
       <div id="schedList"><p class="muted">Memuat…</p></div>
       <h4>Tambah Jadwal</h4>
-      <label>Nama (opsional) <input id="schedName" placeholder="contoh: backup malam"></label>
+      <label>Nama (opsional) <input id="schedName" placeholder="Contoh: backup malam"></label>
       <label>Server <select id="schedProcess"></select></label>
       <label>Mode
         <select id="schedMode">
@@ -334,7 +334,7 @@
         </select>
       </label>
       <label id="schedTimeRow">Pukul (HH:MM) <input id="schedTime" type="time" value="07:30"></label>
-      <label id="schedIntervalRow" class="hidden">Interval (menit, min 5) <input id="schedInterval" type="number" min="5" step="1" value="60"></label>
+      <label id="schedIntervalRow" class="hidden">Interval (menit, minimal 5) <input id="schedInterval" type="number" min="5" step="1" value="60"></label>
       <button id="schedAdd" class="btn yellow">Tambah Jadwal</button>
       <p id="schedMsg"></p>
       <p class="muted">Jika server sudah berjalan saat jadwal tiba, jadwal dilewati.</p>
@@ -360,13 +360,13 @@
       </div>
       <div class="row">
         <button id="consoleClear" class="btn small danger"><i data-fa="eraser" class="ic ic-inline"></i> Kosongkan log</button>
-        <button id="consoleDownload" class="btn small"><i data-fa="download" class="ic ic-inline"></i> Unduh Log</button>
+        <button id="consoleDownload" class="btn small"><i data-fa="download" class="ic ic-inline"></i> Unduh log</button>
       </div>
       <p class="muted" id="consoleNote"></p>
     </div>
     <div id="backupCard" class="card hidden">
       <h3 id="backupTitle">Backup Server</h3>
-      <p class="muted">Maks 5 backup per server. <strong>Pulihkan</strong> menghentikan server, mencadangkan isi folder saat ini, lalu menggantinya dengan backup.</p>
+      <p class="muted">Maksimal 5 backup per server. <strong>Pulihkan</strong> menghentikan server, mencadangkan isi folder saat ini, lalu menggantinya dengan backup.</p>
       <div class="row">
         <button id="backupCreate" class="btn yellow"><i data-fa="file-zipper" class="ic ic-inline"></i> Buat Backup</button>
         <button id="backupClose" class="btn small">Tutup</button>
@@ -399,8 +399,8 @@
         <p class="muted">Setelah terpasang, muat ulang halaman ini.</p>
       </div>
       <div class="row">
-        <button id="tunStart" class="btn yellow"><i data-fa="play" class="ic ic-inline"></i> Start Tunnel</button>
-        <button id="tunStop" class="btn"><i data-fa="stop" class="ic ic-inline"></i> Stop Tunnel</button>
+        <button id="tunStart" class="btn yellow"><i data-fa="play" class="ic ic-inline"></i> Nyalakan Tunnel</button>
+        <button id="tunStop" class="btn"><i data-fa="stop" class="ic ic-inline"></i> Hentikan Tunnel</button>
       </div>
       <p id="tunMsg"></p>
       <h4>Log cloudflared</h4>
@@ -425,12 +425,12 @@
     <div class="card">
       <h3><i data-fa="plus" class="ic ic-inline"></i> Situs Baru</h3>
       <p class="muted">Hanya <strong>situs statis</strong> HTML/CSS/JS. PHP dan server-side lain tidak didukung.</p>
-      <label>Nama situs <input id="siteName" placeholder="contoh: Blogku" maxlength="60"></label>
+      <label>Nama situs <input id="siteName" placeholder="Contoh: Blogku" maxlength="60"></label>
       <label>Folder situs (di dalam folder utama Berkas)
-        <input id="sitePath" placeholder="contoh: sites/blogku" list="siteFolderList" autocomplete="off">
+        <input id="sitePath" placeholder="Contoh: sites/blogku" list="siteFolderList" autocomplete="off">
         <datalist id="siteFolderList"></datalist>
       </label>
-      <label>Port (opsional) <input id="sitePort" type="number" min="1024" max="65535" step="1" placeholder="kosongkan = otomatis" inputmode="numeric" autocomplete="off"></label>
+      <label>Port (opsional) <input id="sitePort" type="number" min="1024" max="65535" step="1" placeholder="Kosongkan untuk otomatis" inputmode="numeric" autocomplete="off"></label>
       <p class="muted">Folder harus berisi <code>index.html</code>. Kosongkan Port untuk memilih otomatis (8100–8199).</p>
       <button id="siteAdd" class="btn yellow"><i data-fa="plus" class="ic ic-inline"></i> Buat Situs</button>
     </div>
@@ -448,7 +448,7 @@
         <button class="btn small logsrc active" data-source="server">Server</button>
         <button class="btn small logsrc" data-source="tunnel">Tunnel</button>
         <button class="btn small logsrc" data-source="incidents">Insiden</button>
-        <label class="label-inline">Baris
+        <label class="label-inline">Jumlah baris
           <select id="logLinesSel" class="select-inline">
             <option value="100">100</option>
             <option value="300" selected>300</option>
@@ -458,7 +458,7 @@
         <label class="checkrow label-inline"><input type="checkbox" id="logAutoRefresh"> Muat ulang tiap 5 detik</label>
       </div>
       <div class="row">
-        <button id="logDownload" class="btn small yellow"><i data-fa="download" class="ic ic-inline"></i> Unduh .txt</button>
+        <button id="logDownload" class="btn small yellow"><i data-fa="download" class="ic ic-inline"></i> Unduh log</button>
         <button id="logClear" class="btn small danger"><i data-fa="eraser" class="ic ic-inline"></i> Kosongkan log</button>
         <span id="logMsg" class="muted"></span>
       </div>
@@ -479,7 +479,7 @@
       <p>Masuk sebagai: <strong id="setUserName">—</strong></p>
       <h4>Ganti Password</h4>
       <label>Password saat ini <input id="cpCurrent" type="password" autocomplete="current-password"></label>
-      <label>Password baru (min 8) <input id="cpNew" type="password" autocomplete="new-password"></label>
+      <label>Password baru (minimal 8 karakter) <input id="cpNew" type="password" autocomplete="new-password"></label>
       <button id="cpBtn" class="btn yellow">Ganti Password</button>
       <p id="cpMsg"></p>
     </div>
@@ -496,7 +496,7 @@
         <strong id="setLanUrl"></strong>
         <button id="setLanCopy" class="btn small">Salin alamat</button>
       </div>
-      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Pengaturan yang sama juga ada di Dashboard. Jalankan ulang KeiNode agar perubahan berlaku.</p>
+      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Perangkat lain di WiFi yang sama dapat membuka halaman masuk. Perubahan berlaku setelah KeiNode dijalankan ulang.</p>
     </div>
     <div class="card">
       <h3><i data-fa="hard-drive" class="ic ic-inline"></i> Data</h3>
@@ -536,7 +536,7 @@
       <h3><i data-fa="gear" class="ic ic-inline"></i> Tentang</h3>
       <p id="aboutInfo" class="muted">Memuat…</p>
       <p><strong>KeiNode</strong> mengubah HP Android dengan Termux menjadi mini-server pribadi.</p>
-      <p class="muted">Ikon Font Awesome Free 6.5.2 (CC BY 4.0).</p>
+      <p class="muted">Ikon: Font Awesome Free 6.5.2 (CC BY 4.0).</p>
     </div>
   </section>
 
@@ -546,7 +546,7 @@
       <div class="view-head-text"><h2 class="view-title">Bantuan</h2><p class="view-desc">Panduan dan pemecahan masalah.</p></div>
     </div>
     <div class="card help-search-card">
-      <label class="label-flush">Cari di bantuan <input id="helpSearch" placeholder="mis. lupa password, tunnel, backup…" autocomplete="off"></label>
+      <label class="label-flush">Cari di bantuan <input id="helpSearch" placeholder="Contoh: lupa password, tunnel, backup…" autocomplete="off"></label>
       <p id="helpNoResult" class="muted hidden">Tidak ada bagian bantuan yang cocok dengan pencarian itu. Coba kata kunci lain.</p>
     </div>
 
@@ -555,7 +555,7 @@
       <div class="help-body">
         <ol>
           <li><strong>Masuk</strong> dengan akun yang sudah dibuat, atau buat akun pertama.</li>
-          <li><strong>Buat server</strong> — di <em>Panel Server</em>, pilih folder dan perintah, ketuk <em>Tambah</em>, lalu <em>Start</em>.</li>
+          <li><strong>Buat server</strong> — di <em>Panel Server</em>, pilih folder dan perintah, ketuk <em>Buat Server</em>, lalu <em>Start</em>.</li>
           <li><strong>Pasang aplikasi</strong> — di <em>Aplikasi</em>, pilih aplikasi lalu ketuk <em>Pasang</em>.</li>
           <li><strong>Buat situs</strong> — siapkan folder berisi <code>index.html</code>, lalu buat situs di <em>Hosting</em>.</li>
           <li><strong>Akses dari perangkat lain</strong> — gunakan <em>Mode LAN</em> untuk WiFi yang sama atau <em>Tunnel</em> untuk internet. Keduanya tidak pernah menyala sendiri.</li>
@@ -566,9 +566,9 @@
     <details class="card help-card" data-help>
       <summary><i data-fa="gauge-high" class="ic ic-inline"></i> Dashboard</summary>
       <div class="help-body">
-        <p>Status perangkat diperbarui tiap 5 detik. Grafik memakai sampel tiap 30 detik dan disimpan maks 24 jam; nilai yang tidak terbaca tampil sebagai celah.</p>
-        <p><strong>Aksi Cepat:</strong> menjalankan ulang KeiNode, menahan Termux agar tidak ditidurkan Android, dan mengatur Mode LAN. Status Wake Lock mengikuti aksi terakhir karena Android tidak menyediakan status aslinya.</p>
-        <p><strong>Papan Tempel:</strong> maks 50 catatan yang dapat disalin dari perangkat lain yang sudah masuk.</p>
+        <p>Grafik riwayat memakai sampel 30 detik dan disimpan hingga 24 jam. Titik yang tidak terbaca dikosongkan pada grafik.</p>
+        <p><strong>Aksi Cepat</strong> berisi jalan pintas untuk menjalankan ulang KeiNode, Wake Lock, dan Mode LAN. Status berdasarkan aksi terakhir; Android tidak menyediakan status sebenarnya.</p>
+        <p><strong>Papan Tempel</strong> menyimpan catatan teks untuk dibuka dan disalin dari perangkat lain yang sudah masuk, hingga 50 catatan.</p>
       </div>
     </details>
 
@@ -576,7 +576,9 @@
       <summary><i data-fa="folder" class="ic ic-inline"></i> Pengelola Berkas</summary>
       <div class="help-body">
         <p>Semua berkas dibatasi di folder utama Berkas; lokasi <code>..</code> dan symlink yang keluar ditolak. Kamu dapat mengunggah banyak berkas, mengunduh ZIP, mencari berkas, mengedit teks, dan membuka Galeri.</p>
-        <p><strong>Editor kode:</strong> ketuk nama berkas atau tombol Edit untuk membuka editor (nomor baris + sorotan sintaks JavaScript/TypeScript, JSON, HTML, CSS, Python, Bash, YAML, Markdown, dan env). Tombol <strong>Berkas Baru</strong> membuat berkas kosong di folder yang sedang dibuka — nama yang sudah ada ditolak, tidak pernah ditimpa. Pintasan: <code>Ctrl/Cmd+S</code> simpan, <code>Ctrl/Cmd+F</code> cari/ganti, <code>Tab</code>/<code>Shift+Tab</code> indentasi, Enter menjaga indentasi, kurung/kutip tertutup otomatis. Toolbar editor juga punya Bungkus baris, ukuran font A−/A+, dan Layar penuh; bilah status menunjukkan baris/kolom, bahasa, dan status simpan. Batas ukuran editor 512KB; berkas sangat besar (&gt;200KB atau &gt;6000 baris) ditampilkan polos tanpa sorotan agar tetap responsif. Jika berkas berubah sejak dibuka, Simpan ditolak agar perubahan lain tidak tertimpa. Salin isi editor bila perlu, lalu buka ulang berkasnya. Perubahan yang belum disimpan selalu dimintai konfirmasi sebelum editor ditutup atau berkas lain dibuka.</p>
+        <p><strong>Editor kode:</strong> ketuk nama berkas atau tombol Edit untuk membuka editor dengan nomor baris dan sorotan sintaks JavaScript/TypeScript, JSON, HTML, CSS, Python, Bash, YAML, Markdown, dan env. Tombol <strong>Berkas Baru</strong> membuat berkas kosong di folder yang sedang dibuka; nama yang sudah ada ditolak dan tidak pernah ditimpa.</p>
+        <p><strong>Pintasan editor:</strong> <code>Ctrl/Cmd+S</code> untuk menyimpan, <code>Ctrl/Cmd+F</code> untuk cari/ganti, <code>Tab</code>/<code>Shift+Tab</code> untuk indentasi, dan Enter untuk menjaga indentasi. Kurung dan kutip tertutup otomatis. Toolbar juga menyediakan Bungkus baris, ukuran font A−/A+, dan Layar penuh; bilah status menunjukkan baris/kolom, bahasa, dan status simpan.</p>
+        <p><strong>Batas dan konflik:</strong> batas ukuran editor 512 KB. Berkas lebih dari 200 KB atau 6.000 baris ditampilkan polos tanpa sorotan agar tetap responsif. Jika berkas berubah sejak dibuka, Simpan ditolak agar perubahan lain tidak tertimpa; salin isi editor bila perlu, lalu buka ulang berkasnya. Perubahan yang belum disimpan selalu dimintai konfirmasi sebelum editor ditutup atau berkas lain dibuka.</p>
         <p><strong>Link Berbagi:</strong> tombol Bagikan membuat link publik dengan masa berlaku dan batas unduhan pilihan. Link hanya bekerja saat KeiNode dapat dijangkau pembuka dan dapat dicabut kapan pun.</p>
       </div>
     </details>
@@ -585,12 +587,12 @@
       <summary><i data-fa="server" class="ic ic-inline"></i> Panel Server</summary>
       <div class="help-body">
         <p><strong>Membuat server:</strong> isi formulir atau ketuk saran yang tersedia. <strong>Pilih Folder</strong> mengisi Folder Kerja dan memunculkan saran dari <code>package.json</code>, <code>main.py</code>, atau <code>app.py</code>. Perintah memakai daftar teks JSON dan dijalankan tanpa shell.</p>
-        <p><strong>Perintah Instal</strong> dijalankan sekali lewat tombol <em>Instal</em> saat server berhenti. Hasilnya tampil di log konsol.</p>
+        <p><strong>Perintah Pasang</strong> dijalankan sekali lewat tombol <em>Pasang</em> saat server berhenti. Hasilnya tampil di log konsol.</p>
         <p><strong>Konsol:</strong> menampilkan log dan mengirim perintah ke server yang menunggu masukan. Grafik menunjukkan CPU/RAM sekitar 10 menit terakhir.</p>
-        <p><strong>Backup per server:</strong> maks 5 backup disimpan. <em>Pulihkan</em> menghentikan server, mencadangkan isi folder saat ini, lalu menggantinya dengan backup.</p>
+        <p><strong>Backup per server:</strong> maksimal 5 backup disimpan. <em>Pulihkan</em> menghentikan server, mencadangkan isi folder saat ini, lalu menggantinya dengan backup.</p>
         <p><strong>Variabel lingkungan:</strong> tulis <code>KEY=VALUE</code> per baris. Nilainya <strong>tidak ditampilkan lagi</strong> setelah disimpan karena dapat berisi rahasia.</p>
         <p><strong>Batas RAM lunak:</strong> KeiNode memantau pemakaian dan mencatat insiden atau menjalankan ulang server. Batas ini tidak dipaksakan oleh Android.</p>
-        <p><strong>Autostart dan Watchdog:</strong> Autostart menyalakan server bersama KeiNode. Watchdog menjalankan ulang server yang berhenti sendiri, maks 5 kali per 10 menit.</p>
+        <p><strong>Autostart dan Watchdog:</strong> Autostart menyalakan server bersama KeiNode. Watchdog menjalankan ulang server yang berhenti sendiri, maksimal 5 kali per 10 menit.</p>
       </div>
     </details>
 
@@ -607,9 +609,9 @@
       <div class="help-body">
         <p>Status aplikasi diperiksa langsung saat halaman dimuat.</p>
         <ul>
-          <li><strong>Filebrowser</strong> (port 8082) — unduhan resmi; buat password admin sendiri, min 12 karakter.</li>
+          <li><strong>Filebrowser</strong> (port 8082) — unduhan resmi; buat password admin sendiri, minimal 12 karakter.</li>
           <li><strong>Syncthing</strong> (port 8384) — dipasang lewat paket Termux.</li>
-          <li><strong>Nextcloud</strong> (port 8081) — pemasangan <strong>terpandu 3 tahap</strong>; buat password admin min 10 karakter dan jalankan tahap secara berurutan.</li>
+          <li><strong>Nextcloud</strong> (port 8081) — pemasangan <strong>terpandu 3 tahap</strong>; buat password admin minimal 10 karakter dan jalankan tahap secara berurutan.</li>
         </ul>
         <p><strong>Immich tidak tersedia</strong> karena memerlukan Docker dan ekstensi database khusus. Aplikasi berhenti bersama KeiNode. <em>Hapus aplikasi</em> menghapus folder beserta datanya dan tidak dapat dibatalkan.</p>
       </div>
@@ -645,8 +647,8 @@
     <details class="card help-card" data-help>
       <summary><i data-fa="wifi" class="ic ic-inline"></i> Tunnel &amp; Mode LAN</summary>
       <div class="help-body">
-        <p><strong>Mode LAN</strong> memungkinkan perangkat lain di WiFi yang sama membuka KeiNode. Mereka tetap harus masuk, tetapi dapat mencapai halaman masuk. Matikan bila selesai; perubahan berlaku setelah KeiNode dijalankan ulang.</p>
-        <p><strong>Cloudflare Tunnel</strong> membuka alamat publik dari internet dan memerlukan <code>cloudflared</code>. Tunnel <strong>tidak pernah menyala sendiri</strong>; selama aktif, halaman masuk terbuka publik, jadi gunakan password kuat.</p>
+        <p><strong>Mode LAN</strong> hanya membuka halaman masuk ke perangkat lain di WiFi yang sama; mereka tetap harus masuk. Matikan bila selesai, lalu jalankan ulang KeiNode agar perubahan berlaku.</p>
+        <p><strong>Cloudflare Tunnel</strong> berbeda: alamatnya dapat dibuka dari internet dan memerlukan <code>cloudflared</code>. Tunnel <strong>tidak pernah menyala sendiri</strong>; selama aktif, gunakan password kuat karena halaman masuk terbuka publik.</p>
       </div>
     </details>
 
@@ -667,10 +669,10 @@
     <details class="card help-card" data-help>
       <summary><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Pemecahan Masalah</summary>
       <div class="help-body">
-        <p><strong>Masuk terkunci.</strong> Setelah 5 kali gagal, tunggu 30 detik; penguncian berikutnya lebih lama, maks 15 menit. Password yang benar juga ditolak selama terkunci.</p>
+        <p><strong>Masuk terkunci.</strong> Setelah 5 kali gagal, tunggu 30 detik; penguncian berikutnya lebih lama, maksimal 15 menit. Password yang benar juga ditolak selama terkunci.</p>
         <p><strong>Konsol tidak dapat mengirim perintah.</strong> Server berasal dari sesi KeiNode sebelumnya. Jalankan ulang server agar konsol berfungsi penuh.</p>
         <p><strong>Situs, server, atau aplikasi berhenti.</strong> Semuanya berhenti bersama KeiNode. Aktifkan <em>Autostart</em> atau nyalakan lagi dari kartunya.</p>
-        <p><strong>Tunnel tidak tersambung.</strong> Pastikan <code>cloudflared</code> terpasang, ketuk Start Tunnel, lalu periksa lognya.</p>
+        <p><strong>Tunnel tidak tersambung.</strong> Pastikan <code>cloudflared</code> terpasang, ketuk Nyalakan Tunnel, lalu periksa lognya.</p>
         <p><strong>Server terus berhenti.</strong> Watchdog berhenti mencoba setelah 5 kali menjalankan ulang dalam 10 menit. Periksa Insiden Terakhir dan log konsol.</p>
         <p><strong>Lupa password.</strong> Tidak ada reset dari aplikasi. Dari Termux, hentikan KeiNode, hapus berkas akun, lalu nyalakan lagi untuk membuat akun baru. Data lain tidak terhapus:</p>
         <pre>cd ~/keinode
@@ -685,7 +687,7 @@ rm config/auth.json
       <div class="help-body">
         <p><strong>KeiNode <span class="js-app-version">…</span></strong> mengubah HP Android dengan Termux menjadi mini-server pribadi. Tidak ada password bawaan.</p>
         <p>Lisensi: <strong>MIT</strong>. Repositori: <a href="https://github.com/keika-sy/keinode" target="_blank" rel="noopener">github.com/keika-sy/keinode</a>.</p>
-        <p class="muted">Ikon Font Awesome Free 6.5.2 (CC BY 4.0).</p>
+        <p class="muted">Ikon: Font Awesome Free 6.5.2 (CC BY 4.0).</p>
       </div>
     </details>
   </section>

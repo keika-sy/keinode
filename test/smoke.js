@@ -518,11 +518,11 @@ async function main() {
       for (let i = 0; i < 20 && !instDone; i++) {
         const lg = await req('GET', '/api/processes/logs?name=instsrv');
         instLogText = lg.data.logs.join('\n');
-        instDone = instLogText.includes('[instal] selesai (kode 0)');
+        instDone = instLogText.includes('[Pasang] Selesai (kode 0)');
         if (!instDone) await sleep(300);
       }
-      check('panel2: output instal masuk log dengan awalan [instal] + env berlaku + baris selesai kode 0',
-        instDone && instLogText.includes('[instal] INSTAL-OK') && instLogText.includes('[instal] inst-env:env-ikut'),
+      check('panel2: output pasang masuk log dengan awalan [Pasang] + env berlaku + baris selesai kode 0',
+        instDone && instLogText.includes('[Pasang] INSTAL-OK') && instLogText.includes('[Pasang] inst-env:env-ikut'),
         instLogText.slice(0, 300));
       const glI = await req('GET', '/api/processes');
       const instEntry = (Array.isArray(glI.data) ? glI.data : []).find((x) => x.name === 'instsrv');
@@ -534,8 +534,8 @@ async function main() {
         r.status === 200 && r.data.status === 'running', JSON.stringify(r.data).slice(0, 160));
       {
         const lg = await req('GET', '/api/processes/logs?name=instsrv');
-        check('panel2: buffer log server memuat riwayat [instal] dari run sebelumnya',
-          lg.status === 200 && lg.data.logs.join('\n').includes('[instal] INSTAL-OK'), JSON.stringify(lg.data).slice(0, 200));
+        check('panel2: buffer log server memuat riwayat [Pasang] dari run sebelumnya',
+          lg.status === 200 && lg.data.logs.join('\n').includes('[Pasang] INSTAL-OK'), JSON.stringify(lg.data).slice(0, 200));
       }
       r = await req('POST', '/api/processes/instsrv/install');
       check('panel2: instal saat server sedang berjalan ditolak 409', r.status === 409, 'status=' + r.status);
@@ -550,20 +550,20 @@ async function main() {
       check('panel2: instal kedua saat instal pertama masih jalan ditolak 409',
         firstInstOk && r.status === 409, `first=${firstInstOk} status=${r.status}`);
       r = await req('POST', '/api/processes/start', { name: 'instsrv' });
-      check('panel2: start di tengah instal ditolak (409/400 dengan pesan instal)',
-        (r.status === 409 || r.status === 400) && /instal/i.test(JSON.stringify(r.data)), `status=${r.status} ${JSON.stringify(r.data).slice(0, 160)}`);
+      check('panel2: start di tengah pasang ditolak (409/400 dengan pesan Perintah Pasang)',
+        (r.status === 409 || r.status === 400) && /Perintah Pasang/.test(JSON.stringify(r.data)), `status=${r.status} ${JSON.stringify(r.data).slice(0, 160)}`);
       // Tunggu instal lambat selesai sebelum hapus.
       let slowDone = false;
       for (let i = 0; i < 20 && !slowDone; i++) {
         const lg = await req('GET', '/api/processes/logs?name=instsrv');
-        slowDone = lg.data.logs.join('\n').includes('[instal] selesai (kode 0)');
+        slowDone = lg.data.logs.join('\n').includes('[Pasang] Selesai (kode 0)');
         if (!slowDone) await sleep(300);
       }
       check('panel2: instal lambat akhirnya selesai (kode 0)', slowDone);
       // Server tanpa installCommand -> 400 jujur.
       r = await req('POST', '/api/processes', { name: 'noinst', command: ['node', '-e', 'setTimeout(()=>{},5000)'], cwd: instDir });
       r = await req('POST', '/api/processes/noinst/install');
-      check('panel2: instal tanpa installCommand ditolak 400', r.status === 400 && /Perintah Instal/.test(r.data.error || ''), `status=${r.status} ${JSON.stringify(r.data).slice(0, 160)}`);
+      check('panel2: instal tanpa installCommand ditolak 400', r.status === 400 && /Perintah Pasang/.test(r.data.error || ''), `status=${r.status} ${JSON.stringify(r.data).slice(0, 160)}`);
       await req('DELETE', '/api/processes', { name: 'noinst' });
       await req('DELETE', '/api/processes', { name: 'instsrv' });
 
@@ -1044,7 +1044,7 @@ async function main() {
       check('editor v0.16.0: app.js status kotor + konfirmasi + beforeunload + konflik 409', appJs.includes('function confirmDiscardEditor(') && appJs.includes('beforeunload') && appJs.includes('expectedMtimeMs: editorState.mtimeMs') && appJs.includes('e.status === 409') && appJs.includes('/api/files/create') && appJs.includes('Belum disimpan'));
       check('editor v0.16.0: app.js cari/ganti + pintasan + Tab/Enter/kurung otomatis', appJs.includes('function computeEditorFind(') && appJs.includes('function selectEditorMatch(') && appJs.includes('editorReplaceAll') && appJs.includes("e.key.toLowerCase() === 's'") && appJs.includes("e.key.toLowerCase() === 'f'") && appJs.includes("e.key === 'Tab'") && appJs.includes("e.key === 'Enter'") && appJs.includes('pairs[e.key]'));
       check('editor v0.16.0: CSS gutter sticky + sorotan + textarea transparan + layar penuh + token', css.includes('.editor-surface{') && css.includes('height:60dvh') && css.includes('.editor-gutter{') && css.includes('position:sticky;left:0') && css.includes('color:transparent;caret-color:var(--ink)') && css.includes('.editor-card.editor-fullscreen,.editor-card:fullscreen{') && css.includes('.tok-keyword{') && css.includes('--tok-string:') && css.includes('.editor-surface.editor-wrap .editor-code{white-space:pre-wrap'));
-      check('editor v0.16.0: Bantuan Berkas mendokumentasikan editor kode', html.includes('Editor kode:') && html.includes('Ctrl/Cmd+S') && html.includes('512KB') && html.includes('berubah sejak dibuka'));
+      check('editor v0.16.0: Bantuan Berkas mendokumentasikan editor kode', html.includes('Editor kode:') && html.includes('Ctrl/Cmd+S') && html.includes('512 KB') && html.includes('berubah sejak dibuka'));
       // --- v0.16.1: microcopy bersih, glosarium, status konsisten ---
       check('microcopy v0.16.1: tidak ada kebocoran internal di HTML/app.js', !html.includes('raw-body') && !html.includes('docs/app-installer') && !html.includes('public/fa-icons') && !appJs.includes('file vendor/xterm.min.js') && !appJs.includes('periksa folder public/vendor/'));
       check('microcopy v0.16.1: frasa janggal lama hilang', !html.includes('label statis') && !html.includes('status asumsi') && !html.includes('host efektif') && !html.includes('run itu') && !appJs.includes('status asumsi') && !appJs.includes('host efektif') && !appJs.includes('teks tersalin (fallback)'));
@@ -1072,6 +1072,18 @@ async function main() {
       const iconRes = await fetch(BASE + '/icon-512.png');
       const manRes = await fetch(BASE + '/site.webmanifest');
       check('logo v0.16.5: aset logo/favicon/ikon/manifest tersaji dengan MIME benar', favRes.status === 200 && (favRes.headers.get('content-type') || '').includes('image/svg+xml') && logoRes.status === 200 && iconRes.status === 200 && (iconRes.headers.get('content-type') || '').includes('image/png') && manRes.status === 200 && (manRes.headers.get('content-type') || '').includes('application/manifest+json'));
+      // --- v0.16.6: microcopy ronde 2 ---
+      check('microcopy v0.16.6: label baru tidak ambigu', ['Jalankan ulang KeiNode', 'Folder Baru', 'Bersihkan pencarian', 'Buat Server', 'Batalkan perubahan', 'Perintah Pasang', 'Masa berlaku', 'Batas unduhan', 'Jumlah baris', 'Unduh log', 'Nyalakan Tunnel', 'Hentikan Tunnel', 'Wake Lock Termux'].every((t) => html.includes(t)) && html.includes('> Kunci</button>'));
+      check('microcopy v0.16.6: frasa lama hilang dari teks terlihat', !html.includes('Restart Server') && !html.includes('Batal Edit') && !html.includes('<label>Kedaluwarsa') && !html.includes('Maks unduhan') && !html.includes('Unduh .txt') && !html.includes('Pengaturan yang sama juga ada') && !html.includes('tampil sebagai celah') && !html.includes('512KB') && !html.includes('Perintah Instal') && !appJs.includes('Gagal pasang') && !appJs.includes(": 'Nonaktif'}"));
+      check('microcopy v0.16.6: nilai mentah diterjemahkan di app.js', appJs.includes("CHARGING: 'Mengisi daya'") && appJs.includes("DISCHARGING: 'Tidak mengisi'") && appJs.includes("FULL: 'Penuh'") && appJs.includes("NOT_CHARGING: 'Tidak mengisi'") && appJs.includes('function batteryStatusLabel(') && appJs.includes('function devicePlatformLabel(') && appJs.includes('function networkInterfaceLabel(') && appJs.includes("'Data seluler'") && appJs.includes('Font ${editorState.fontSize}px') && appJs.includes('Bungkus baris ${editorState.wrap'));
+      check('microcopy v0.16.6: status, placeholder, singkatan konsisten', appJs.includes("'Pemasangan gagal'") && appJs.includes("'Hanya dipantau'") && appJs.includes("'Dikelola KeiNode'") && appJs.includes("'Bisa dipasang'") && appJs.includes("'Belum dijalankan'") && appJs.includes("(tidak ada)") && appJs.includes("'tanpa batas waktu'") && html.includes('placeholder="Contoh: webku"') && html.includes('placeholder="Tanpa batas"') && html.includes('placeholder="Kosongkan untuk otomatis"') && html.includes('minimal 8 karakter') && html.includes('Maksimal 5 backup'));
+      check('microcopy v0.16.6: Bantuan ringkas dan kalimat kunci konsisten', html.includes('Status berdasarkan aksi terakhir; Android tidak menyediakan status sebenarnya.') && html.includes('Simpan hingga 50 catatan dan salin dari perangkat lain yang sudah masuk.') && html.includes('Titik yang tidak terbaca dikosongkan pada grafik.') && html.includes('Ikon: Font Awesome Free 6.5.2 (CC BY 4.0).') && html.includes('<strong>Pintasan editor:</strong>') && html.includes('<strong>Batas dan konflik:</strong>') && html.includes('512 KB') && html.includes('200 KB') && html.includes('6.000 baris'));
+      {
+        const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+        const procSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'processes.js'), 'utf8');
+        const catalogSrc = fs.readFileSync(path.join(__dirname, '..', 'apps', 'catalog.json'), 'utf8');
+        check('microcopy v0.16.6: log insiden lokal, tag konsol, katalog jujur', serverSrc.includes("when.toLocaleString('id-ID')") && procSrc.includes('[Pasang] Selesai (kode 0)') && procSrc.includes('[Watchdog] Menyerah') && procSrc.includes('[Batas RAM lunak] Pemakaian') && catalogSrc.includes('memeriksa checksum-nya') && catalogSrc.includes('dipasang dan dikelola secara manual'));
+      }
       // --- v0.11.3: koreksi v0.11.2 — terminal besar 68dvh, bantuan tetap lipat ---
       check('terminal v0.11.3: bantuan panel lipat + TERTUTUP secara default (teks tetap ada, di dalam #termHelp)', html.includes('id="termHelpToggle"') && html.includes('id="termHelp" class="term-help hidden"') && html.indexOf('Ketuk terminal untuk membuka keyboard') > html.indexOf('id="termHelp"'));
       check('terminal v0.11.3: .term-screen tinggi 68dvh + lantai 340px, aturan flex on-terminal hilang', css.includes('height:68dvh') && css.includes('min-height:340px') && css.includes('.term-meta') && css.includes('.term-help') && !css.includes('body.on-terminal{') && !css.includes('height:min(50dvh,440px)'));

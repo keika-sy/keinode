@@ -300,7 +300,12 @@ function getLogLines(source, linesParam) {
     const t = tunnel.getStatus();
     return { source, lines: (t.logs || []).slice(-lines), note: t.logs && t.logs.length ? undefined : 'Belum ada log tunnel.' };
   }
-  const inc = processes.getIncidents().map((i) => `${i.t}  [${i.process}] ${{ exit: 'Berhenti', 'gave-up': 'Menyerah', 'auto-restart': 'Dijalankan ulang otomatis', 'mem-limit': 'Batas RAM' }[i.event] || 'Insiden'} — ${i.detail}`);
+  const inc = processes.getIncidents().map((i) => {
+    const when = new Date(i.t);
+    const stamp = Number.isNaN(when.getTime()) ? 'Waktu tidak diketahui' : when.toLocaleString('id-ID');
+    const detail = i.detail ? i.detail.charAt(0).toUpperCase() + i.detail.slice(1) : '';
+    return `${stamp}  [${i.process}] ${{ exit: 'Berhenti', 'gave-up': 'Menyerah', 'auto-restart': 'Dijalankan ulang otomatis', 'mem-limit': 'Batas RAM' }[i.event] || 'Insiden'} — ${detail}`;
+  });
   return { source, lines: inc.slice(-lines), note: inc.length ? undefined : 'Belum ada insiden tercatat.' };
 }
 
