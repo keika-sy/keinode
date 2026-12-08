@@ -778,7 +778,10 @@ async function saveEditor() {
 }
 $('editorSave').onclick = saveEditor;
 
-function setEditorFullscreen(on) {
+// Layar penuh editor memakai Fullscreen API sungguhan (bilah alamat browser
+// ikut hilang), sama seperti terminal. Overlay CSS .editor-fullscreen hanya
+// cadangan bila API ditolak/tidak tersedia di browser itu.
+function syncEditorFullscreenUI(on) {
   editorState.fullscreen = on;
   $('editorCard').classList.toggle('editor-fullscreen', on);
   document.body.classList.toggle('editor-fullscreen-open', on);
@@ -787,11 +790,45 @@ function setEditorFullscreen(on) {
   btn.innerHTML = faIcon(on ? 'compress' : 'expand', 'ic ic-inline') + (on ? ' Keluar layar penuh' : ' Layar penuh');
   requestAnimationFrame(() => { renderEditorHighlight(); });
 }
+async function setEditorFullscreen(on) {
+  const card = $('editorCard');
+  if (!on) {
+    if (document.fullscreenElement === card) {
+      try { await document.exitFullscreen(); } catch { /* abaikan */ }
+    }
+    editorState.nativeFullscreen = false;
+    syncEditorFullscreenUI(false);
+    return;
+  }
+  // Pasang tata letak layar penuh dulu, lalu minta fullscreen native.
+  // Bila permintaan ditolak, overlay CSS tetap jadi layar penuh cadangan.
+  syncEditorFullscreenUI(true);
+  if (card.requestFullscreen && document.fullscreenElement !== card) {
+    try { await card.requestFullscreen({ navigationUI: 'hide' }); }
+    catch {
+      try { await card.requestFullscreen(); } catch { /* cadangan overlay */ }
+    }
+  }
+  if (editorState.open) syncEditorFullscreenUI(true);
+}
+// Keluar lewat gestur/tombol sistem browser: samakan keadaan UI editor.
+// editorState.nativeFullscreen membedakan fullscreen API dari overlay
+// cadangan, yang tidak memicu fullscreenchange sama sekali.
+document.addEventListener('fullscreenchange', () => {
+  const card = $('editorCard');
+  if (document.fullscreenElement === card) {
+    editorState.nativeFullscreen = true;
+    syncEditorFullscreenUI(true);
+  } else if (editorState.nativeFullscreen) {
+    editorState.nativeFullscreen = false;
+    syncEditorFullscreenUI(false);
+  }
+});
 $('editorFullscreenToggle').onclick = () => setEditorFullscreen(!editorState.fullscreen);
 
-$('editorClose').onclick = () => {
+$('editorClose').onclick = async () => {
   if (!confirmDiscardEditor()) return;
-  if (editorState.fullscreen) setEditorFullscreen(false);
+  if (editorState.fullscreen) await setEditorFullscreen(false);
   editorState.open = false; editorState.dirty = false;
   $('editorCard').classList.add('hidden');
 };
@@ -944,7 +981,7 @@ $('editorText').addEventListener('keydown', (e) => {
   const value = ta.value;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveEditor(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); setEditorFindOpen(true); return; }
-  if (e.key === 'Escape' && editorState.fullscreen) { setEditorFullscreen(false); return; }
+  if (e.key === 'Escape' && editorState.fullscreen && !editorState.nativeFullscreen) { setEditorFullscreen(false); return; }
   if (e.key === 'Tab') {
     e.preventDefault();
     const lineStart = value.lastIndexOf('\n', start - 1) + 1;
@@ -1853,7 +1890,7 @@ $('termFull').onclick = () => {
   else if (wrap.requestFullscreen) wrap.requestFullscreen().catch(() => {});
 };
 document.addEventListener('fullscreenchange', () => {
-  const fs = !!document.fullscreenElement;
+  const fs = document.fullscreenElement === $('termWrap');
   $('termFull').innerHTML = fs
     ? faIcon('compress', 'ic ic-inline') + ' Keluar layar penuh'
     : faIcon('expand', 'ic ic-inline') + ' Layar penuh';

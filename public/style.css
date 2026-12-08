@@ -334,8 +334,11 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
 /* Stagger masuk view (v0.16.2): HANYA anak langsung .tabpage (view-head,
    kartu statis, kontainer daftar) — isi daftar dinamis yang di-render ulang
    polling TIDAK ikut beranimasi. Animasi berputar ulang tiap showView
-   melepas .hidden (display berubah), bukan tiap render di dalam view. */
-.tabpage>*{animation:viewChildIn var(--dur-slow) var(--ease-out) both}
+   melepas .hidden (display berubah), bukan tiap render di dalam view.
+   Fill backwards (bukan both): transform akhir tidak dipertahankan, karena
+   transform yang menetap menjadikan elemen containing block bagi keturunan
+   position:fixed (overlay layar penuh editor). */
+.tabpage>*{animation:viewChildIn var(--dur-slow) var(--ease-out) backwards}
 .tabpage>*:nth-child(2){animation-delay:40ms}
 .tabpage>*:nth-child(3){animation-delay:80ms}
 .tabpage>*:nth-child(4){animation-delay:120ms}
@@ -524,13 +527,26 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
 .editor-surface.editor-nowrap #editorText{white-space:pre}
 .editor-statusbar{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);margin-top:var(--sp-2);font-size:var(--fs-muted);line-height:1.45;color:var(--faded)}
 .editor-statusbar #editorStatusPos{font-weight:700;color:var(--ink)}
-/* Layar penuh editor: overlay CSS memenuhi viewport (bukan Fullscreen API,
-   supaya andal di browser HP); permukaan kode menyerap sisa tinggi. */
-.editor-card.editor-fullscreen{
-  position:fixed;inset:0;z-index:95;margin:0;overflow:auto;
-  display:flex;flex-direction:column;background:var(--bg);padding:var(--sp-3);
+/* Layar penuh editor: Fullscreen API sungguhan (:fullscreen, bilah alamat
+   browser hilang); .editor-fullscreen adalah overlay cadangan bila API
+   ditolak. Permukaan kode menyerap sisa tinggi; toolbar dipadatkan supaya
+   area kode yang menang, bukan tombol. */
+.editor-card.editor-fullscreen,.editor-card:fullscreen{
+  position:fixed;inset:0;z-index:95;width:100%;height:100dvh;margin:0;
+  overflow:hidden;display:flex;flex-direction:column;background:var(--bg);
+  border:0;box-shadow:none;animation:none;
+  padding:max(var(--sp-2),env(safe-area-inset-top)) max(var(--sp-2),env(safe-area-inset-right)) max(var(--sp-2),env(safe-area-inset-bottom)) max(var(--sp-2),env(safe-area-inset-left));
 }
-.editor-card.editor-fullscreen .editor-surface{flex:1 1 auto;height:auto;min-height:0;max-height:none}
+.editor-card.editor-fullscreen .editor-surface,.editor-card:fullscreen .editor-surface{flex:1 1 auto;height:auto;min-height:0;max-height:none}
+.editor-card.editor-fullscreen .editor-toolbar,.editor-card:fullscreen .editor-toolbar{margin-bottom:var(--sp-2);flex-wrap:nowrap}
+.editor-card.editor-fullscreen #editorName,.editor-card:fullscreen #editorName{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.editor-card.editor-fullscreen #editorLang,.editor-card:fullscreen #editorLang{display:none}
+.editor-card.editor-fullscreen .editor-toolbar-spacer,.editor-card:fullscreen .editor-toolbar-spacer{display:none}
+.editor-card.editor-fullscreen .editor-tools,.editor-card:fullscreen .editor-tools{flex-wrap:nowrap;overflow-x:auto;margin-bottom:var(--sp-2);padding-bottom:4px;scrollbar-width:none}
+.editor-card.editor-fullscreen .editor-tools::-webkit-scrollbar,.editor-card:fullscreen .editor-tools::-webkit-scrollbar{display:none}
+.editor-card.editor-fullscreen .editor-tools .btn,.editor-card:fullscreen .editor-tools .btn{flex:0 0 auto}
+.editor-card.editor-fullscreen .editor-statusbar,.editor-card:fullscreen .editor-statusbar{flex-wrap:nowrap;overflow:hidden;white-space:nowrap}
+.editor-card.editor-fullscreen #editorStatusMeta,.editor-card:fullscreen #editorStatusMeta{overflow:hidden;text-overflow:ellipsis}
 body.editor-fullscreen-open{overflow:hidden}
 /* Token sorotan sintaks (tokenizer tulisan tangan di app.js) */
 .tok-comment{color:var(--tok-comment);font-style:italic}
@@ -586,7 +602,7 @@ body.editor-fullscreen-open{overflow:hidden}
 /* Panel yang dibuka dari keadaan tersembunyi: masuk memudar + naik dan
    mengendap. Animasi berputar ulang tiap .hidden dilepas. */
 #editorCard,#logCard,#backupCard,#sharePanel,#folderPicker,.install-form,.editor-findbar,#termHelp,.editor-notice,.auth-card{
-  animation:panelIn var(--dur-base) var(--ease-spring) both;
+  animation:panelIn var(--dur-base) var(--ease-spring) backwards;
 }
 @keyframes panelIn{from{opacity:0;transform:translateY(10px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
 /* Galeri layar penuh: latar memudar, foto zoom mengendap. */
