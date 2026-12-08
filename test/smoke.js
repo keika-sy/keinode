@@ -1089,7 +1089,7 @@ async function main() {
       check('pratinjau v0.17.0: sandbox persis allow-scripts, tanpa izin berbahaya', html.includes('sandbox="allow-scripts"') && !html.includes('allow-same-origin') && !appJs.includes('allow-same-origin') && !html.includes('allow-top-navigation') && !appJs.includes('allow-top-navigation') && !html.includes('allow-forms') && !appJs.includes('allow-forms') && html.includes('referrerpolicy="no-referrer"'));
       check('pratinjau v0.17.0: render srcdoc dari isi editor saat ini, bukan innerHTML', appJs.includes("$('editorPreviewFrame').srcdoc = $('editorText').value") && appJs.includes('function renderEditorPreview(') && appJs.includes('function setEditorPreview(') && !appJs.includes("editorPreviewFrame').innerHTML") && !appJs.includes('editorPreviewWrap\').innerHTML'));
       check('pratinjau v0.17.0: hanya HTML, reset saat ganti/tutup berkas, kontrol kode nonaktif', appJs.includes("editorState.lang === 'html'") && appJs.includes('function isEditorHtml(') && appJs.includes('function resetEditorPreview(') && appJs.includes('preview: false') && appJs.includes("$('editorFindToggle').disabled = on") && appJs.includes("$('editorWrapToggle').disabled = on") && appJs.includes("$('editorFontMinus').disabled = on") && appJs.includes("faIcon(on ? 'code' : 'eye'") && appJs.includes("' Kode' : ' Pratinjau'") && appJs.includes('aria-pressed'));
-      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.20.0');
+      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.21.0');
       // --- v0.18.0: pratinjau Markdown + gambar/PDF ---
       check('pratinjau v0.18.0: Markdown ikut tombol Pratinjau, wadah + catatan sendiri', html.includes('id="editorMarkdownPreview"') && html.includes('id="editorPreviewNote"') && appJs.includes('function isEditorMarkdown(') && appJs.includes("editorState.lang === 'markdown'") && appJs.includes('function isEditorPreviewable(') && appJs.includes('tautan atau gambar relatif mungkin tidak termuat') && html.includes('<strong>Pratinjau Markdown:</strong>'));
       check('pratinjau v0.18.0: renderer Markdown escape HTML mentah + saring URL berbahaya', appJs.includes('function renderMarkdown(') && appJs.includes('function renderMarkdownInline(') && appJs.includes('function mdSafeUrl(') && appJs.includes('/^https?:/i') && appJs.includes('/^mailto:/i') && appJs.includes('/^[a-z][a-z0-9+.-]*:/i') && appJs.includes("u.startsWith('//')") && appJs.includes('esc(text.slice(last, m.index))') && appJs.includes("esc(buf.join('\\n'))") && appJs.includes('rel="noopener noreferrer"') && !appJs.includes('renderMarkdown($(\'editorText\').value).replace'));
@@ -1732,7 +1732,7 @@ async function main() {
         && app20.includes('const TERM_MAX_TABS = 5') && app20.includes('Cek sekarang')
         && app20.includes('>Sehat</span>') && app20.includes('>Bermasalah</span>')
         && require('../lib/terminal').MAX_SESSIONS === 5
-        && require('../package.json').version === '0.20.0');
+        && require('../package.json').version === '0.21.0');
 
       // Tab terminal: 5 sesi bersamaan diterima, sesi ke-6 ditolak 429.
       const tabSockets = [];
@@ -1933,6 +1933,157 @@ async function main() {
       } finally {
         try { srv2.kill('SIGKILL'); } catch { /* sudah mati */ }
         fs.rmSync(dir2, { recursive: true, force: true });
+      }
+    }
+
+    // --- v0.21.0 tahap 4: Git mini + sesi aktif + TOTP 2FA ---
+    {
+      const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      const appJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+      check('v0.21.0: UI kartu Git + Sesi Aktif + TOTP + kolom kode masuk + versi',
+        html.includes('id="gitCard"') && html.includes('Pull fast-forward')
+        && html.includes('Sesi Aktif') && html.includes('Cabut semua sesi lain')
+        && html.includes('Verifikasi Dua Langkah (TOTP)') && html.includes('id="authTotp"')
+        && html.includes('tidak ada merge paksa') && html.includes('config/auth.json')
+        && appJs.includes('/api/git/status') && appJs.includes('needTotp')
+        && appJs.includes('/api/auth/sessions/revoke')
+        && require('../package.json').version === '0.21.0');
+
+      // TOTP: vektor dikenal RFC 4226 (secret ASCII baku, counter 0/1).
+      const totp = require('../lib/totp');
+      const rfcSecret = totp.base32Encode(Buffer.from('12345678901234567890'));
+      check('totp: vektor RFC 4226 counter 0/1 benar',
+        rfcSecret === 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'
+        && totp.codeForCounter(rfcSecret, 0) === '755224'
+        && totp.codeForCounter(rfcSecret, 1) === '287082');
+
+      // Alur 2FA unit: siapkan -> aktifkan -> needTotp -> replay ditolak
+      // -> kode langkah berikut diterima -> nonaktifkan.
+      const { createAuth } = require('../lib/auth');
+      const tDir = fs.mkdtempSync(path.join(tmp, 'totp-unit-'));
+      const ta = createAuth(tDir);
+      ta.setup('tester', 'password-tes-kuat');
+      const tTok = await ta.login('tester', 'password-tes-kuat', '127.0.0.1', { meta: { userAgent: 'SmokeUA' } });
+      const tSetup = await ta.beginTotpSetup(tTok, 'password-tes-kuat');
+      const tCode = totp.codeAt(tSetup.secret);
+      const tEnable = await ta.enableTotp(tTok, 'password-tes-kuat', tCode);
+      const tNeed = await ta.login('tester', 'password-tes-kuat', '127.0.0.1');
+      let replayErr = '';
+      try { await ta.login('tester', 'password-tes-kuat', '127.0.0.1', { totpCode: tCode }); }
+      catch (e) { replayErr = e.message; }
+      const nextCode = totp.codeForCounter(tSetup.secret, Math.floor(Date.now() / 30000) + 1);
+      const tTok2 = await ta.login('tester', 'password-tes-kuat', '127.0.0.2', { totpCode: nextCode });
+      check('totp: aktifkan + needTotp tanpa sesi + replay ditolak + kode berikut diterima',
+        tEnable.enabled === true && tNeed && tNeed.needTotp === true
+        && /sudah dipakai/.test(replayErr) && typeof tTok2 === 'string',
+        JSON.stringify({ tEnable, tNeed, replayErr }));
+      check('totp: status tidak membocorkan secret',
+        ta.totpStatus().enabled === true && !JSON.stringify(ta.totpStatus()).includes(tSetup.secret));
+      // Ganti password tidak menghapus 2FA.
+      await ta.changePassword(tTok2, 'password-tes-kuat', 'password-tes-baru');
+      const stillNeed = await ta.login('tester', 'password-tes-baru', '127.0.0.3');
+      check('totp: ganti password mempertahankan 2FA', !!(stillNeed && stillNeed.needTotp));
+      // Nonaktifkan wajib password + kode segar. Kode langkah ini dan
+      // berikutnya sudah dikonsumsi (aktifkan + masuk), jadi majukan jam
+      // 61 detik (pola yang sama dengan tes kedaluwarsa sesi) supaya ada
+      // kode langkah baru yang belum terpakai.
+      const realNow2 = Date.now;
+      Date.now = () => realNow2() + 61000;
+      let tDisable = null;
+      try { tDisable = await ta.disableTotp(tTok2, 'password-tes-baru', totp.codeAt(tSetup.secret)); }
+      catch (e) { tDisable = { enabled: true, note: e.message }; }
+      Date.now = realNow2;
+      check('totp: nonaktifkan dengan password + kode', tDisable.enabled === false && ta.totpStatus().enabled === false, JSON.stringify(tDisable));
+
+      // Kode salah ikut bucket lockout: 5x salah -> 429.
+      const lDir = fs.mkdtempSync(path.join(tmp, 'totp-lock-'));
+      const la = createAuth(lDir);
+      la.setup('tester', 'password-tes-kuat');
+      const lTok = await la.login('tester', 'password-tes-kuat', '10.0.0.1');
+      const lSetup = await la.beginTotpSetup(lTok, 'password-tes-kuat');
+      await la.enableTotp(lTok, 'password-tes-kuat', totp.codeAt(lSetup.secret));
+      let lastStatus = 0, lastMsg = '';
+      for (let i = 0; i < 5; i++) {
+        try { await la.login('tester', 'password-tes-kuat', '10.0.0.1', { totpCode: '000000' }); }
+        catch (e) { lastStatus = e.statusCode || 400; lastMsg = e.message; }
+      }
+      check('totp: 5 kode salah -> lockout 429 (bucket sama)', lastStatus === 429, `status=${lastStatus} ${lastMsg}`);
+
+      // Sesi API: daftar + cabut sesi lain + sesi ini terlindungi.
+      const login2 = await fetch(BASE + '/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'User-Agent': 'SmokeBrowser/1.0' },
+        body: JSON.stringify({ username: 'keika', password: 'password-baru-kuat' }),
+      });
+      const cookie2 = (login2.headers.get('set-cookie') || '').split(';')[0];
+      r = await req('GET', '/api/auth/sessions');
+      const otherSess = (r.data.sessions || []).find((x) => !x.current);
+      const curSess = (r.data.sessions || []).find((x) => x.current);
+      check('sesi: daftar memuat sesi ini + sesi lain ber-metadata, id hash bukan token',
+        r.status === 200 && !!curSess && !!otherSess
+        && /^[0-9a-f]{16}$/.test(otherSess.id) && !JSON.stringify(r.data).includes(cookie.split('=')[1] || 'x'),
+        JSON.stringify(r.data).slice(0, 200));
+      const revCur = await req('POST', '/api/auth/sessions/revoke', { id: curSess && curSess.id });
+      const revOther = await req('POST', '/api/auth/sessions/revoke', { id: otherSess && otherSess.id });
+      const deadCheck = await fetch(BASE + '/api/status', { headers: { Cookie: cookie2 } });
+      check('sesi: sesi ini terlindungi 409, sesi lain tercabut dan langsung 401',
+        revCur.status === 409 && revOther.status === 200 && deadCheck.status === 401,
+        `cur=${revCur.status} other=${revOther.status} dead=${deadCheck.status}`);
+      r = await req('GET', '/api/auth/totp');
+      check('totp API: status bentuk aman tanpa secret', r.status === 200 && r.data.enabled === false && !('secret' in r.data), JSON.stringify(r.data));
+
+      // Git mini: repo temp + remote lokal di dalam jail root tes.
+      const { execFileSync, spawnSync } = require('child_process');
+      const gitAvail = spawnSync('git', ['--version']).status === 0;
+      if (!gitAvail) {
+        r = await req('GET', '/api/git/status?path=');
+        check('git: binary absen dilaporkan jujur', r.status === 200 && (r.data.repo === false || r.data.available === false), JSON.stringify(r.data));
+      } else {
+        const gitEnv = { ...process.env, GIT_AUTHOR_NAME: 'Tes', GIT_AUTHOR_EMAIL: 'tes@keinode', GIT_COMMITTER_NAME: 'Tes', GIT_COMMITTER_EMAIL: 'tes@keinode' };
+        const gg = (cwd, ...args) => execFileSync('git', args, { cwd, env: gitEnv, encoding: 'utf8' });
+        const remoteDir = path.join(tmp, 'git-remote.git');
+        gg(tmp, 'init', '--bare', remoteDir);
+        gg(rootDir, 'clone', remoteDir, 'gitrepo');
+        const repoDir = path.join(rootDir, 'gitrepo');
+        fs.writeFileSync(path.join(repoDir, 'a.txt'), 'satu\n');
+        gg(repoDir, 'add', '.'); gg(repoDir, 'commit', '-m', 'awal'); gg(repoDir, 'push', '-u', 'origin', 'HEAD');
+        r = await req('GET', '/api/git/status?path=gitrepo');
+        check('git: status bersih + branch + upstream + commit terakhir',
+          r.status === 200 && r.data.repo === true && r.data.clean === true
+          && !!r.data.branch && !!r.data.upstream && r.data.ahead === 0 && r.data.behind === 0
+          && r.data.lastCommit && r.data.lastCommit.subject === 'awal',
+          JSON.stringify(r.data).slice(0, 240));
+        fs.writeFileSync(path.join(repoDir, 'a.txt'), 'diubah\n');
+        fs.writeFileSync(path.join(repoDir, 'baru.txt'), 'baru\n');
+        r = await req('GET', '/api/git/status?path=gitrepo');
+        const labels = (r.data.changed || []).map((c) => c.label).sort().join(',');
+        check('git: status kotor dengan label Indonesia', r.data.clean === false && r.data.changedCount === 2 && labels === 'Diubah,Tak terlacak', JSON.stringify(r.data.changed));
+        const pullDirty = await req('POST', '/api/git/pull', { path: 'gitrepo' });
+        check('git: pull saat kotor ditolak 409', pullDirty.status === 409, JSON.stringify(pullDirty.data));
+        gg(repoDir, 'checkout', '--', 'a.txt');
+        fs.rmSync(path.join(repoDir, 'baru.txt'));
+        // Majukan remote dari clone kedua di luar jail.
+        gg(tmp, 'clone', remoteDir, 'gitother');
+        const otherDir = path.join(tmp, 'gitother');
+        fs.writeFileSync(path.join(otherDir, 'b.txt'), 'dua\n');
+        gg(otherDir, 'add', '.'); gg(otherDir, 'commit', '-m', 'kedua'); gg(otherDir, 'push');
+        r = await req('POST', '/api/git/fetch', { path: 'gitrepo' });
+        check('git: fetch melihat behind 1', r.status === 200 && r.data.status && r.data.status.behind === 1, JSON.stringify(r.data).slice(0, 200));
+        r = await req('POST', '/api/git/pull', { path: 'gitrepo' });
+        check('git: pull fast-forward berhasil dan berkas tiba',
+          r.status === 200 && fs.existsSync(path.join(repoDir, 'b.txt'))
+          && r.data.status && r.data.status.behind === 0,
+          JSON.stringify(r.data).slice(0, 200));
+        // Diverged: commit lokal + commit remote berbeda -> pull 409.
+        fs.writeFileSync(path.join(repoDir, 'lokal.txt'), 'lokal\n');
+        gg(repoDir, 'add', '.'); gg(repoDir, 'commit', '-m', 'lokal');
+        fs.writeFileSync(path.join(otherDir, 'remote.txt'), 'remote\n');
+        gg(otherDir, 'add', '.'); gg(otherDir, 'commit', '-m', 'remote'); gg(otherDir, 'push');
+        await req('POST', '/api/git/fetch', { path: 'gitrepo' });
+        const pullDiv = await req('POST', '/api/git/pull', { path: 'gitrepo' });
+        check('git: pull diverged ditolak 409 tanpa merge', pullDiv.status === 409 && /berpisah/.test(pullDiv.data.error || ''), JSON.stringify(pullDiv.data));
+        r = await req('GET', '/api/git/status?path=');
+        check('git: folder bukan repo -> repo false (kartu disembunyikan)', r.status === 200 && r.data.repo === false, JSON.stringify(r.data));
       }
     }
 

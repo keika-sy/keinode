@@ -51,7 +51,18 @@ async function checkAuth() {
     $('authBtn').textContent = s.setup ? 'Masuk' : 'Buat akun dan masuk';
     $('authBtn').onclick = async () => {
       try {
-        await api(s.setup ? '/api/login' : '/api/setup', { method: 'POST', body: JSON.stringify({ username: $('authUser').value, password: $('authPass').value }) });
+        const body = { username: $('authUser').value, password: $('authPass').value };
+        const code = $('authTotp').value.trim();
+        if (code) body.totpCode = code;
+        const d = await api(s.setup ? '/api/login' : '/api/setup', { method: 'POST', body: JSON.stringify(body) });
+        if (d && d.needTotp) {
+          // Password benar, 2FA aktif: tampilkan kolom kode, belum masuk.
+          $('authTotpRow').classList.remove('hidden');
+          $('authHint').textContent = 'Masukkan kode 6 digit dari aplikasi autentikator.';
+          $('authError').textContent = '';
+          $('authTotp').focus();
+          return;
+        }
         checkAuth();
       } catch (e) { $('authError').textContent = e.message; }
     };
@@ -519,7 +530,80 @@ async function loadFiles(p) {
   $('filePath').textContent = '/' + data.path;
   $('fileList').innerHTML = data.entries.map(fileRowHtml).join('') || emptyState('folder', 'Folder ini kosong. Unggah berkas atau buat folder baru untuk mulai.');
   bindFileRows();
+  loadGit(currentPath);
 }
+// ---------- Git mini (v0.21.0): status + Fetch + Pull fast-forward ----------
+let gitSeq = 0;
+function fmtRelative(ms) {
+  if (!ms) return '';
+  const diff = Date.now() - ms;
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return 'baru saja';
+  if (min < 60) return min + ' menit lalu';
+  const jam = Math.floor(min / 60);
+  if (jam < 24) return jam + ' jam lalu';
+  const hari = Math.floor(jam / 24);
+  if (hari < 30) return hari + ' hari lalu';
+  return new Date(ms).toLocaleDateString('id-ID');
+}
+function renderGit(d) {
+  const card = $('gitCard');
+  if (!d || !d.repo) { card.classList.add('hidden'); return; }
+  card.classList.remove('hidden');
+  if (!d.available) {
+    $('gitBody').innerHTML = '<p class="muted">Folder ini repositori Git, tetapi Git belum terpasang di Termux (<code>pkg install git</code>).</p>';
+    $('gitFetchBtn').disabled = true;
+    $('gitPullBtn').disabled = true;
+    return;
+  }
+  $('gitFetchBtn').disabled = false;
+  $('gitPullBtn').disabled = false;
+  const branchLabel = d.detached ? 'HEAD terlepas (detached)' : (d.branch || '—');
+  const sync = d.upstream
+    ? ` · upstream ${esc(d.upstream)} · ahead ${d.ahead ?? 0} · behind ${d.behind ?? 0}`
+    : ' · tanpa upstream';
+  const state = d.clean
+    ? '<span class="badge online">Bersih</span>'
+    : `<span class="badge error">${d.changedCount} berkas berubah</span>`;
+  const last = d.lastCommit
+    ? `<p class="muted">Commit terakhir: <code>${esc(d.lastCommit.hash)}</code> ${esc(d.lastCommit.subject)} · ${esc(fmtRelative(d.lastCommit.at))}</p>`
+    : '<p class="muted">Belum ada commit.</p>';
+  const list = (d.changed || []).map((c) => `
+      <div class="filerow">
+        <span class="name">${faIcon('file', 'ic ic-file')} ${esc(c.path)}</span>
+        <div class="filemeta"><span class="muted">${esc(c.label)}</span></div>
+      </div>`).join('');
+  const more = d.changedTruncated ? `<p class="muted">…dan ${d.changedCount - d.changed.length} berkas berubah lainnya.</p>` : '';
+  $('gitBody').innerHTML = `
+    <p><strong>Branch:</strong> ${esc(branchLabel)}${sync} ${state}</p>
+    <p class="muted">Akar repositori: /${esc(d.root || '')}</p>
+    ${last}${list}${more}`;
+}
+async function loadGit(p) {
+  const seq = ++gitSeq;
+  try {
+    const d = await api('/api/git/status?path=' + encodeURIComponent(p || ''));
+    if (seq !== gitSeq) return; // folder sudah berpindah
+    renderGit(d);
+  } catch { if (seq === gitSeq) $('gitCard').classList.add('hidden'); }
+}
+async function gitAction(kind) {
+  const btn = kind === 'pull' ? $('gitPullBtn') : $('gitFetchBtn');
+  btn.disabled = true;
+  $('gitMsg').textContent = kind === 'pull' ? 'Pull berjalan…' : 'Fetch berjalan…';
+  try {
+    const d = await api('/api/git/' + kind, { method: 'POST', body: JSON.stringify({ path: currentPath }) });
+    $('gitMsg').textContent = '';
+    toast((kind === 'pull' ? 'Pull selesai' : 'Fetch selesai'), 'success');
+    if (d.status) renderGit(d.status); else loadGit(currentPath);
+    if (kind === 'pull') loadFiles(currentPath);
+  } catch (e) {
+    $('gitMsg').textContent = e.message;
+    toast(e.message, 'error');
+  } finally { btn.disabled = false; }
+}
+$('gitFetchBtn').onclick = () => gitAction('fetch');
+$('gitPullBtn').onclick = () => gitAction('pull');
 // ---------- Pencarian berkas (rekursif, dari folder yang sedang dibuka) ----------
 function clearSearch() {
   $('searchClear').classList.add('hidden');
@@ -2854,7 +2938,88 @@ async function loadSettings() {
   } catch { /* abaikan */ }
   loadHealthSettings();
   loadBackups();
+  loadSessions();
+  loadTotp();
 }
+// Sesi aktif + verifikasi dua langkah (v0.21.0).
+async function loadSessions() {
+  try {
+    const d = await api('/api/auth/sessions');
+    const list = d.sessions || [];
+    $('sessionList').innerHTML = list.map((x) => `
+      <div class="filerow">
+        <span class="name">${faIcon('user', 'ic ic-file')} ${esc(x.ip || 'Alamat tidak diketahui')}${x.current ? ' <span class="badge online">Sesi ini</span>' : ''}</span>
+        <div class="filemeta">
+          <span class="muted">Masuk ${esc(x.createdAt ? new Date(x.createdAt).toLocaleString('id-ID') : '—')} · aktivitas terakhir ${esc(fmtRelative(x.lastSeenAt))}${x.userAgent ? ' · ' + esc(x.userAgent) : ''}</span>
+          ${x.current ? '' : `<span class="fileactions"><button class="btn small danger" data-revoke-session="${esc(x.id)}">${faIcon('xmark', 'ic ic-inline')} Cabut</button></span>`}
+        </div>
+      </div>`).join('') || emptyState('user', 'Tidak ada sesi aktif.');
+    $('revokeOthersBtn').disabled = !list.some((x) => !x.current);
+    $('sessionList').querySelectorAll('[data-revoke-session]').forEach((b) => b.onclick = async () => {
+      if (!confirm('Cabut sesi ini? Perangkat itu langsung keluar.')) return;
+      try {
+        await api('/api/auth/sessions/revoke', { method: 'POST', body: JSON.stringify({ id: b.dataset.revokeSession }) });
+        toast('Sesi dicabut', 'success');
+        loadSessions();
+      } catch (e) { toast(e.message, 'error'); }
+    });
+  } catch { /* abaikan — dicoba lagi saat Pengaturan dibuka */ }
+}
+$('revokeOthersBtn').onclick = async () => {
+  if (!confirm('Cabut semua sesi lain? Perangkat lain langsung keluar; sesi ini tetap masuk.')) return;
+  try {
+    const d = await api('/api/auth/sessions/revoke-others', { method: 'POST', body: '{}' });
+    toast(d.revoked ? d.revoked + ' sesi lain dicabut' : 'Tidak ada sesi lain', 'success');
+    loadSessions();
+  } catch (e) { toast(e.message, 'error'); }
+};
+async function loadTotp() {
+  try {
+    const d = await api('/api/auth/totp');
+    $('totpState').textContent = d.enabled
+      ? 'Aktif — masuk memerlukan password + kode 6 digit dari aplikasi autentikator.'
+      : 'Belum aktif. Aktifkan agar masuk memerlukan kode 6 digit selain password.';
+    $('totpSetupBox').classList.toggle('hidden', !!d.enabled);
+    $('totpDisableBox').classList.toggle('hidden', !d.enabled);
+    if (!d.enabled) $('totpSecretBox').classList.add('hidden');
+  } catch { /* abaikan */ }
+}
+$('totpSetupBtn').onclick = async () => {
+  const msg = $('totpMsg');
+  try {
+    const d = await api('/api/auth/totp/setup', { method: 'POST', body: JSON.stringify({ password: $('totpPass').value }) });
+    $('totpSecret').value = d.secretGrouped || d.secret;
+    $('totpUrl').value = d.otpauthUrl;
+    $('totpSecretBox').classList.remove('hidden');
+    msg.textContent = 'Secret dibuat. Masukkan ke aplikasi autentikator, lalu ketik kodenya untuk mengaktifkan.';
+    msg.className = '';
+    $('totpCode').focus();
+  } catch (e) { msg.textContent = e.message; msg.className = 'error'; }
+};
+$('totpEnableBtn').onclick = async () => {
+  const msg = $('totpMsg');
+  try {
+    await api('/api/auth/totp/enable', { method: 'POST', body: JSON.stringify({ password: $('totpPass').value, code: $('totpCode').value.trim() }) });
+    $('totpPass').value = ''; $('totpCode').value = '';
+    $('totpSecret').value = ''; $('totpUrl').value = '';
+    msg.textContent = 'Verifikasi dua langkah aktif. Masuk berikutnya memakai kode langkah selanjutnya.';
+    msg.className = '';
+    toast('Verifikasi dua langkah aktif', 'success');
+    loadTotp();
+  } catch (e) { msg.textContent = e.message; msg.className = 'error'; }
+};
+$('totpDisableBtn').onclick = async () => {
+  const msg = $('totpMsg');
+  if (!confirm('Nonaktifkan verifikasi dua langkah? Masuk kembali hanya dengan password.')) return;
+  try {
+    await api('/api/auth/totp/disable', { method: 'POST', body: JSON.stringify({ password: $('totpDisPass').value, code: $('totpDisCode').value.trim() }) });
+    $('totpDisPass').value = ''; $('totpDisCode').value = '';
+    msg.textContent = 'Verifikasi dua langkah nonaktif.';
+    msg.className = '';
+    toast('Verifikasi dua langkah nonaktif', 'success');
+    loadTotp();
+  } catch (e) { msg.textContent = e.message; msg.className = 'error'; }
+};
 // Cek kesehatan + notifikasi Termux (v0.20.0) di Pengaturan.
 let notifyEnabled = true;
 function renderHealthSettings(d) {

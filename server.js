@@ -24,6 +24,7 @@ const { createSites } = require('./lib/sites');
 const { createServerBackups } = require('./lib/serverbackups');
 const { createTrash } = require('./lib/trash');
 const { createHealth } = require('./lib/health');
+const { createGit } = require('./lib/git');
 const { createNotifier } = require('./lib/notify');
 const { archiveKind, archiveBaseName, extractArchive, MAX_ARCHIVE_BYTES } = require('./lib/archive');
 const { spawn, execFile } = require('child_process');
@@ -113,6 +114,8 @@ const backupSvc = createBackup({ configDir: CONFIG_DIR, dataDir: DATA_DIR, versi
 const trash = createTrash({ dataDir: DATA_DIR, files, protectedPaths: [path.join(CONFIG_DIR, 'auth.json')] });
 try { trash.autoClean(); } catch { /* best-effort */ }
 const shares = createShares(DATA_DIR, files);
+// Manajer Git mini (v0.21.0): status/fetch/pull --ff-only di dalam jail.
+const git = createGit(files);
 
 // Backup tersimpan per server (Panel Server v0.14.0, lib/serverbackups.js).
 // collectZipEntries adalah deklarasi fungsi (hoisted) yang didefinisikan
@@ -395,14 +398,20 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/setup' && req.method === 'POST') {
       const b = await readJson(req);
       auth.setup(b.username, b.password);
-      const token = await auth.login(b.username, b.password, clientKey(req));
+      const token = await auth.login(b.username, b.password, clientKey(req), { meta: { userAgent: req.headers['user-agent'] } });
       return sendJson(res, 200, { ok: true }, { 'Set-Cookie': auth.cookieHeader(token) });
     }
     if (p === '/api/login' && req.method === 'POST') {
       const b = await readJson(req);
       try {
-        const token = await auth.login(b.username, b.password, clientKey(req));
-        return sendJson(res, 200, { ok: true }, { 'Set-Cookie': auth.cookieHeader(token) });
+        const result = await auth.login(b.username, b.password, clientKey(req), {
+          totpCode: b.totpCode,
+          meta: { userAgent: req.headers['user-agent'] },
+        });
+        // 2FA aktif + password benar + kode belum diberikan: minta kode,
+        // TANPA membuat sesi/cookie.
+        if (result && result.needTotp) return sendJson(res, 200, { needTotp: true });
+        return sendJson(res, 200, { ok: true }, { 'Set-Cookie': auth.cookieHeader(result) });
       } catch (e) {
         // Lockout rate-limit (v0.11.1) menjawab 429 + retryAfterSeconds;
         // kegagalan biasa tetap 400 dengan pesan generik yang sama.
@@ -527,6 +536,59 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/shares' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 201, shares.create(b)); }
       const shareDel = p.match(/^\/api\/shares\/([0-9a-f]{32})$/);
       if (shareDel && req.method === 'DELETE') return sendJson(res, 200, shares.revoke(shareDel[1]));
+
+      // --- Sesi aktif + verifikasi dua langkah (v0.21.0) ---
+      if (p === '/api/auth/sessions' && req.method === 'GET') {
+        const s = auth.getSession(req);
+        return sendJson(res, 200, { sessions: auth.listSessions(s.token) });
+      }
+      if (p === '/api/auth/sessions/revoke' && req.method === 'POST') {
+        const b = await readJson(req);
+        const s = auth.getSession(req);
+        try { return sendJson(res, 200, auth.revokeSession(s.token, b.id)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/auth/sessions/revoke-others' && req.method === 'POST') {
+        const s = auth.getSession(req);
+        return sendJson(res, 200, auth.revokeOtherSessions(s.token));
+      }
+      if (p === '/api/auth/totp' && req.method === 'GET') {
+        return sendJson(res, 200, auth.totpStatus());
+      }
+      if (p === '/api/auth/totp/setup' && req.method === 'POST') {
+        const b = await readJson(req);
+        const s = auth.getSession(req);
+        try { return sendJson(res, 200, await auth.beginTotpSetup(s.token, b.password)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/auth/totp/enable' && req.method === 'POST') {
+        const b = await readJson(req);
+        const s = auth.getSession(req);
+        try { return sendJson(res, 200, await auth.enableTotp(s.token, b.password, b.code)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/auth/totp/disable' && req.method === 'POST') {
+        const b = await readJson(req);
+        const s = auth.getSession(req);
+        try { return sendJson(res, 200, await auth.disableTotp(s.token, b.password, b.code)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+
+      // --- Manajer Git mini (v0.21.0): status + fetch + pull --ff-only ---
+      if (p === '/api/git/status' && req.method === 'GET') {
+        try { return sendJson(res, 200, await git.status(url.searchParams.get('path') || '')); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/git/fetch' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, await git.fetch(b.path || '')); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message, detail: e.detail }); }
+      }
+      if (p === '/api/git/pull' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, await git.pull(b.path || '')); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message, detail: e.detail }); }
+      }
 
       if (p === '/api/change-password' && req.method === 'POST') {
         const b = await readJson(req);
