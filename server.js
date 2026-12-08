@@ -547,6 +547,41 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${path.basename(abs).replace(/"/g, '')}"`, 'Content-Length': st.size });
         return fs.createReadStream(abs).pipe(res);
       }
+      // Pratinjau gambar/PDF di Berkas (v0.18.0): inline, wajib login
+      // (gerbang /api/* di atas), terkurung jail yang sama, hanya jenis
+      // yang dikenal, dengan batas ukuran jujur. X-Frame-Options
+      // dioverride SAMEORIGIN khusus rute ini supaya PDF bisa tampil di
+      // iframe dashboard sendiri; rute lain tetap DENY. SVG diberi CSP
+      // sandbox supaya script di dalamnya tidak jalan bila URL dibuka
+      // langsung (di tag <img> script SVG memang tidak pernah jalan).
+      if (p === '/api/files/preview' && req.method === 'GET') {
+        const PREVIEW_MIME = {
+          '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+          '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml',
+          '.pdf': 'application/pdf',
+        };
+        const abs = files.resolveSafe(url.searchParams.get('path') || '');
+        const ext = path.extname(abs).toLowerCase();
+        const mime = PREVIEW_MIME[ext];
+        if (!mime) return sendJson(res, 400, { error: 'Jenis berkas ini tidak dapat dipratinjau' });
+        const st = await fs.promises.stat(abs);
+        if (!st.isFile()) return sendJson(res, 400, { error: 'Bukan berkas' });
+        const isPdf = ext === '.pdf';
+        const cap = isPdf ? 25 * 1024 * 1024 : 10 * 1024 * 1024;
+        if (st.size > cap) return sendJson(res, 413, { error: isPdf ? 'PDF terlalu besar untuk pratinjau (maksimal 25 MB) — unduh saja' : 'Gambar terlalu besar untuk pratinjau (maksimal 10 MB) — unduh saja' });
+        const headers = {
+          'Content-Type': mime,
+          'Content-Disposition': `inline; filename="${path.basename(abs).replace(/["\r\n]/g, '')}"`,
+          'Content-Length': st.size,
+          'Cache-Control': 'private, max-age=3600',
+          'X-Content-Type-Options': 'nosniff',
+          'X-Frame-Options': 'SAMEORIGIN',
+          'Referrer-Policy': 'no-referrer',
+        };
+        if (ext === '.svg') headers['Content-Security-Policy'] = "default-src 'none'; sandbox";
+        res.writeHead(200, headers);
+        return fs.createReadStream(abs).pipe(res);
+      }
       if (p === '/api/files/upload' && req.method === 'POST') {
         const name = url.searchParams.get('name') || req.headers['x-filename'];
         const buf = await readBody(req, 50 * 1024 * 1024);

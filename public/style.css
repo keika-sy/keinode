@@ -533,6 +533,26 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
 .editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px;animation:panelIn var(--dur-base) var(--ease-spring) backwards}
 .editor-preview-frame{flex:1 1 auto;width:100%;min-height:0;border:2px solid var(--ink);box-shadow:var(--sh-sm);background:#fff}
 .editor-preview-note{flex:0 0 auto;margin:0}
+/* Pratinjau Markdown: HTML hasil renderer tulisan tangan (semua HTML
+   mentah di-escape), mengisi area yang sama dengan iframe HTML. */
+.editor-markdown-preview{flex:1 1 auto;min-height:0;overflow:auto;border:2px solid var(--ink);box-shadow:var(--sh-sm);background:var(--card);padding:var(--sp-4);line-height:1.6;overflow-wrap:anywhere}
+.editor-markdown-preview h1,.editor-markdown-preview h2,.editor-markdown-preview h3,.editor-markdown-preview h4,.editor-markdown-preview h5,.editor-markdown-preview h6{margin:.8em 0 .4em;line-height:1.25}
+.editor-markdown-preview h1{font-size:1.6em}.editor-markdown-preview h2{font-size:1.35em}.editor-markdown-preview h3{font-size:1.15em}
+.editor-markdown-preview p,.editor-markdown-preview ul,.editor-markdown-preview ol,.editor-markdown-preview blockquote,.editor-markdown-preview pre,.editor-markdown-preview table{margin:.6em 0}
+.editor-markdown-preview ul,.editor-markdown-preview ol{padding-left:1.4em}
+.editor-markdown-preview code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em;background:var(--input-bg);border:1px solid var(--dashed);padding:0 .3em}
+.editor-markdown-preview pre{overflow:auto;border:2px solid var(--ink);background:var(--input-bg);padding:var(--sp-3)}
+.editor-markdown-preview pre code{background:none;border:0;padding:0}
+.editor-markdown-preview blockquote{border-left:4px solid var(--ink);padding-left:var(--sp-3);color:var(--faded)}
+.editor-markdown-preview hr{border:0;border-top:2px dashed var(--dashed);margin:1em 0}
+.editor-markdown-preview table{border-collapse:collapse;display:block;overflow-x:auto}
+.editor-markdown-preview th,.editor-markdown-preview td{border:1.5px solid var(--ink);padding:.35em .6em;text-align:left}
+.editor-markdown-preview img{max-width:100%;height:auto}
+.editor-markdown-preview a{color:inherit;text-decoration:underline}
+/* Pratinjau gambar/PDF di Berkas (v0.18.0) */
+.file-preview-card{animation:panelIn var(--dur-base) var(--ease-spring) backwards}
+.file-preview-image{display:block;max-width:100%;max-height:70dvh;margin:0 auto;border:2px solid var(--ink);box-shadow:var(--sh-sm);background:#fff;object-fit:contain}
+.file-preview-pdf{width:100%;height:70dvh;min-height:420px;border:2px solid var(--ink);box-shadow:var(--sh-sm);background:#fff}
 .editor-statusbar{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);margin-top:var(--sp-2);font-size:var(--fs-muted);line-height:1.45;color:var(--faded)}
 .editor-statusbar #editorStatusPos{font-weight:700;color:var(--ink)}
 /* Layar penuh editor: Fullscreen API sungguhan (:fullscreen, bilah alamat

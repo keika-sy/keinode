@@ -398,15 +398,74 @@ $('noteAdd').onclick = async () => {
 // Satu renderer baris dipakai daftar folder biasa DAN hasil pencarian,
 // supaya aksi (edit/unduh/zip/hapus + klik nama) konsisten di keduanya.
 // Hasil pencarian tidak punya field `name` terpisah — tampilkan path penuhnya.
+// Pratinjau gambar/PDF di Berkas (v0.18.0). Gambar dirender lewat tag
+// <img> (script di dalam SVG tidak jalan di konteks img) dan PDF lewat
+// iframe penampil bawaan browser; keduanya dari endpoint inline yang
+// wajib login dan terkurung jail. Batas ukuran sama dengan server.
+const FILE_PREVIEW_IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'];
+const FILE_PREVIEW_IMAGE_MAX = 10 * 1024 * 1024;
+const FILE_PREVIEW_PDF_MAX = 25 * 1024 * 1024;
+function filePreviewKind(p) {
+  const ext = String(p || '').split('.').pop().toLowerCase();
+  if (FILE_PREVIEW_IMAGE_EXTS.includes(ext)) return 'image';
+  if (ext === 'pdf') return 'pdf';
+  return null;
+}
+function openFilePreview(p, size) {
+  const kind = filePreviewKind(p);
+  if (!kind) return;
+  const cap = kind === 'pdf' ? FILE_PREVIEW_PDF_MAX : FILE_PREVIEW_IMAGE_MAX;
+  if (size != null && Number(size) > cap) {
+    toast(kind === 'pdf' ? 'PDF terlalu besar untuk pratinjau (maksimal 25 MB) — unduh saja' : 'Gambar terlalu besar untuk pratinjau (maksimal 10 MB) — unduh saja', 'error');
+    return;
+  }
+  const src = '/api/files/preview?path=' + encodeURIComponent(p);
+  $('filePreviewName').textContent = p;
+  $('filePreviewMeta').textContent = size != null ? fmtBytes(Number(size)) : '';
+  $('filePreviewDownload').href = '/api/files/download?path=' + encodeURIComponent(p);
+  const img = $('filePreviewImage');
+  const pdf = $('filePreviewPdf');
+  img.classList.toggle('hidden', kind !== 'image');
+  pdf.classList.toggle('hidden', kind !== 'pdf');
+  if (kind === 'image') {
+    pdf.src = '';
+    img.onload = () => {
+      if (img.naturalWidth) $('filePreviewMeta').textContent = (size != null ? fmtBytes(Number(size)) + ' · ' : '') + img.naturalWidth + ' × ' + img.naturalHeight + ' piksel';
+    };
+    img.onerror = () => { $('filePreviewNote').textContent = 'Pratinjau gambar gagal dimuat. Berkas tetap dapat diunduh.'; };
+    img.alt = 'Pratinjau ' + p;
+    img.src = src;
+    $('filePreviewNote').textContent = 'Pratinjau memakai berkas asli (maksimal 10 MB).';
+  } else {
+    img.removeAttribute('src');
+    pdf.src = src;
+    $('filePreviewNote').textContent = 'PDF ditampilkan penampil bawaan browser (maksimal 25 MB).';
+  }
+  $('filePreviewCard').classList.remove('hidden');
+  $('filePreviewCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function closeFilePreview() {
+  $('filePreviewCard').classList.add('hidden');
+  $('filePreviewImage').removeAttribute('src');
+  $('filePreviewPdf').src = '';
+}
+$('filePreviewClose').onclick = closeFilePreview;
+
 function fileRowHtml(e) {
   const label = e.name || e.path;
+  const kind = e.type === 'file' ? filePreviewKind(e.path) : null;
+  const ext = String(e.path || '').split('.').pop().toLowerCase();
+  // Edit hanya untuk berkas teks dan SVG; gambar biner/PDF tidak dibuka
+  // di editor teks.
+  const canEdit = e.type === 'file' && (!kind || ext === 'svg');
   return `
     <div class="filerow">
-      <span class="name" data-path="${esc(e.path)}" data-type="${e.type}">${e.type === 'dir' ? faIcon('folder', 'ic ic-folder') : faIcon('file', 'ic ic-file')} ${esc(label)}</span>
+      <span class="name" data-path="${esc(e.path)}" data-type="${e.type}" data-size="${e.size == null ? '' : e.size}">${e.type === 'dir' ? faIcon('folder', 'ic ic-folder') : faIcon('file', 'ic ic-file')} ${esc(label)}</span>
       <div class="filemeta">
       <span class="muted">${e.type === 'file' ? fmtBytes(e.size) : ''}</span>
       <span class="fileactions">
-        ${e.type === 'file' ? `<button class="btn small" data-act="edit" data-path="${esc(e.path)}">${faIcon('pen', 'ic ic-inline')} Edit</button>
+        ${e.type === 'file' ? `${kind ? `<button class="btn small" data-act="preview" data-path="${esc(e.path)}" data-size="${e.size == null ? '' : e.size}">${faIcon('eye', 'ic ic-inline')} Pratinjau</button>` : ''}
+        ${canEdit ? `<button class="btn small" data-act="edit" data-path="${esc(e.path)}">${faIcon('pen', 'ic ic-inline')} Edit</button>` : ''}
         <a class="btn small" href="/api/files/download?path=${encodeURIComponent(e.path)}">${faIcon('download', 'ic ic-inline')} Unduh</a>
         <button class="btn small" data-act="share" data-path="${esc(e.path)}">${faIcon('link', 'ic ic-inline')} Bagikan</button>` : `<a class="btn small" href="/api/files/zip?path=${encodeURIComponent(e.path)}">${faIcon('file-zipper', 'ic ic-inline')} ZIP</a>`}
         <button class="btn small danger" data-act="del" data-path="${esc(e.path)}">${faIcon('trash', 'ic ic-inline')} Hapus</button>
@@ -415,8 +474,14 @@ function fileRowHtml(e) {
     </div>`;
 }
 function bindFileRows() {
-  $('fileList').querySelectorAll('.name').forEach((el) => el.onclick = () => { clearSearch(); if (el.dataset.type === 'dir') loadFiles(el.dataset.path); else openEditor(el.dataset.path); });
+  $('fileList').querySelectorAll('.name').forEach((el) => el.onclick = () => {
+    clearSearch();
+    if (el.dataset.type === 'dir') loadFiles(el.dataset.path);
+    else if (filePreviewKind(el.dataset.path)) openFilePreview(el.dataset.path, el.dataset.size === '' ? null : Number(el.dataset.size));
+    else openEditor(el.dataset.path);
+  });
   $('fileList').querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
+    if (b.dataset.act === 'preview') openFilePreview(b.dataset.path, b.dataset.size === '' ? null : Number(b.dataset.size));
     if (b.dataset.act === 'edit') openEditor(b.dataset.path);
     if (b.dataset.act === 'share') openSharePanel(b.dataset.path);
     if (b.dataset.act === 'del' && confirm('Hapus ' + b.dataset.path + '? Isinya tidak dapat dikembalikan.')) { await api('/api/files/delete', { method: 'POST', body: JSON.stringify({ path: b.dataset.path }) }); loadFiles(currentPath); }
@@ -751,27 +816,177 @@ function confirmDiscardEditor() {
     confirm('Ada perubahan yang belum disimpan di editor. Buang perubahan itu?');
 }
 
-// ---------- Pratinjau HTML (v0.17.0) ----------
-// Hanya untuk berkas .html/.htm. Isi editor saat ini (termasuk yang belum
-// disimpan) dirender lewat srcdoc ke iframe sandbox="allow-scripts" SAJA:
-// tanpa izin origin sama, script pratinjau berjalan di origin buram dan
-// tidak bisa menyentuh sesi/API KeiNode. Berkas relatif tidak termuat.
+// ---------- Pratinjau HTML (v0.17.0) + Markdown (v0.18.0) ----------
+// HTML (.html/.htm): isi editor saat ini (termasuk yang belum disimpan)
+// dirender lewat srcdoc ke iframe sandbox="allow-scripts" SAJA: tanpa
+// izin origin sama, script pratinjau berjalan di origin buram dan tidak
+// bisa menyentuh sesi/API KeiNode. Berkas relatif tidak termuat.
+// Markdown (.md/.markdown): dirender renderer tulisan tangan di bawah ke
+// div pratinjau. Semua HTML mentah di-escape (tidak pernah diteruskan),
+// dan URL tautan/gambar disaring daftar izin.
 function isEditorHtml() { return editorState.lang === 'html'; }
+function isEditorMarkdown() { return editorState.lang === 'markdown'; }
+function isEditorPreviewable() { return isEditorHtml() || isEditorMarkdown(); }
+
+// URL Markdown yang boleh dipakai: http/https, mailto (tautan saja),
+// jangkar #..., dan path relatif. Skema lain (javascript:, data:,
+// vbscript:, file:, dsb) dan URL protocol-relative // ditolak.
+function mdSafeUrl(url, isImage) {
+  const u = String(url || '').trim();
+  if (!u || u.startsWith('//')) return null;
+  if (u.startsWith('#')) return isImage ? null : u;
+  if (/^https?:/i.test(u)) return u;
+  if (!isImage && /^mailto:/i.test(u)) return u;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(u)) return null;
+  return u; // relatif: path, ./, ../, /path, ?query
+}
+function renderMarkdownInline(text) {
+  const re = /(`+)([\s\S]*?)\1|!\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"]*")?\)|\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"]*")?\)|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|~~([\s\S]+?)~~|\*([^*\n]+?)\*|_([^_\n]+?)_/g;
+  let out = '';
+  let last = 0;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    out += esc(text.slice(last, m.index));
+    if (m[2] != null) out += '<code>' + esc(m[2]) + '</code>';
+    else if (m[3] != null) {
+      const src = mdSafeUrl(m[4], true);
+      out += src ? `<img src="${esc(src)}" alt="${esc(m[3])}" loading="lazy" referrerpolicy="no-referrer">` : esc('[gambar: ' + m[3] + ']');
+    } else if (m[5] != null) {
+      const href = mdSafeUrl(m[6], false);
+      out += href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${renderMarkdownInline(m[5])}</a>` : renderMarkdownInline(m[5]);
+    } else if (m[7] != null || m[8] != null) out += '<strong>' + renderMarkdownInline(m[7] != null ? m[7] : m[8]) + '</strong>';
+    else if (m[9] != null) out += '<del>' + renderMarkdownInline(m[9]) + '</del>';
+    else out += '<em>' + renderMarkdownInline(m[10] != null ? m[10] : m[11]) + '</em>';
+    last = m.index + m[0].length;
+  }
+  out += esc(text.slice(last));
+  return out;
+}
+function mdSplitTableRow(line) {
+  let s = line.trim();
+  if (s.startsWith('|')) s = s.slice(1);
+  if (s.endsWith('|')) s = s.slice(0, -1);
+  return s.split('|').map((c) => c.trim());
+}
+// Daftar bersarang dasar: item dikumpulkan dulu, lalu dirender rekursif
+// berdasarkan indentasi. Item yang lebih dalam dari induknya menjadi
+// subdaftar di dalam <li> sebelumnya.
+function renderMarkdownList(items, start, baseIndent) {
+  const ordered = items[start].ordered;
+  let html = ordered ? (items[start].num !== 1 ? `<ol start="${items[start].num}">` : '<ol>') : '<ul>';
+  let i = start;
+  while (i < items.length && items[i].indent >= baseIndent) {
+    if (items[i].indent > baseIndent) break;
+    if (items[i].ordered !== ordered) break;
+    let inner = renderMarkdownInline(items[i].text);
+    i++;
+    while (i < items.length && items[i].indent > baseIndent) {
+      const sub = renderMarkdownList(items, i, items[i].indent);
+      inner += sub.html;
+      i = sub.next;
+    }
+    html += '<li>' + inner + '</li>';
+  }
+  html += ordered ? '</ol>' : '</ul>';
+  return { html, next: i };
+}
+function renderMarkdown(src) {
+  const lines = String(src || '').replace(/\r\n?/g, '\n').split('\n');
+  const out = [];
+  let i = 0;
+  const isBlockStart = (line, idx) =>
+    /^```/.test(line) || /^#{1,6}\s/.test(line) || /^\s*([-*_])(\s*\1){2,}\s*$/.test(line) ||
+    /^>/.test(line) || /^\s*([-*+]|\d+[.)])\s+/.test(line) ||
+    (line.includes('|') && idx + 1 < lines.length && /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[idx + 1]) && lines[idx + 1].includes('-'));
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i++; continue; }
+    const fence = line.match(/^```([^\s`]*)\s*$/);
+    if (fence) {
+      const buf = [];
+      i++;
+      while (i < lines.length && !/^```\s*$/.test(lines[i])) { buf.push(lines[i]); i++; }
+      i++; // lewati pagar penutup (atau akhir berkas)
+      out.push('<pre><code>' + esc(buf.join('\n')) + '</code></pre>');
+      continue;
+    }
+    const heading = line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/);
+    if (heading) {
+      const level = heading[1].length;
+      out.push(`<h${level}>${renderMarkdownInline(heading[2])}</h${level}>`);
+      i++;
+      continue;
+    }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { out.push('<hr>'); i++; continue; }
+    if (/^>/.test(line)) {
+      const buf = [];
+      while (i < lines.length && /^>/.test(lines[i])) { buf.push(lines[i].replace(/^>\s?/, '')); i++; }
+      out.push('<blockquote>' + renderMarkdown(buf.join('\n')) + '</blockquote>');
+      continue;
+    }
+    if (line.includes('|') && i + 1 < lines.length && /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[i + 1]) && lines[i + 1].includes('-')) {
+      const head = mdSplitTableRow(line);
+      i += 2;
+      let table = '<table><thead><tr>' + head.map((c) => '<th>' + renderMarkdownInline(c) + '</th>').join('') + '</tr></thead><tbody>';
+      while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
+        const cells = mdSplitTableRow(lines[i]);
+        table += '<tr>' + head.map((_, c) => '<td>' + renderMarkdownInline(cells[c] || '') + '</td>').join('') + '</tr>';
+        i++;
+      }
+      out.push(table + '</tbody></table>');
+      continue;
+    }
+    if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
+      const items = [];
+      while (i < lines.length) {
+        const mm = lines[i].match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
+        if (!mm) break;
+        const indent = mm[1].replace(/\t/g, '  ').length;
+        let text = mm[3];
+        const task = text.match(/^\[([ xX])\]\s+(.*)$/);
+        if (task) text = (task[1].toLowerCase() === 'x' ? '☑ ' : '☐ ') + task[2];
+        items.push({ indent, ordered: /\d/.test(mm[2]), num: parseInt(mm[2], 10) || 1, text });
+        i++;
+      }
+      let idx = 0;
+      while (idx < items.length) {
+        const part = renderMarkdownList(items, idx, items[idx].indent);
+        out.push(part.html);
+        idx = part.next;
+      }
+      continue;
+    }
+    const buf = [line.trim()];
+    i++;
+    while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i], i)) { buf.push(lines[i].trim()); i++; }
+    out.push('<p>' + renderMarkdownInline(buf.join(' ')) + '</p>');
+  }
+  return out.join('\n');
+}
 function renderEditorPreview() {
-  $('editorPreviewFrame').srcdoc = $('editorText').value;
+  if (isEditorMarkdown()) {
+    $('editorMarkdownPreview').innerHTML = renderMarkdown($('editorText').value);
+  } else {
+    $('editorPreviewFrame').srcdoc = $('editorText').value;
+  }
 }
 function syncEditorPreviewUI() {
-  const html = isEditorHtml();
-  const on = html && editorState.preview;
+  const previewable = isEditorPreviewable();
+  const on = previewable && editorState.preview;
   editorState.preview = on;
   const btn = $('editorPreviewToggle');
-  btn.classList.toggle('hidden', !html);
+  btn.classList.toggle('hidden', !previewable);
   btn.classList.toggle('active', on);
   btn.setAttribute('aria-pressed', String(on));
   btn.innerHTML = faIcon(on ? 'code' : 'eye', 'ic ic-inline') + (on ? ' Kode' : ' Pratinjau');
   $('editorPreviewReload').classList.toggle('hidden', !on);
   $('editorSurface').classList.toggle('hidden', on);
   $('editorPreviewWrap').classList.toggle('hidden', !on);
+  $('editorPreviewFrame').classList.toggle('hidden', isEditorMarkdown());
+  $('editorMarkdownPreview').classList.toggle('hidden', !isEditorMarkdown());
+  $('editorPreviewNote').textContent = isEditorMarkdown()
+    ? 'HTML mentah ditampilkan sebagai teks dan tautan berbahaya diblokir; tautan atau gambar relatif mungkin tidak termuat.'
+    : 'CSS/JS inline dan CDN jalan; berkas relatif (mis. style.css, gambar lokal) tidak termuat — pakai Hosting untuk situs lengkap.';
   // Kontrol kode tidak relevan saat pratinjau: nonaktifkan konsisten.
   $('editorFindToggle').disabled = on;
   $('editorWrapToggle').disabled = on;
@@ -780,12 +995,13 @@ function syncEditorPreviewUI() {
   if (on) setEditorFindOpen(false);
 }
 function setEditorPreview(on) {
-  if (on && !isEditorHtml()) return;
+  if (on && !isEditorPreviewable()) return;
   editorState.preview = !!on;
   syncEditorPreviewUI();
   if (editorState.preview) renderEditorPreview();
   else {
     $('editorPreviewFrame').srcdoc = ''; // hentikan script pratinjau
+    $('editorMarkdownPreview').innerHTML = '';
     renderEditorHighlight();
   }
   updateEditorStatus();
@@ -793,6 +1009,7 @@ function setEditorPreview(on) {
 function resetEditorPreview() {
   editorState.preview = false;
   $('editorPreviewFrame').srcdoc = '';
+  $('editorMarkdownPreview').innerHTML = '';
   syncEditorPreviewUI();
 }
 $('editorPreviewToggle').onclick = () => setEditorPreview(!editorState.preview);
@@ -800,6 +1017,7 @@ $('editorPreviewReload').onclick = () => {
   if (!editorState.preview) return;
   // Kosongkan dulu supaya nilai srcdoc yang sama tetap dirender ulang.
   $('editorPreviewFrame').srcdoc = '';
+  $('editorMarkdownPreview').innerHTML = '';
   requestAnimationFrame(() => { if (editorState.preview) renderEditorPreview(); });
 };
 
