@@ -546,6 +546,29 @@ function fmtRelative(ms) {
   if (hari < 30) return hari + ' hari lalu';
   return new Date(ms).toLocaleDateString('id-ID');
 }
+// Label browser ramah dari user-agent (v0.21.1): UA mentah panjang tidak
+// pernah ditampilkan — selain tidak terbaca, ia melebarkan layout halaman.
+function friendlyUserAgent(ua) {
+  const s = String(ua || '');
+  if (!s) return '';
+  const browser =
+    /Edg\//.test(s) ? 'Edge' :
+    /OPR\/|Opera/.test(s) ? 'Opera' :
+    /FxiOS\/|Firefox\//.test(s) ? 'Firefox' :
+    /CriOS\/|Chrome\//.test(s) ? 'Chrome' :
+    /Safari\//.test(s) ? 'Safari' : '';
+  const os =
+    /Android/.test(s) ? 'Android' :
+    /iPhone/.test(s) ? 'iPhone' :
+    /iPad/.test(s) ? 'iPad' :
+    /Windows/.test(s) ? 'Windows' :
+    /Macintosh|Mac OS X/.test(s) ? 'macOS' :
+    /Linux/.test(s) ? 'Linux' : '';
+  if (browser && os) return browser + ' di ' + os;
+  if (browser) return browser;
+  if (os) return 'Browser di ' + os;
+  return 'Browser lain';
+}
 function renderGit(d) {
   const card = $('gitCard');
   if (!d || !d.repo) { card.classList.add('hidden'); return; }
@@ -2950,7 +2973,7 @@ async function loadSessions() {
       <div class="filerow">
         <span class="name">${faIcon('user', 'ic ic-file')} ${esc(x.ip || 'Alamat tidak diketahui')}${x.current ? ' <span class="badge online">Sesi ini</span>' : ''}</span>
         <div class="filemeta">
-          <span class="muted">Masuk ${esc(x.createdAt ? new Date(x.createdAt).toLocaleString('id-ID') : '—')} · aktivitas terakhir ${esc(fmtRelative(x.lastSeenAt))}${x.userAgent ? ' · ' + esc(x.userAgent) : ''}</span>
+          <span class="muted session-meta">Masuk ${esc(x.createdAt ? new Date(x.createdAt).toLocaleString('id-ID') : '—')} · aktivitas terakhir ${esc(fmtRelative(x.lastSeenAt))}${friendlyUserAgent(x.userAgent) ? ' · ' + esc(friendlyUserAgent(x.userAgent)) : ''}</span>
           ${x.current ? '' : `<span class="fileactions"><button class="btn small danger" data-revoke-session="${esc(x.id)}">${faIcon('xmark', 'ic ic-inline')} Cabut</button></span>`}
         </div>
       </div>`).join('') || emptyState('user', 'Tidak ada sesi aktif.');

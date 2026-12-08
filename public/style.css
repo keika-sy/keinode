@@ -72,7 +72,12 @@
   --editor-selection:rgba(255,144,232,.4);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:rgba(255,201,0,.35)}
-body{margin:0 auto;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:var(--fs-body);line-height:1.45;padding:var(--sp-4);padding-bottom:120px;max-width:1000px;transition:background-color var(--dur-base) ease,color var(--dur-base) ease}
+/* overflow-x:clip = pengaman terakhir terhadap konten tak sengaja melebar
+   (v0.21.1: user-agent sesi mentah pernah mengecilkan seluruh halaman).
+   clip dipilih, bukan hidden: tidak membuat scroll container, jadi elemen
+   fixed (dock/drawer/sheet/toast) dan sticky editor tidak terganggu.
+   Perbaikan utama tetap di sumber overflow-nya. */
+body{overflow-x:clip;margin:0 auto;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:var(--fs-body);line-height:1.45;padding:var(--sp-4);padding-bottom:120px;max-width:1000px;transition:background-color var(--dur-base) ease,color var(--dur-base) ease}
 h1,h2,h3,h4,.logo{font-family:'Archivo',system-ui,sans-serif;line-height:1.2}
 h1{font-size:var(--fs-h1);margin:0 0 var(--sp-3)}
 h3{font-size:var(--fs-h3);margin:0 0 var(--sp-3)}
@@ -155,7 +160,12 @@ textarea{font-family:ui-monospace,monospace;font-size:var(--fs-field-mono);line-
 .filerow{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-3) var(--sp-1);border-bottom:2px dashed var(--dashed)}
 .filerow .name{display:flex;align-items:center;gap:var(--sp-1);min-height:44px;cursor:pointer;font-weight:700;overflow-wrap:anywhere;line-height:1.35}
 .filerow .filemeta{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);flex-wrap:wrap}
-.filerow .muted{flex:0 0 auto}
+/* flex-shrink 1 + min-width:0: meta panjang (cuplikan grep, path tong
+   sampah, sesi) boleh menyusut & membungkus; meta pendek (ukuran berkas)
+   tampil persis seperti sebelumnya. flex:0 0 auto lama membuat span
+   selebar max-content dan melebarkan layout (bug v0.21.0). */
+.filerow .muted{flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
+.filerow .session-meta{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
 .filerow .fileactions{display:flex;flex:1 1 auto;flex-wrap:wrap;gap:var(--sp-2);align-items:center;justify-content:flex-end}
 .filerow .fileactions .btn{white-space:nowrap}
 @media (max-width:480px){.filerow .fileactions{justify-content:flex-start}}
