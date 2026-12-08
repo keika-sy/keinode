@@ -538,6 +538,12 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
   padding:max(var(--sp-2),env(safe-area-inset-top)) max(var(--sp-2),env(safe-area-inset-right)) max(var(--sp-2),env(safe-area-inset-bottom)) max(var(--sp-2),env(safe-area-inset-left));
 }
 .editor-card.editor-fullscreen .editor-surface,.editor-card:fullscreen .editor-surface{flex:1 1 auto;height:auto;min-height:0;max-height:none}
+/* Baris kontrol tidak boleh menyusut: overflow-x:auto pada .editor-tools dan
+   overflow:hidden pada bilah status membuat ukuran minimum otomatis flex
+   item jadi 0, sehingga barisnya terjepit jadi garis tipis (screenshot HP
+   8 Des 2026). Hanya permukaan kode yang menyerap/menyerahkan tinggi. */
+.editor-card.editor-fullscreen>*:not(.editor-surface),.editor-card:fullscreen>*:not(.editor-surface){flex:0 0 auto}
+.editor-card.editor-fullscreen #editorDirty,.editor-card:fullscreen #editorDirty{white-space:nowrap;flex:0 0 auto}
 .editor-card.editor-fullscreen .editor-toolbar,.editor-card:fullscreen .editor-toolbar{margin-bottom:var(--sp-2);flex-wrap:nowrap}
 .editor-card.editor-fullscreen #editorName,.editor-card:fullscreen #editorName{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .editor-card.editor-fullscreen #editorLang,.editor-card:fullscreen #editorLang{display:none}
