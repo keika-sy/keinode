@@ -646,6 +646,12 @@ async function main() {
       check('tunnel start: terpasang, server tetap merespons', r.status === 200 && g.status === 200 && typeof g.data.status === 'string', JSON.stringify(g.data).slice(0, 200));
     }
     r = await req('POST', '/api/tunnel/stop');
+    // v0.26.5: stop() jujur 'stopping' selama cloudflared belum exit;
+    // tunggu sampai benar-benar 'stopped' (di HP exit bisa >1 detik).
+    for (let i = 0; i < 40 && r.data && r.data.status === 'stopping'; i++) {
+      await new Promise((res) => setTimeout(res, 250));
+      r = await req('GET', '/api/tunnel');
+    }
     check('tunnel stop: 200 + status stopped', r.status === 200 && r.data.status === 'stopped' && !r.data.url, JSON.stringify(r.data).slice(0, 200));
 
     // --- Status device + network (v0.4.0) — field wajib ada, nilai boleh null di non-Android ---
