@@ -115,26 +115,32 @@
       <div id="termWrap" class="term-wrap">
       <div id="termTabs" class="term-tabs" role="tablist" aria-label="Tab terminal"></div>
       <div id="termScreens"></div>
-      <div id="termKeys" class="term-keys">
-        <button class="tkey" data-k="esc">Esc</button>
-        <button class="tkey" data-k="tab">Tab</button>
-        <button class="tkey tmod" data-k="ctrl" aria-pressed="false">Ctrl</button>
-        <button class="tkey tmod" data-k="alt" aria-pressed="false">Alt</button>
-        <button class="tkey" data-k="up">↑</button>
-        <button class="tkey" data-k="down">↓</button>
-        <button class="tkey" data-k="left">←</button>
-        <button class="tkey" data-k="right">→</button>
-        <button class="tkey" data-k="home">Home</button>
-        <button class="tkey" data-k="end">End</button>
-        <button class="tkey" data-k="pgup">PgUp</button>
-        <button class="tkey" data-k="pgdn">PgDn</button>
-        <button class="tkey" data-k="pipe">|</button>
-        <button class="tkey" data-k="tilde">~</button>
-        <button class="tkey" data-k="slash">/</button>
-        <button class="tkey" data-k="dash">-</button>
-        <button class="tkey" data-k="underscore">_</button>
-        <button class="tkey" data-k="colon">:</button>
-        <button class="tkey" data-k="dot">.</button>
+      <div id="termKeys" class="term-keys" aria-label="Tombol khusus terminal">
+        <div class="term-key-row">
+          <button class="tkey" data-k="esc">Esc</button>
+          <button class="tkey" data-k="tab">Tab</button>
+          <button class="tkey tmod" data-k="ctrl" aria-pressed="false">Ctrl</button>
+          <button class="tkey tmod" data-k="alt" aria-pressed="false">Alt</button>
+          <button class="tkey" data-k="up" aria-label="Panah atas">↑</button>
+          <button class="tkey" data-k="down" aria-label="Panah bawah">↓</button>
+        </div>
+        <div class="term-key-row">
+          <button class="tkey" data-k="left" aria-label="Panah kiri">←</button>
+          <button class="tkey" data-k="right" aria-label="Panah kanan">→</button>
+          <button class="tkey" data-k="home">Home</button>
+          <button class="tkey" data-k="end">End</button>
+          <button class="tkey" data-k="pgup">PgUp</button>
+          <button class="tkey" data-k="pgdn">PgDn</button>
+        </div>
+        <div class="term-key-row term-key-symbols">
+          <button class="tkey" data-k="pipe" aria-label="Pipa">|</button>
+          <button class="tkey" data-k="tilde" aria-label="Tilde">~</button>
+          <button class="tkey" data-k="slash" aria-label="Garis miring">/</button>
+          <button class="tkey" data-k="dash" aria-label="Tanda hubung">-</button>
+          <button class="tkey" data-k="underscore" aria-label="Garis bawah">_</button>
+          <button class="tkey" data-k="colon" aria-label="Titik dua">:</button>
+          <button class="tkey" data-k="dot" aria-label="Titik">.</button>
+        </div>
       </div>
       <div class="term-controls-main">
         <button id="termConnect" class="btn yellow">Hubungkan</button>
@@ -142,11 +148,11 @@
       </div>
       <div class="term-controls-sub">
         <button id="termCtrlC" class="btn small">Ctrl+C</button>
-        <button id="termCopy" class="btn small"><i data-fa="copy" class="ic ic-inline"></i> Salin</button>
-        <button id="termPaste" class="btn small"><i data-fa="paste" class="ic ic-inline"></i> Tempel</button>
-        <button id="termFontDown" class="btn small" title="Perkecil font terminal">A−</button>
-        <button id="termFontUp" class="btn small" title="Perbesar font terminal">A+</button>
-        <button id="termFull" class="btn small"><i data-fa="expand" class="ic ic-inline"></i> Layar penuh</button>
+        <button id="termCopy" class="btn small iconbtn" title="Salin teks terpilih" aria-label="Salin teks terpilih"><i data-fa="copy" class="ic ic-inline"></i></button>
+        <button id="termPaste" class="btn small iconbtn" title="Tempel dari papan tempel" aria-label="Tempel dari papan tempel"><i data-fa="paste" class="ic ic-inline"></i></button>
+        <button id="termFontDown" class="btn small" title="Perkecil font terminal" aria-label="Perkecil font terminal">A−</button>
+        <button id="termFontUp" class="btn small" title="Perbesar font terminal" aria-label="Perbesar font terminal">A+</button>
+        <button id="termFull" class="btn small iconbtn" title="Layar penuh" aria-label="Layar penuh"><i data-fa="expand" class="ic ic-inline"></i></button>
       </div>
       <div class="term-meta">
         <span id="termStatus" class="muted term-status">Belum tersambung</span>
@@ -597,30 +603,34 @@
       <div class="view-head-icon"><i data-fa="file-lines" class="ic"></i></div>
       <div class="view-head-text"><h2 class="view-title">Log</h2><p class="view-desc">Log server, tunnel, insiden.</p></div>
     </div>
-    <div class="card">
-      <div class="guide-row"><button type="button" class="btn small guide-btn" data-guide="log" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></div>
-      <div class="row">
-        <button class="btn small logsrc active" data-source="server">Server</button>
-        <button class="btn small logsrc" data-source="tunnel">Tunnel</button>
-        <button class="btn small logsrc" data-source="incidents">Insiden</button>
-        <label class="label-inline">Jumlah baris
+    <div class="card log-card">
+      <div class="log-toolbar">
+        <div class="log-tabs" role="group" aria-label="Sumber log">
+          <button class="btn small logsrc active" data-source="server">Server</button>
+          <button class="btn small logsrc" data-source="tunnel">Tunnel</button>
+          <button class="btn small logsrc" data-source="incidents">Insiden</button>
+        </div>
+        <button type="button" class="btn small guide-btn" data-guide="log" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button>
+      </div>
+      <div class="log-opts">
+        <label class="label-inline log-lines">Jumlah baris
           <select id="logLinesSel" class="select-inline">
             <option value="100">100</option>
             <option value="300" selected>300</option>
             <option value="1000">1000</option>
           </select>
         </label>
-        <label class="checkrow label-inline"><input type="checkbox" id="logAutoRefresh"> Muat ulang tiap 5 detik</label>
+        <label class="checkrow label-inline log-refresh"><input type="checkbox" id="logAutoRefresh"> Muat ulang tiap 5 detik</label>
       </div>
-      <div class="row">
+      <div class="log-actions">
         <button id="logDownload" class="btn small yellow"><i data-fa="download" class="ic ic-inline"></i> Unduh log</button>
         <button id="logClear" class="btn small danger"><i data-fa="eraser" class="ic ic-inline"></i> Kosongkan log</button>
-        <span id="logMsg" class="muted"></span>
+        <span id="logMsg" class="muted log-msg"></span>
       </div>
-      <p id="logNote" class="muted hidden"></p>
+      <p id="logNote" class="muted log-note hidden"></p>
       <div id="logEmpty" class="empty-state hidden"><i data-fa="file-lines" class="ic"></i><p>Belum ada baris log untuk sumber ini.</p></div>
       <pre id="logViewPre" class="logview">Belum ada log.</pre>
-      <p class="muted">Hanya log server yang dapat dikosongkan dari sini.</p>
+      <p class="muted log-foot">Hanya log server yang dapat dikosongkan dari sini.</p>
     </div>
   </section>
 

@@ -144,8 +144,26 @@ h3 .ic-inline,h4 .ic-inline{width:17px;height:17px}
 .filerow .name .ic{width:16px;height:16px;display:inline-block;vertical-align:-3px;margin-right:5px}
 .ic-folder{color:#e3a008}
 .ic-file{opacity:.75}
-/* Tab Log: chip sumber aktif + area log lebih tinggi */
+/* Tab Log: chip sumber aktif + area log lebih tinggi.
+   v0.26.7: toolbar ringkas — tombol ? sebaris tab di ujung kanan
+   (dulu baris sendiri membuang ruang vertikal), pilihan baris +
+   muat-ulang satu baris rapat, aksi + keterangan satu baris,
+   kotak log naik lebih awal. Target sentuh tetap 44px. */
 .logsrc.active{background:var(--active);color:#16130e}
+.log-toolbar{display:flex;align-items:stretch;gap:var(--sp-2);margin-bottom:var(--sp-2)}
+.log-tabs{display:flex;flex:1 1 auto;min-width:0;gap:var(--sp-2)}
+.log-tabs .logsrc{flex:1 1 0;min-width:0;padding:var(--sp-2) var(--sp-1);white-space:nowrap}
+.log-toolbar .guide-btn{flex:0 0 auto;margin-left:0}
+.log-opts{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);margin-bottom:var(--sp-2)}
+.log-lines{display:inline-flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-label);font-weight:700}
+.log-lines .select-inline{margin-top:0;padding:var(--sp-1) var(--sp-2)}
+label.checkrow.log-refresh{margin:0;gap:var(--sp-2)}
+.log-actions{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-2)}
+.log-actions .btn{white-space:nowrap}
+.log-msg{margin-left:auto;text-align:right}
+.log-note{margin:var(--sp-2) 0 0}
+.log-card .logview{margin:var(--sp-2) 0 0}
+.log-foot{margin:var(--sp-2) 0 0}
 .logview{max-height:55vh}
 #themeToggle .ic{width:18px;height:18px}
 /* Di tema terang tampilkan bulan (klik = gelap); di tema gelap tampilkan matahari. */
@@ -207,10 +225,10 @@ pre:last-child{margin-bottom:0}
    Aturan :fullscreen di bawah SENGAJA tidak diubah: di mode layar penuh
    .term-screen tetap mengisi layar (height:auto + flex:1 di sana menimpa
    68dvh ini). */
-.term-wrap{display:flex;flex-direction:column}
+.term-wrap{display:flex;flex-direction:column;gap:var(--sp-2)}
 /* Tab terminal (v0.20.0): bilah tab bisa digeser mendatar di HP,
    target sentuh 44px, tab aktif merah muda (--active). */
-.term-tabs{display:flex;gap:var(--sp-2);overflow-x:auto;padding-bottom:var(--sp-2);scrollbar-width:none}
+.term-tabs{display:flex;gap:var(--sp-2);overflow-x:auto;padding-bottom:var(--sp-1);scrollbar-width:none}
 .term-tabs::-webkit-scrollbar{display:none}
 .term-tab{display:flex;flex:0 0 auto;align-items:stretch;border:2px solid var(--ink);background:var(--card);box-shadow:var(--sh-sm)}
 .term-tab.active{background:var(--active);color:#16130e}
@@ -227,6 +245,10 @@ pre:last-child{margin-bottom:0}
 .term-wrap:fullscreen{background:var(--bg);padding:var(--sp-2);overflow:auto}
 .term-wrap:fullscreen #termScreens{flex:1 1 auto;min-height:0}
 .term-wrap:fullscreen .term-screen{flex:1 1 auto;height:auto;min-height:0}
+/* v0.26.7: di layar penuh hanya layar terminal yang menyerap sisa
+   tinggi; tab/keybar/kontrol/meta tetap setinggi isinya supaya
+   tidak ada celah krem besar dan terminal dapat ruang maksimal. */
+.term-wrap:fullscreen>*:not(#termScreens){flex:0 0 auto}
 /* Badge kesehatan layanan (v0.20.0) */
 .badge.health-up{background:var(--positive);color:#16130e}
 .badge.health-down{background:var(--danger);color:var(--danger-ink)}
@@ -235,21 +257,31 @@ pre:last-child{margin-bottom:0}
 .lan-url{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-top:var(--sp-3);padding:var(--sp-3);border:2px dashed var(--dashed)}
 .lan-url strong{font-size:var(--fs-body);overflow-wrap:anywhere}
 .lan-url.hidden{display:none}
-.term-controls-main{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin-top:var(--sp-3)}
+/* v0.26.7: kontrol ringkas — Hubungkan/Putuskan sebaris, lalu satu
+   baris aksi (Ctrl+C teks; Salin/Tempel/layar penuh ikon saja dengan
+   aria-label; A−/A+ teks pendek). Jarak antarbaris dari gap
+   .term-wrap, bukan margin besar per kelompok. */
+.term-controls-main{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2)}
 .term-controls-main .btn{width:100%}
-.term-controls-sub{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-2);margin-top:var(--sp-2)}
-.term-controls-sub .btn{width:100%;justify-content:center}
+.term-controls-sub{display:grid;grid-template-columns:1.4fr repeat(5,1fr);gap:6px}
+.term-controls-sub .btn{width:100%;min-width:0;padding:var(--sp-2) var(--sp-1);justify-content:center;white-space:nowrap}
+.term-controls-sub .btn.small.iconbtn{width:100%}
 /* Baris meta ringkas tepat di bawah kontrol: status satu baris + tombol
    Bantuan yang membuka panel teks penjelasan (tertutup secara default). */
-.term-meta{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);margin-top:var(--sp-2)}
+.term-meta{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2)}
 .term-status{flex:1 1 auto;min-width:0;font-size:var(--fs-muted);overflow-wrap:anywhere}
 .term-help-toggle{flex:0 0 auto;background:none;border:0;box-shadow:none;color:var(--ink);font-family:inherit;font-weight:700;font-size:var(--fs-btn-small);text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:var(--sp-2) var(--sp-1);min-height:44px}
-.term-help{margin-top:var(--sp-2);max-height:32dvh;overflow:auto}
+.term-help{max-height:32dvh;overflow:auto}
 .term-help p{margin:0;line-height:1.5}
 .term-screen .xterm{height:100%}
-/* Bar tombol ekstra terminal (pengganti tombol keyboard HP yang tidak ada) */
-.term-keys{display:grid;grid-template-columns:repeat(5,1fr);gap:var(--sp-2);margin:var(--sp-3) 0 0}
-.term-keys .tkey{min-height:44px;padding:var(--sp-2) var(--sp-1);background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-sm);font-family:'Space Grotesk',monospace;font-weight:700;font-size:var(--fs-btn-small);cursor:pointer;text-align:center;transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease}
+/* Bar tombol ekstra terminal (pengganti tombol keyboard HP yang tidak ada).
+   v0.26.7: tiga baris berkelompok logis — modifier+panah tegak,
+   panah datar+navigasi, simbol — bukan grid 5 kolom 4 baris yang
+   tinggi dan mengecilkan layar. Tiap tombol flex sama lebar,
+   tinggi sentuh tetap 44px, celah rapat 6px. */
+.term-keys{display:flex;flex-direction:column;gap:6px}
+.term-key-row{display:flex;gap:6px}
+.term-keys .tkey{flex:1 1 0;min-width:0;min-height:44px;padding:var(--sp-1);background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-sm);font-family:'Space Grotesk',monospace;font-weight:700;font-size:var(--fs-btn-small);cursor:pointer;text-align:center;white-space:nowrap;transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease}
 .term-keys .tkey:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
 .term-keys .tkey.armed{background:var(--active);color:#16130e}
 .term-fontctl{display:inline-flex;gap:var(--sp-2)}
@@ -732,15 +764,13 @@ body.editor-fullscreen-open{overflow:hidden}
 
 /* --- Panduan per fitur (v0.26.0, posisi v0.26.1, ikon ? saja v0.26.3) ---
    SATU aturan posisi: tombol Panduan selalu pojok kanan atas kepala
-   kartu/subbagian (atau baris .guide-row tanpa judul), tidak pernah
+   kartu/subbagian (Log: ujung kanan toolbar tab, v0.26.7), tidak pernah
    turun baris — judul panjang yang membungkus, tombol tetap di kanan.
    Tombol ikon ? saja (kotak 44x44, target sentuh penuh, tanpa teks);
    nama topik di aria-label + title. Bobot sekunder, bayangan kecil. */
 .card h3:has(> .guide-btn),.card h4:has(> .guide-btn){display:flex;align-items:flex-start;gap:var(--sp-2);flex-wrap:nowrap;overflow-wrap:anywhere;min-width:0}
 .btn.small.guide-btn{margin-left:auto;flex:0 0 auto;width:44px;height:44px;min-height:44px;padding:0;box-shadow:var(--sh-sm)}
 .guide-btn .ic{width:20px;height:20px}
-.guide-row{display:flex;gap:var(--sp-2);flex-wrap:nowrap;justify-content:flex-end;margin-bottom:var(--sp-3)}
-.guide-row .guide-btn{margin-left:0}
 .catalog-head{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:nowrap}
 .guide-dialog{border:2px solid var(--ink);background:var(--card);color:var(--ink);box-shadow:var(--sh-lg);padding:var(--sp-4);width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 48px);overflow:auto}
 .guide-dialog::backdrop{background:rgba(10,8,5,.55)}

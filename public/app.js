@@ -3130,9 +3130,11 @@ $('termFull').onclick = () => {
 };
 document.addEventListener('fullscreenchange', () => {
   const fs = document.fullscreenElement === $('termWrap');
-  $('termFull').innerHTML = fs
-    ? faIcon('compress', 'ic ic-inline') + ' Keluar layar penuh'
-    : faIcon('expand', 'ic ic-inline') + ' Layar penuh';
+  // v0.26.7: tombol layar penuh ikon saja; nama aksinya di
+  // aria-label/title supaya tetap jelas untuk pembaca layar.
+  $('termFull').innerHTML = faIcon(fs ? 'compress' : 'expand', 'ic ic-inline');
+  $('termFull').setAttribute('aria-label', fs ? 'Keluar layar penuh' : 'Layar penuh');
+  $('termFull').title = fs ? 'Keluar layar penuh' : 'Layar penuh';
   setTimeout(fitTerm, 60);
 });
 // Bantuan terminal: teks penjelasan yang dulu selalu tampil sebagai
