@@ -720,13 +720,15 @@ body.editor-fullscreen-open{overflow:hidden}
   .filerow:hover{background:rgba(255,201,0,.14)}
 }
 
-/* --- Panduan per fitur (v0.26.0, posisi dinormalkan v0.26.1) ---
+/* --- Panduan per fitur (v0.26.0, posisi v0.26.1, ikon ? saja v0.26.3) ---
    SATU aturan posisi: tombol Panduan selalu pojok kanan atas kepala
    kartu/subbagian (atau baris .guide-row tanpa judul), tidak pernah
    turun baris — judul panjang yang membungkus, tombol tetap di kanan.
-   Bobot visual sekunder: bayangan kecil, tidak menyaingi aksi utama. */
+   Tombol ikon ? saja (kotak 44x44, target sentuh penuh, tanpa teks);
+   nama topik di aria-label + title. Bobot sekunder, bayangan kecil. */
 .card h3,.card h4{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:nowrap}
-.guide-btn{margin-left:auto;flex:0 0 auto;white-space:nowrap;box-shadow:var(--sh-sm)}
+.guide-btn{margin-left:auto;flex:0 0 auto;width:44px;height:44px;min-height:44px;padding:0;box-shadow:var(--sh-sm)}
+.guide-btn .ic{width:20px;height:20px}
 .guide-row{display:flex;gap:var(--sp-2);flex-wrap:nowrap;justify-content:flex-end;margin-bottom:var(--sp-3)}
 .guide-row .guide-btn{margin-left:0}
 .catalog-head{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:nowrap}

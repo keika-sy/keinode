@@ -224,18 +224,6 @@ const GUIDE_TOPICS = {
     ['Jangan taruh password di sini', 'p', 'Catatan tersimpan apa adanya dan terlihat siapa pun yang masuk ke akun KeiNode ini. Maksimal 50 catatan; yang lama hapus sendiri.'],
     ['Catatan tidak muncul di perangkat lain?', 'p', 'Hampir selalu karena perangkat itu masuk ke KeiNode atau akun yang berbeda. Samakan dulu alamat panel dan akunnya.'],
   ] },
-  'terminal': { title: 'Terminal', help: 'Terminal', sections: [
-    ['Shell Termux di dalam browser', 'p', 'Ini shell Termux sungguhan, bukan tiruan: pkg, git, dan perintah lain jalan seperti di aplikasi Termux. Sesi tidak dibatasi waktu.'],
-    ['Tab dan keyboard', 'ul', [
-      'Ketuk Hubungkan, lalu ketuk area terminal supaya keyboard muncul.',
-      'Tombol + membuka tab baru — maksimal 5 tab, tiap tab shell-nya sendiri.',
-      'Tab penuh? Tutup tab yang sudah tidak dipakai.',
-    ]],
-    ['Ctrl, Alt, dan tempel', 'ul', [
-      'Ctrl dan Alt ditekan sekali, lalu ketik hurufnya — misalnya Ctrl lalu c untuk menghentikan program.',
-      'Tempel ditolak browser? Izinkan akses clipboard saat browser memintanya.',
-    ]],
-  ] },
   'berkas': { title: 'Pengelola Berkas', help: 'Pengelola Berkas', sections: [
     ['Folder utama, tidak lebih', 'p', 'Semua berkas terkurung di folder utama Termux. Lokasi di luar folder itu dan symlink yang menunjuk keluar ditolak, jadi panel tidak bisa dipakai mengintip folder aplikasi lain.'],
     ['Cari nama vs cari isi', 'ul', [
@@ -555,13 +543,13 @@ const GUIDE_TOPICS = {
 };
 function guideBtn(topic) {
   const t = GUIDE_TOPICS[topic] ? GUIDE_TOPICS[topic].title : topic;
-  return `<button type="button" class="btn small guide-btn" data-guide="${esc(topic)}" aria-haspopup="dialog" aria-label="Panduan: ${esc(t)}">${faIcon('circle-question', 'ic ic-inline')} Panduan</button>`;
+  return `<button type="button" class="btn small guide-btn" data-guide="${esc(topic)}" aria-haspopup="dialog" aria-label="Panduan: ${esc(t)}" title="Panduan: ${esc(t)}">${faIcon('circle-question', 'ic ic-inline')}</button>`;
 }
-// Tombol statis di HTML: beri aria-label bertopik yang sama (36 tombol
-// berlabel sama 'Panduan' harus dapat dibedakan pembaca layar).
+// Tombol statis di HTML: ikon ? saja tanpa teks (v0.26.3), jadi nama
+// topiknya wajib ada di aria-label + title tooltip untuk semua tombol.
 document.querySelectorAll('[data-guide]').forEach((b) => {
   const g = GUIDE_TOPICS[b.dataset.guide];
-  if (g) b.setAttribute('aria-label', 'Panduan: ' + g.title);
+  if (g) { b.setAttribute('aria-label', 'Panduan: ' + g.title); b.setAttribute('title', 'Panduan: ' + g.title); }
 });
 let guideOpener = null;
 let guideHelpKeyword = '';
