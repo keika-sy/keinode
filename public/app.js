@@ -2652,17 +2652,266 @@ function renderTunnel(s) {
     $('tunUrl').classList.add('hidden'); $('tunCopy').classList.add('hidden'); $('tunNoUrl').classList.remove('hidden');
   }
   $('tunNotInstalled').classList.toggle('hidden', !!s.installed);
-  $('tunStart').disabled = !s.installed || s.status === 'starting' || s.status === 'online';
+  const busy = s.status === 'starting' || s.status === 'online';
+  $('tunStart').disabled = !s.installed || busy;
+  $('tunStartToken').disabled = !s.installed || busy || !s.hasConnectorToken;
   $('tunStop').disabled = s.status === 'stopped';
+  $('tunTokenState').textContent = s.hasConnectorToken ? 'Tersimpan (tidak ditampilkan)' : 'Belum disimpan';
+  $('cfTokenState').textContent = s.hasApiToken ? 'Tersimpan (tidak ditampilkan)' : 'Belum disimpan';
+  $('tunModeState').textContent = busy
+    ? (s.mode === 'token' ? 'Mode token (hostname sendiri)' : 'Quick Tunnel (URL acak)')
+    : 'Tidak berjalan';
   $('tunLogs').textContent = (s.logs && s.logs.length) ? s.logs.join('\n') : 'Belum ada log.';
   $('tunLogs').scrollTop = $('tunLogs').scrollHeight;
 }
 async function loadTunnel() {
-  try { renderTunnel(await api('/api/tunnel')); } catch (e) { /* sesi habis dsb */ }
+  try {
+    renderTunnel(await api('/api/tunnel'));
+    loadCfRoutes();
+    loadProxy();
+    loadRouteTargets();
+  } catch (e) { /* sesi habis dsb */ }
 }
-$('tunStart').onclick = async () => {
-  try { const s = await api('/api/tunnel/start', { method: 'POST' }); if (s && s.ok === false) $('tunMsg').textContent = 'Gagal: ' + (s.error === 'cloudflared-not-installed' ? 'cloudflared belum terpasang' : 'tunnel tidak dapat dimulai'); else $('tunMsg').textContent = ''; loadTunnel(); }
-  catch (e) { $('tunMsg').textContent = e.message; $('tunMsg').className = 'error'; }
+async function startTunnelMode(mode) {
+  try {
+    const s = await api('/api/tunnel/start', { method: 'POST', body: JSON.stringify({ mode }) });
+    if (s && s.ok === false) {
+      $('tunMsg').textContent = 'Gagal: ' + (s.message || (s.error === 'cloudflared-not-installed' ? 'cloudflared belum terpasang' : 'tunnel tidak dapat dimulai'));
+      $('tunMsg').className = 'error';
+    } else { $('tunMsg').textContent = ''; $('tunMsg').className = ''; }
+    renderTunnel(s);
+  } catch (e) { $('tunMsg').textContent = e.message; $('tunMsg').className = 'error'; }
+}
+$('tunStart').onclick = () => startTunnelMode('quick');
+$('tunStartToken').onclick = () => startTunnelMode('token');
+$('tunTokenSave').onclick = async () => {
+  try {
+    const s = await api('/api/tunnel/token', { method: 'POST', body: JSON.stringify({ connectorToken: $('tunConnectorToken').value }) });
+    $('tunConnectorToken').value = '';
+    $('tunTokenMsg').textContent = 'Token konektor tersimpan.';
+    $('tunTokenMsg').className = '';
+    renderTunnel(s);
+  } catch (e) { $('tunTokenMsg').textContent = e.message; $('tunTokenMsg').className = 'error'; }
+};
+$('tunTokenClear').onclick = async () => {
+  if (!confirm('Hapus token konektor tersimpan? Mode token tidak dapat dinyalakan sampai token baru disimpan.')) return;
+  try {
+    const s = await api('/api/tunnel/token', { method: 'POST', body: JSON.stringify({ connectorToken: '' }) });
+    $('tunTokenMsg').textContent = 'Token konektor dihapus.';
+    $('tunTokenMsg').className = '';
+    renderTunnel(s);
+  } catch (e) { $('tunTokenMsg').textContent = e.message; $('tunTokenMsg').className = 'error'; }
+};
+
+// Pilihan tujuan rute/proxy dari situs Hosting + server Panel yang
+// portnya diketahui; port manual tetap tersedia.
+async function loadRouteTargets() {
+  try {
+    const [sites, procs] = await Promise.all([
+      api('/api/sites').catch(() => []),
+      api('/api/processes').catch(() => []),
+    ]);
+    const opts = ['<option value="">— port manual di bawah —</option>'];
+    for (const s of sites || []) opts.push(`<option value="${esc(s.port)}">Situs: ${esc(s.name)} (port ${esc(s.port)})</option>`);
+    for (const d of procs || []) {
+      if (d.port && !String(d.name).startsWith('hosting-') && !String(d.name).startsWith('db-')) {
+        opts.push(`<option value="${esc(d.port)}">Server: ${esc(d.name)} (port ${esc(d.port)})</option>`);
+      }
+    }
+    for (const id of ['cfRouteTarget', 'proxyTarget']) {
+      const sel = $(id);
+      const keep = sel.value;
+      sel.innerHTML = opts.join('');
+      sel.value = keep;
+    }
+  } catch { /* pilihan tujuan hanya bantuan */ }
+}
+$('cfRouteTarget').onchange = () => { if ($('cfRouteTarget').value) $('cfRoutePort').value = $('cfRouteTarget').value; };
+$('proxyTarget').onchange = () => { if ($('proxyTarget').value) $('proxyTargetPort').value = $('proxyTarget').value; };
+
+function cfMsg(text, isError) {
+  $('cfMsg').textContent = text;
+  $('cfMsg').className = isError ? 'error' : '';
+}
+async function loadCfRoutes() {
+  try {
+    const d = await api('/api/tunnel/routes');
+    if (!d.configured) {
+      $('cfRouteList').innerHTML = '<p class="muted">' + esc(d.hasApiToken
+        ? 'Pilih akun dan tunnel dulu untuk melihat rute.'
+        : 'Simpan token API dan pilih tunnel untuk melihat rute.') + '</p>';
+      return;
+    }
+    $('cfRouteList').innerHTML = (d.routes || []).length
+      ? d.routes.map((r) => `
+        <div class="filerow">
+          <span class="name">${faIcon('globe', 'ic ic-file')} ${esc(r.hostname)}</span>
+          <div class="filemeta">
+            <span class="muted session-meta">ke ${esc(r.service)}${r.port ? '' : ' (di luar KeiNode)'}</span>
+            <span class="fileactions">
+              <button class="btn small" data-cftest="${esc(r.hostname)}" data-cfport="${esc(r.port || '')}">Tes</button>
+              <button class="btn small danger" data-cfdel="${esc(r.hostname)}">Hapus rute</button>
+            </span>
+          </div>
+        </div>`).join('')
+      : '<p class="muted">Belum ada rute hostname di tunnel ini.</p>';
+    $('cfRouteList').querySelectorAll('[data-cfdel]').forEach((b) => b.onclick = async () => {
+      if (!confirm(`Hapus rute ${b.dataset.cfdel}? Hostname itu tidak lagi membuka layanan lokal.`)) return;
+      try {
+        const out = await api('/api/tunnel/routes', { method: 'DELETE', body: JSON.stringify({ hostname: b.dataset.cfdel }) });
+        cfMsg(`Rute ${out.hostname} dihapus. DNS: ${out.dns.action}.`);
+        loadCfRoutes();
+      } catch (e) { cfMsg(e.message, true); }
+    });
+    $('cfRouteList').querySelectorAll('[data-cftest]').forEach((b) => b.onclick = () => {
+      $('cfRouteHost').value = b.dataset.cftest;
+      if (b.dataset.cfport) $('cfRoutePort').value = b.dataset.cfport;
+      testCfRoute();
+    });
+  } catch (e) {
+    $('cfRouteList').innerHTML = '<p class="muted">' + esc(e.message) + '</p>';
+  }
+}
+$('cfTokenSave').onclick = async () => {
+  try {
+    const s = await api('/api/tunnel/api-token', {
+      method: 'POST',
+      body: JSON.stringify({ apiToken: $('cfApiToken').value, accountId: $('cfAccountId').value }),
+    });
+    $('cfApiToken').value = '';
+    cfMsg('Token API tersimpan. Ketuk Muat Tunnel untuk memilih tunnel.');
+    renderTunnel(s);
+  } catch (e) { cfMsg(e.message, true); }
+};
+$('cfTokenClear').onclick = async () => {
+  if (!confirm('Hapus token API tersimpan beserta pilihan akun/tunnel? Rute yang sudah terpasang di Cloudflare tidak ikut terhapus.')) return;
+  try {
+    const s = await api('/api/tunnel/api-token', { method: 'POST', body: JSON.stringify({ apiToken: '' }) });
+    cfMsg('Token API dihapus.');
+    renderTunnel(s);
+    loadCfRoutes();
+  } catch (e) { cfMsg(e.message, true); }
+};
+$('cfLoadTunnels').onclick = async () => {
+  try {
+    cfMsg('Memuat daftar tunnel dari Cloudflare…');
+    const d = await api('/api/tunnel/cf/tunnels');
+    const opts = ['<option value="">— pilih tunnel —</option>'];
+    for (const acct of d.accounts || []) {
+      for (const t of acct.tunnels || []) {
+        opts.push(`<option value="${esc(acct.accountId)}|${esc(t.id)}">${esc(t.name)} — ${esc(acct.accountName)}${t.status ? ' (' + esc(t.status) + ')' : ''}</option>`);
+      }
+    }
+    $('cfTunnelSel').innerHTML = opts.join('');
+    if (d.selected && d.selected.accountId && d.selected.tunnelId) {
+      $('cfTunnelSel').value = d.selected.accountId + '|' + d.selected.tunnelId;
+    }
+    cfMsg(opts.length > 1 ? 'Pilih tunnel lalu ketuk Pakai Tunnel Ini.' : 'Tidak ada tunnel di akun ini. Buat tunnel dulu di Cloudflare Zero Trust.');
+  } catch (e) { cfMsg(e.message, true); }
+};
+$('cfSelectTunnel').onclick = async () => {
+  const [accountId, tunnelId] = String($('cfTunnelSel').value || '').split('|');
+  if (!accountId || !tunnelId) { cfMsg('Pilih tunnel dulu.', true); return; }
+  try {
+    const s = await api('/api/tunnel/cf/select', { method: 'POST', body: JSON.stringify({ accountId, tunnelId }) });
+    cfMsg('Tunnel terpilih. Rute di bawah adalah rute tunnel ini.');
+    renderTunnel(s);
+    loadCfRoutes();
+  } catch (e) { cfMsg(e.message, true); }
+};
+$('cfRouteAdd').onclick = async () => {
+  try {
+    cfMsg('Memasang rute dan DNS di Cloudflare…');
+    const out = await api('/api/tunnel/routes', {
+      method: 'POST',
+      body: JSON.stringify({ hostname: $('cfRouteHost').value, port: Number($('cfRoutePort').value) }),
+    });
+    cfMsg(`Rute ${out.hostname} ke port ${out.port} terpasang. DNS ${out.dns.action} di zona ${out.dns.zone}. Pastikan tunnel mode token berjalan.`);
+    loadCfRoutes();
+  } catch (e) { cfMsg(e.message, true); }
+};
+async function testCfRoute() {
+  try {
+    cfMsg('Mengetes layanan lokal dan alamat publik…');
+    const d = await api('/api/tunnel/routes/test', {
+      method: 'POST',
+      body: JSON.stringify({ hostname: $('cfRouteHost').value, port: Number($('cfRoutePort').value) }),
+    });
+    const fmt = (x) => x.ok ? `OK (HTTP ${x.httpCode}, ${x.ms} ms)` : `gagal (${x.httpCode ? 'HTTP ' + x.httpCode : x.error}, ${x.ms} ms)`;
+    cfMsg(`Tes ${d.hostname}: lokal ${fmt(d.local)}; publik ${fmt(d.publik)}.`, !(d.local.ok && d.publik.ok));
+  } catch (e) { cfMsg(e.message, true); }
+}
+$('cfRouteTest').onclick = testCfRoute;
+
+// ---------- Reverse proxy hostname lokal ----------
+function proxyMsg(text, isError) {
+  $('proxyMsg').textContent = text;
+  $('proxyMsg').className = isError ? 'error' : '';
+}
+function renderProxy(s) {
+  const badge = $('proxyStatus');
+  badge.textContent = s.running ? 'Berjalan' : 'Berhenti';
+  badge.className = 'badge ' + (s.running ? 'online' : 'stopped');
+  $('proxyBound').textContent = s.running
+    ? `mendengarkan ${s.boundHost}:${s.boundPort}`
+    : (s.lastError || '');
+  if (document.activeElement !== $('proxyPort')) $('proxyPort').value = s.port;
+  $('proxyLan').checked = !!s.lan;
+  $('proxyStart').disabled = !!s.running;
+  $('proxyStop').disabled = !s.running;
+  $('proxyList').innerHTML = (s.mappings || []).length
+    ? s.mappings.map((m) => `
+      <div class="filerow">
+        <span class="name">${faIcon('globe', 'ic ic-file')} ${esc(m.hostname)}${m.label ? ' <span class="badge planned">' + esc(m.label) + '</span>' : ''}</span>
+        <div class="filemeta">
+          <span class="muted session-meta">ke 127.0.0.1:${esc(m.port)}${s.running ? ' — buka http://' + esc(m.hostname) + ':' + esc(s.boundPort) + '/' : ''}</span>
+          <span class="fileactions"><button class="btn small danger" data-proxydel="${esc(m.id)}" data-proxyhost="${esc(m.hostname)}">Hapus</button></span>
+        </div>
+      </div>`).join('')
+    : '<p class="muted">Belum ada pemetaan hostname.</p>';
+  $('proxyList').querySelectorAll('[data-proxydel]').forEach((b) => b.onclick = async () => {
+    if (!confirm(`Hapus pemetaan ${b.dataset.proxyhost}?`)) return;
+    try {
+      renderProxy(await api('/api/proxy/mappings', { method: 'DELETE', body: JSON.stringify({ id: b.dataset.proxydel }) }));
+      proxyMsg('Pemetaan dihapus.');
+    } catch (e) { proxyMsg(e.message, true); }
+  });
+}
+async function loadProxy() {
+  try { renderProxy(await api('/api/proxy')); } catch { /* sesi habis dsb */ }
+}
+$('proxySettingsSave').onclick = async () => {
+  try {
+    renderProxy(await api('/api/proxy/settings', {
+      method: 'POST',
+      body: JSON.stringify({ port: Number($('proxyPort').value), lan: $('proxyLan').checked }),
+    }));
+    proxyMsg('Pengaturan proxy tersimpan. Berlaku saat proxy dinyalakan ulang.');
+  } catch (e) { proxyMsg(e.message, true); }
+};
+$('proxyStart').onclick = async () => {
+  try {
+    renderProxy(await api('/api/proxy/start', { method: 'POST', body: '{}' }));
+    proxyMsg('Reverse proxy berjalan.');
+  } catch (e) { proxyMsg(e.message, true); }
+};
+$('proxyStop').onclick = async () => {
+  try {
+    renderProxy(await api('/api/proxy/stop', { method: 'POST', body: '{}' }));
+    proxyMsg('Reverse proxy berhenti.');
+  } catch (e) { proxyMsg(e.message, true); }
+};
+$('proxyAdd').onclick = async () => {
+  try {
+    const target = $('proxyTarget');
+    const label = target.value ? target.options[target.selectedIndex].textContent.replace(/\s*\(port \d+\)$/, '') : '';
+    renderProxy(await api('/api/proxy/mappings', {
+      method: 'POST',
+      body: JSON.stringify({ hostname: $('proxyHost').value, port: Number($('proxyTargetPort').value), label }),
+    }));
+    $('proxyHost').value = '';
+    proxyMsg('Pemetaan ditambahkan.');
+  } catch (e) { proxyMsg(e.message, true); }
 };
 $('tunStop').onclick = async () => {
   try { await api('/api/tunnel/stop', { method: 'POST' }); $('tunMsg').textContent = ''; loadTunnel(); }
@@ -2673,11 +2922,15 @@ $('tunCopy').onclick = async () => {
   try { await navigator.clipboard.writeText(tunnelState.url); $('tunMsg').textContent = 'Alamat tunnel tersalin.'; }
   catch { $('tunMsg').textContent = 'Gagal menyalin otomatis — salin manual: ' + tunnelState.url; }
 };
-// Polling tunnel: tiap 5 dtk selama tab Tunnel aktif ATAU tunnel sedang starting/online.
-setInterval(() => {
+// Polling tunnel: tiap 5 dtk selama tab Tunnel aktif ATAU tunnel sedang
+// starting/online. Hanya status proses — rute Cloudflare tidak diambil
+// berkala supaya API Cloudflare tidak dipukul terus-menerus.
+setInterval(async () => {
   const tabActive = !$('tab-tunnel').classList.contains('hidden');
   const busy = tunnelState && (tunnelState.status === 'starting' || tunnelState.status === 'online');
-  if (tabActive || busy) loadTunnel();
+  if (tabActive || busy) {
+    try { renderTunnel(await api('/api/tunnel')); } catch { /* sesi habis dsb */ }
+  }
 }, 5000);
 
 // ---------- Aplikasi ----------

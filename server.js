@@ -10,6 +10,8 @@ const { createFiles } = require('./lib/files');
 const { createProcesses } = require('./lib/processes');
 const { attachTerminal } = require('./lib/terminal');
 const { createTunnel } = require('./lib/tunnel');
+const { createCfRoutes } = require('./lib/cfroutes');
+const { createProxy } = require('./lib/proxy');
 const { createApps } = require('./lib/apps');
 const { createZip } = require('./lib/zip');
 const { createHistory } = require('./lib/history');
@@ -91,7 +93,13 @@ processes = createProcesses(DATA_DIR, ROOT_DIR, {
     else if (type === 'exit') notifier.notify(`server-exit:${name}`, `Server "${name}" berhenti sendiri. ${detail}.`);
   },
 });
-const tunnel = createTunnel(PORT);
+const tunnel = createTunnel(PORT, { configDir: CONFIG_DIR });
+// Rute Cloudflare + reverse proxy hostname lokal (v0.24.0). Token
+// tunnel/API tersimpan config/tunnel.json 0600 dan tidak pernah
+// dikembalikan API; proxy hanya bind loopback kecuali pemilik
+// mengaktifkan LAN-nya sendiri.
+const proxy = createProxy({ dataDir: DATA_DIR, panelPort: PORT });
+const cfRoutes = createCfRoutes({ tunnel, panelPort: PORT, getProxyPort: () => proxy.status().port });
 const installer = createInstaller({ dataDir: DATA_DIR, catalogFile: path.join(__dirname, 'apps', 'catalog.json'), processes, filesRoot: files.root });
 const apps = createApps(path.join(__dirname, 'apps', 'catalog.json'), processes, installer);
 const notes = createNotes(DATA_DIR);
@@ -114,7 +122,7 @@ const backupSvc = createBackup({ configDir: CONFIG_DIR, dataDir: DATA_DIR, versi
 // Tong sampah Berkas (v0.19.0): hapus = pindah ke data/trash, bukan
 // permanen. config/auth.json dilindungi dari hapus lewat Berkas, dan isi
 // tong sampah berumur >30 hari dibersihkan saat boot + tiap daftar diminta.
-const trash = createTrash({ dataDir: DATA_DIR, files, protectedPaths: [path.join(CONFIG_DIR, 'auth.json')] });
+const trash = createTrash({ dataDir: DATA_DIR, files, protectedPaths: [path.join(CONFIG_DIR, 'auth.json'), path.join(CONFIG_DIR, 'tunnel.json')] });
 try { trash.autoClean(); } catch { /* best-effort */ }
 const shares = createShares(DATA_DIR, files);
 // Manajer Git mini (v0.21.0): status/fetch/pull --ff-only di dalam jail.
@@ -313,10 +321,14 @@ function serveStatic(req, res, urlPath) {
 // dari jail dan file yang tidak bisa dibaca dilewati & dihitung (skipped).
 const ZIP_MAX_FILES = 1000;
 const ZIP_MAX_TOTAL = 200 * 1024 * 1024;
+// Berkas rahasia config tidak pernah ikut ZIP unduhan/kompres dan tidak
+// boleh ditimpa ekstraksi arsip: hash password + secret 2FA (auth.json)
+// dan token tunnel/API Cloudflare (tunnel.json, v0.24.0).
+const SECRET_CONFIG_FILES = [path.join(CONFIG_DIR, 'auth.json'), path.join(CONFIG_DIR, 'tunnel.json')];
 async function collectZipEntries(userPath) {
   const abs = files.resolveSafe(userPath || '');
   const st = await fs.promises.stat(abs);
-  if (abs === path.join(CONFIG_DIR, 'auth.json')) throw new Error('Berkas ini dilindungi dan tidak dapat diarsipkan');
+  if (SECRET_CONFIG_FILES.includes(abs)) throw new Error('Berkas ini dilindungi dan tidak dapat diarsipkan');
   if (st.isFile()) return { entries: [{ name: path.basename(abs), filePath: abs }], skipped: 0 };
   if (!st.isDirectory()) throw new Error('Lokasi bukan berkas atau folder');
   const parent = path.dirname(abs);
@@ -332,8 +344,8 @@ async function collectZipEntries(userPath) {
       if (entries.length >= ZIP_MAX_FILES) { skipped++; continue; }
       const full = path.join(dir, e.name);
       // Rahasia & tong sampah tidak pernah ikut ZIP unduhan/kompres/backup
-      // server: config/auth.json (hash password) dan data/trash/**.
-      if (full === path.join(CONFIG_DIR, 'auth.json')) { skipped++; continue; }
+      // server: config/auth.json + config/tunnel.json dan data/trash/**.
+      if (SECRET_CONFIG_FILES.includes(full)) { skipped++; continue; }
       if (full === trash.trashDir || full.startsWith(trash.trashDir + path.sep)) { skipped++; continue; }
       let isDir = e.isDirectory();
       let isFile = e.isFile();
@@ -741,10 +753,84 @@ const server = http.createServer(async (req, res) => {
       if (siteOne && req.method === 'PUT') { const b = await readJson(req); return sendJson(res, 200, sites.setAutostart(siteOne[1], b.autostart)); }
       if (siteOne && req.method === 'DELETE') return sendJson(res, 200, await sites.remove(siteOne[1]));
 
-      // Tunnel Cloudflare — opt-in, tidak pernah menyala sendiri (lihat lib/tunnel.js).
+      // Tunnel Cloudflare — opt-in, tidak pernah menyala sendiri (lihat
+      // lib/tunnel.js). Mode quick (URL acak) + mode token (hostname
+      // sendiri lewat rute lib/cfroutes.js). Token tidak pernah
+      // dikembalikan API — hanya keberadaannya.
       if (p === '/api/tunnel' && req.method === 'GET') return sendJson(res, 200, tunnel.getStatus());
-      if (p === '/api/tunnel/start' && req.method === 'POST') return sendJson(res, 200, tunnel.start());
+      if (p === '/api/tunnel/start' && req.method === 'POST') {
+        const b = await readJson(req).catch(() => ({}));
+        return sendJson(res, 200, tunnel.start(b.mode));
+      }
       if (p === '/api/tunnel/stop' && req.method === 'POST') return sendJson(res, 200, tunnel.stop());
+      if (p === '/api/tunnel/token' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, tunnel.setConnectorToken(b.connectorToken)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/tunnel/api-token' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, tunnel.setApiToken(b.apiToken, b.accountId)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/tunnel/cf/tunnels' && req.method === 'GET') {
+        try { return sendJson(res, 200, await cfRoutes.listAccountsAndTunnels()); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/tunnel/cf/select' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, tunnel.selectTunnel(b.accountId, b.tunnelId)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/tunnel/routes' && req.method === 'GET') {
+        try { return sendJson(res, 200, await cfRoutes.listRoutes()); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/tunnel/routes' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 201, await cfRoutes.addRoute(b)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/tunnel/routes' && req.method === 'DELETE') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, await cfRoutes.removeRoute(b)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/tunnel/routes/test' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, await cfRoutes.testRoute(b)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+
+      // Reverse proxy hostname lokal (v0.24.0, lib/proxy.js): satu port
+      // pintu masuk -> 127.0.0.1:port berdasarkan header Host. Bind
+      // loopback kecuali pemilik mengaktifkan LAN-nya.
+      if (p === '/api/proxy' && req.method === 'GET') return sendJson(res, 200, proxy.status());
+      if (p === '/api/proxy/start' && req.method === 'POST') {
+        try { return sendJson(res, 200, await proxy.start()); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/proxy/stop' && req.method === 'POST') return sendJson(res, 200, await proxy.stop());
+      if (p === '/api/proxy/settings' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, proxy.setSettings(b)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/proxy/mappings' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 201, proxy.addMapping(b)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/proxy/mappings' && req.method === 'PUT') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, proxy.updateMapping(b)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/proxy/mappings' && req.method === 'DELETE') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, proxy.removeMapping(b.id)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
 
       // Restart server (Quick Actions dashboard): balas dulu, lalu
       // hentikan semua proses managed (rutin shutdown yang sama, N1),
@@ -755,7 +841,7 @@ const server = http.createServer(async (req, res) => {
         setTimeout(async () => {
           try { terminalSvc.closeAll(); health.stop(); } catch { /* best-effort */ }
           await stopAllManaged();
-          try { tunnel.stop(); } catch { /* best-effort */ }
+          try { tunnel.stop(); await proxy.stop({ internal: true }); } catch { /* best-effort */ }
           try {
             const logFd = fs.openSync(path.join(DATA_DIR, 'keinode.log'), 'a');
             const child = spawn(process.execPath, [path.join(__dirname, 'server.js')], {
@@ -798,7 +884,7 @@ const server = http.createServer(async (req, res) => {
         try {
           const buf = await fs.promises.readFile(abs);
           const result = extractArchive(buf, kind, destAbs, {
-            shouldSkip: (target) => target === path.join(CONFIG_DIR, 'auth.json')
+            shouldSkip: (target) => SECRET_CONFIG_FILES.includes(target)
               || target === trash.trashDir || target.startsWith(trash.trashDir + path.sep),
           });
           return sendJson(res, 200, { ok: true, dest: path.relative(files.root, destAbs), ...result });
@@ -844,15 +930,24 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(200, headers);
         return res.end(zipBuf);
       }
-      if (p === '/api/files/read' && req.method === 'GET') return sendJson(res, 200, await files.readText(url.searchParams.get('path') || ''));
+      if (p === '/api/files/read' && req.method === 'GET') {
+        // Berkas rahasia config tidak dibaca lewat Berkas/editor.
+        if (SECRET_CONFIG_FILES.includes(files.resolveSafe(url.searchParams.get('path') || ''))) return sendJson(res, 403, { error: 'Berkas ini dilindungi dan tidak dapat dibuka dari Berkas' });
+        return sendJson(res, 200, await files.readText(url.searchParams.get('path') || ''));
+      }
       if (p === '/api/files/create' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 201, await files.createText(b.path)); }
-      if (p === '/api/files/write' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await files.writeText(b.path, b.content, b.expectedMtimeMs)); }
+      if (p === '/api/files/write' && req.method === 'POST') {
+        const b = await readJson(req);
+        if (SECRET_CONFIG_FILES.includes(files.resolveSafe(b.path || ''))) return sendJson(res, 403, { error: 'Berkas ini dilindungi dan tidak dapat diubah dari Berkas' });
+        return sendJson(res, 200, await files.writeText(b.path, b.content, b.expectedMtimeMs));
+      }
       if (p === '/api/files/mkdir' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await files.mkdir(b.path)); }
       if (p === '/api/files/rename' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await files.rename(b.from, b.to)); }
       // Hapus di Berkas = pindah ke tong sampah (v0.19.0), bukan permanen.
       if (p === '/api/files/delete' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, trash.move(b.path)); }
       if (p === '/api/files/download' && req.method === 'GET') {
         const abs = files.resolveSafe(url.searchParams.get('path') || '');
+        if (SECRET_CONFIG_FILES.includes(abs)) return sendJson(res, 403, { error: 'Berkas ini dilindungi dan tidak dapat diunduh dari Berkas' });
         const st = await fs.promises.stat(abs);
         if (!st.isFile()) return sendJson(res, 400, { error: 'Bukan berkas' });
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${path.basename(abs).replace(/"/g, '')}"`, 'Content-Length': st.size });
@@ -1089,6 +1184,7 @@ async function shutdownServer() {
   // Matikan juga proses tunnel (best-effort) supaya tidak ada
   // cloudflared yatim yang tetap membuka akses publik.
   try { tunnel.stop(); } catch { /* abaikan */ }
+  try { await proxy.stop({ internal: true }); } catch { /* abaikan */ }
   try { terminalSvc.closeAll(); health.stop(); } catch { /* abaikan */ }
   try { history.stop(); scheduler.stop(); clearInterval(autoBackupTimer); clearTimeout(autoBackupFirst); } catch { /* abaikan */ }
   await stopAllManaged();
@@ -1118,6 +1214,12 @@ function onListen() {
       console.log(r.ok ? `[autostart] ${r.name} dijalankan` : `[autostart] ${r.name} GAGAL: ${r.error}`);
     }
   } catch (e) { console.log(`[autostart] error: ${e.message}`); }
+  // Reverse proxy lokal: menyala lagi hanya bila pemilik pernah
+  // menyalakannya (enabled persisten di data/proxy.json).
+  proxy.startIfEnabled().then((s) => {
+    if (s.running) console.log(`[proxy] reverse proxy jalan di ${s.boundHost}:${s.boundPort}`);
+    else if (s.lastError) console.log(`[proxy] ${s.lastError}`);
+  }).catch(() => { /* best-effort */ });
 }
 
 // Listen dengan retry terbatas untuk EADDRINUSE: saat restart dari dashboard,

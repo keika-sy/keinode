@@ -472,6 +472,70 @@
       <h4>Log cloudflared</h4>
       <pre id="tunLogs">Belum ada log.</pre>
     </div>
+    <div class="card">
+      <h3><i data-fa="wifi" class="ic ic-inline"></i> Tunnel Mode Token (Hostname Sendiri)</h3>
+      <p class="muted">Untuk domain sendiri: buat tunnel di Cloudflare Zero Trust, salin token konektornya, simpan di sini, lalu nyalakan. Token tersimpan di <code>config/tunnel.json</code> (izin 0600), tidak pernah ditampilkan lagi, dan diteruskan ke cloudflared lewat environment — bukan baris perintah. Hostname publiknya diatur di kartu Rute di bawah.</p>
+      <div class="row"><span class="muted">Token konektor:</span> <span id="tunTokenState">—</span></div>
+      <div class="row"><span class="muted">Mode berjalan:</span> <span id="tunModeState">—</span></div>
+      <label>Token konektor baru <input id="tunConnectorToken" type="password" placeholder="Tempel token dari Cloudflare" autocomplete="off"></label>
+      <div class="row">
+        <button id="tunTokenSave" class="btn small yellow"><i data-fa="floppy-disk" class="ic ic-inline"></i> Simpan Token</button>
+        <button id="tunTokenClear" class="btn small danger"><i data-fa="trash" class="ic ic-inline"></i> Hapus Token</button>
+        <button id="tunStartToken" class="btn small yellow"><i data-fa="play" class="ic ic-inline"></i> Nyalakan Mode Token</button>
+      </div>
+      <p id="tunTokenMsg"></p>
+    </div>
+    <div class="card">
+      <h3><i data-fa="globe" class="ic ic-inline"></i> Rute Hostname Publik</h3>
+      <p class="muted">Rute mengarahkan hostname domain kamu ke layanan lokal, contoh <code>blog.contoh.com</code> ke port situs/server. Mengelola rute butuh token API Cloudflare terbatas (izin Account Tunnel + Zone DNS) — buat di Cloudflare, simpan di sini; token tersimpan 0600 dan tidak pernah ditampilkan lagi. Port database (3306/5432), panel KeiNode, dan reverse proxy lokal diblokir dari rute publik.</p>
+      <div class="row"><span class="muted">Token API:</span> <span id="cfTokenState">—</span></div>
+      <label>Token API Cloudflare <input id="cfApiToken" type="password" placeholder="Tempel token API terbatas" autocomplete="off"></label>
+      <label>Account ID (opsional) <input id="cfAccountId" placeholder="Kosongkan untuk ditemukan otomatis" autocomplete="off"></label>
+      <div class="row">
+        <button id="cfTokenSave" class="btn small yellow"><i data-fa="floppy-disk" class="ic ic-inline"></i> Simpan Token API</button>
+        <button id="cfTokenClear" class="btn small danger"><i data-fa="trash" class="ic ic-inline"></i> Hapus Token API</button>
+        <button id="cfLoadTunnels" class="btn small"><i data-fa="rotate-right" class="ic ic-inline"></i> Muat Tunnel</button>
+      </div>
+      <label>Tunnel terpilih
+        <select id="cfTunnelSel"><option value="">— muat tunnel dulu —</option></select>
+      </label>
+      <div class="row"><button id="cfSelectTunnel" class="btn small yellow"><i data-fa="check" class="ic ic-inline"></i> Pakai Tunnel Ini</button></div>
+      <h4>Rute Terpasang</h4>
+      <div id="cfRouteList"><p class="muted">Simpan token API dan pilih tunnel untuk melihat rute.</p></div>
+      <h4>Tambah Rute</h4>
+      <label>Hostname publik <input id="cfRouteHost" placeholder="Contoh: blog.contoh.com" autocomplete="off"></label>
+      <label>Tujuan (situs/server)
+        <select id="cfRouteTarget"><option value="">— port manual di bawah —</option></select>
+      </label>
+      <label>Port tujuan <input id="cfRoutePort" type="number" min="1024" max="65535" step="1" placeholder="Contoh: 8100" inputmode="numeric" autocomplete="off"></label>
+      <div class="row">
+        <button id="cfRouteAdd" class="btn small yellow"><i data-fa="plus" class="ic ic-inline"></i> Tambah Rute</button>
+        <button id="cfRouteTest" class="btn small"><i data-fa="wifi" class="ic ic-inline"></i> Tes Rute</button>
+      </div>
+      <p id="cfMsg"></p>
+    </div>
+    <div class="card">
+      <h3><i data-fa="server" class="ic ic-inline"></i> Reverse Proxy Hostname Lokal</h3>
+      <p class="muted">Satu port pintu masuk meneruskan permintaan berdasarkan hostname ke situs/server lokal, contoh <code>blogku.local</code> ke port 8100. Secara bawaan hanya mendengarkan 127.0.0.1; mode LAN membukanya ke WiFi yang sama — perangkat lain tetap butuh DNS/hosts yang mengarah ke HP ini. Hostname tidak dikenal menjawab 404.</p>
+      <div class="row"><span class="muted">Status:</span> <span id="proxyStatus" class="badge">—</span> <span id="proxyBound" class="muted"></span></div>
+      <label>Port proxy <input id="proxyPort" type="number" min="1024" max="65535" step="1" inputmode="numeric" autocomplete="off"></label>
+      <label class="checkrow"><input id="proxyLan" type="checkbox"> Dengarkan juga di LAN (0.0.0.0) — perangkat WiFi yang sama dapat membuka hostname lokal ini</label>
+      <div class="row">
+        <button id="proxySettingsSave" class="btn small"><i data-fa="floppy-disk" class="ic ic-inline"></i> Simpan Pengaturan</button>
+        <button id="proxyStart" class="btn small yellow"><i data-fa="play" class="ic ic-inline"></i> Nyalakan Proxy</button>
+        <button id="proxyStop" class="btn small"><i data-fa="stop" class="ic ic-inline"></i> Hentikan Proxy</button>
+      </div>
+      <p class="muted">Perubahan port/LAN berlaku saat proxy dinyalakan ulang.</p>
+      <h4>Pemetaan Hostname</h4>
+      <div id="proxyList"><p class="muted">Memuat…</p></div>
+      <label>Hostname lokal <input id="proxyHost" placeholder="Contoh: blogku.local" autocomplete="off"></label>
+      <label>Tujuan (situs/server)
+        <select id="proxyTarget"><option value="">— port manual di bawah —</option></select>
+      </label>
+      <label>Port tujuan <input id="proxyTargetPort" type="number" min="1024" max="65535" step="1" placeholder="Contoh: 8100" inputmode="numeric" autocomplete="off"></label>
+      <div class="row"><button id="proxyAdd" class="btn small yellow"><i data-fa="plus" class="ic ic-inline"></i> Tambah Pemetaan</button></div>
+      <p id="proxyMsg"></p>
+    </div>
   </section>
 
   <section id="tab-apps" class="tabpage hidden">
@@ -623,7 +687,7 @@
       </div>
       <p class="muted">Berisi daftar server, jadwal, catatan, pengaturan, dan ringkasan riwayat. Password tidak termasuk.</p>
       <h4>Backup Lengkap dan Pemulihan (ZIP)</h4>
-      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Berisi <strong>seluruh pengaturan dan data, termasuk hash password dan secret 2FA</strong>. Simpan di tempat pribadi. Pemulihan mengganti data saat ini; KeiNode harus dijalankan ulang.</p>
+      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Berisi <strong>seluruh pengaturan dan data, termasuk hash password, secret 2FA, dan token tunnel/API Cloudflare</strong>. Simpan di tempat pribadi. Pemulihan mengganti data saat ini; KeiNode harus dijalankan ulang.</p>
       <div class="row">
         <a class="btn yellow" href="/api/backup/download"><i data-fa="download" class="ic ic-inline"></i> Unduh Backup Lengkap</a>
         <label class="btn danger upload-label"><i data-fa="upload" class="ic ic-inline"></i> Pulihkan dari berkas… <input id="restoreInput" type="file" accept=".zip,application/zip" hidden></label>
@@ -769,7 +833,7 @@
         <p>Di <em>Pengaturan &gt; Data</em> ada dua tingkat backup:</p>
         <ul>
           <li><strong>Ekspor Backup (JSON)</strong> — daftar server, jadwal, catatan, pengaturan, dan ringkasan riwayat. Password tidak termasuk.</li>
-          <li><strong>Backup Lengkap (ZIP)</strong> — seluruh pengaturan dan data, <strong>termasuk hash password dan secret 2FA</strong>. Simpan di tempat pribadi. Pemulihan mengganti data saat ini, mencadangkan kondisi sebelumnya ke <code>data/pre-restore-*</code>, lalu KeiNode harus dijalankan ulang.</li>
+          <li><strong>Backup Lengkap (ZIP)</strong> — seluruh pengaturan dan data, <strong>termasuk hash password, secret 2FA, dan token tunnel/API Cloudflare</strong>. Simpan di tempat pribadi. Pemulihan mengganti data saat ini, mencadangkan kondisi sebelumnya ke <code>data/pre-restore-*</code>, lalu KeiNode harus dijalankan ulang.</li>
         </ul>
         <p><strong>Backup Otomatis</strong> dapat berjalan harian atau mingguan; 7 backup terbaru disimpan.</p>
       </div>
@@ -787,6 +851,9 @@
       <div class="help-body">
         <p><strong>Mode LAN</strong> hanya membuka halaman masuk ke perangkat lain di WiFi yang sama; mereka tetap harus masuk. Matikan bila selesai, lalu jalankan ulang KeiNode agar perubahan berlaku.</p>
         <p><strong>Cloudflare Tunnel</strong> berbeda: alamatnya dapat dibuka dari internet dan memerlukan <code>cloudflared</code>. Tunnel <strong>tidak pernah menyala sendiri</strong>; selama aktif, gunakan password kuat karena halaman masuk terbuka publik.</p>
+        <p><strong>Quick Tunnel</strong> memberi URL acak <code>*.trycloudflare.com</code> ke panel KeiNode untuk akses sementara. <strong>Mode token</strong> memakai tunnel milikmu sendiri di Cloudflare Zero Trust: simpan token konektornya di halaman Tunnel, lalu nyalakan — token tersimpan di <code>config/tunnel.json</code> (izin 0600), tidak pernah ditampilkan lagi, dan hanya satu mode tunnel yang dapat berjalan pada satu waktu.</p>
+        <p><strong>Rute hostname publik</strong> mengarahkan hostname domainmu (mis. <code>blog.contoh.com</code>) ke port situs/server lokal. Mengelolanya butuh token API Cloudflare terbatas dengan izin Account Tunnel dan Zone DNS; KeiNode memasang aturan ingress dan membuat/memperbarui CNAME ke tunnel terpilih. Port database (3306/5432), panel KeiNode, dan reverse proxy lokal diblokir dari rute publik. <strong>Tes Rute</strong> memeriksa layanan lokal dan alamat HTTPS publiknya; DNS baru dapat butuh waktu menyebar.</p>
+        <p><strong>Reverse proxy hostname lokal</strong> adalah pintu masuk satu port (bawaan 8090) yang meneruskan berdasarkan hostname, mis. <code>blogku.local</code> ke port situs. Secara bawaan hanya 127.0.0.1 yang mendengarkan; mode LAN membukanya ke WiFi yang sama dan perangkat lain tetap butuh DNS/hosts yang mengarah ke HP ini. Hostname tidak dikenal menjawab 404, layanan tujuan yang mati menjawab 502. Proxy yang kamu nyalakan menyala lagi bersama KeiNode.</p>
       </div>
     </details>
 

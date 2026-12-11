@@ -1089,7 +1089,7 @@ async function main() {
       check('pratinjau v0.17.0: sandbox persis allow-scripts, tanpa izin berbahaya', html.includes('sandbox="allow-scripts"') && !html.includes('allow-same-origin') && !appJs.includes('allow-same-origin') && !html.includes('allow-top-navigation') && !appJs.includes('allow-top-navigation') && !html.includes('allow-forms') && !appJs.includes('allow-forms') && html.includes('referrerpolicy="no-referrer"'));
       check('pratinjau v0.17.0: render srcdoc dari isi editor saat ini, bukan innerHTML', appJs.includes("$('editorPreviewFrame').srcdoc = $('editorText').value") && appJs.includes('function renderEditorPreview(') && appJs.includes('function setEditorPreview(') && !appJs.includes("editorPreviewFrame').innerHTML") && !appJs.includes('editorPreviewWrap\').innerHTML'));
       check('pratinjau v0.17.0: hanya HTML, reset saat ganti/tutup berkas, kontrol kode nonaktif', appJs.includes("editorState.lang === 'html'") && appJs.includes('function isEditorHtml(') && appJs.includes('function resetEditorPreview(') && appJs.includes('preview: false') && appJs.includes("$('editorFindToggle').disabled = on") && appJs.includes("$('editorWrapToggle').disabled = on") && appJs.includes("$('editorFontMinus').disabled = on") && appJs.includes("faIcon(on ? 'code' : 'eye'") && appJs.includes("' Kode' : ' Pratinjau'") && appJs.includes('aria-pressed'));
-      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.23.0');
+      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.24.0');
       // --- v0.18.0: pratinjau Markdown + gambar/PDF ---
       check('pratinjau v0.18.0: Markdown ikut tombol Pratinjau, wadah + catatan sendiri', html.includes('id="editorMarkdownPreview"') && html.includes('id="editorPreviewNote"') && appJs.includes('function isEditorMarkdown(') && appJs.includes("editorState.lang === 'markdown'") && appJs.includes('function isEditorPreviewable(') && appJs.includes('tautan atau gambar relatif mungkin tidak termuat') && html.includes('<strong>Pratinjau Markdown:</strong>'));
       check('pratinjau v0.18.0: renderer Markdown escape HTML mentah + saring URL berbahaya', appJs.includes('function renderMarkdown(') && appJs.includes('function renderMarkdownInline(') && appJs.includes('function mdSafeUrl(') && appJs.includes('/^https?:/i') && appJs.includes('/^mailto:/i') && appJs.includes('/^[a-z][a-z0-9+.-]*:/i') && appJs.includes("u.startsWith('//')") && appJs.includes('esc(text.slice(last, m.index))') && appJs.includes("esc(buf.join('\\n'))") && appJs.includes('rel="noopener noreferrer"') && !appJs.includes('renderMarkdown($(\'editorText\').value).replace'));
@@ -1732,7 +1732,7 @@ async function main() {
         && app20.includes('const TERM_MAX_TABS = 5') && app20.includes('Cek sekarang')
         && app20.includes('>Sehat</span>') && app20.includes('>Bermasalah</span>')
         && require('../lib/terminal').MAX_SESSIONS === 5
-        && require('../package.json').version === '0.23.0');
+        && require('../package.json').version === '0.24.0');
 
       // Tab terminal: 5 sesi bersamaan diterima, sesi ke-6 ditolak 429.
       const tabSockets = [];
@@ -1947,7 +1947,7 @@ async function main() {
         && html.includes('tidak ada merge paksa') && html.includes('config/auth.json')
         && appJs.includes('/api/git/status') && appJs.includes('needTotp')
         && appJs.includes('/api/auth/sessions/revoke')
-        && require('../package.json').version === '0.23.0');
+        && require('../package.json').version === '0.24.0');
 
       // TOTP: vektor dikenal RFC 4226 (secret ASCII baku, counter 0/1).
       const totp = require('../lib/totp');
@@ -2155,7 +2155,7 @@ async function main() {
         && html22.includes('id="cloneUrl"') && html22.includes('data-starter="node"')
         && !html22.includes('data-starter="php"')
         && appJs22.includes('loadRuntimes') && appJs22.includes('prefillProjectForm')
-        && require('../package.json').version === '0.23.0');
+        && require('../package.json').version === '0.24.0');
     }
 
     // --- v0.23.0: manajer database MariaDB/PostgreSQL/SQLite ---
@@ -2245,7 +2245,178 @@ async function main() {
         && html23.includes('id="sqliteCreate"') && html23.includes('<strong>Database:</strong>')
         && appJs23.includes('loadDatabases') && appJs23.includes('data-db-create')
         && appJs23.includes('hanya ditampilkan sekali')
-        && require('../package.json').version === '0.23.0');
+        && require('../package.json').version === '0.24.0');
+    }
+
+    // --- v0.24.0: rute Cloudflare Tunnel + reverse proxy hostname lokal ---
+    {
+      const cf = require('../lib/cfroutes');
+      const rejectsCf = (fn) => { try { fn(); return false; } catch { return true; } };
+      check('rute: hostname FQDN valid, wildcard/tanpa titik/label buruk ditolak',
+        cf.validateHostname('Blog.Contoh.COM.') === 'blog.contoh.com'
+        && rejectsCf(() => cf.validateHostname('*.contoh.com'))
+        && rejectsCf(() => cf.validateHostname('blogku'))
+        && rejectsCf(() => cf.validateHostname('-blog.contoh.com'))
+        && rejectsCf(() => cf.validateHostname('blog..com')));
+      check('rute: port database/panel/proxy diblokir, port layanan lolos',
+        cf.validateRoutePort(8100, { panelPort: 8080, proxyPort: 8090 }) === 8100
+        && rejectsCf(() => cf.validateRoutePort(3306, { panelPort: 8080, proxyPort: 8090 }))
+        && rejectsCf(() => cf.validateRoutePort(5432, { panelPort: 8080, proxyPort: 8090 }))
+        && rejectsCf(() => cf.validateRoutePort(8080, { panelPort: 8080, proxyPort: 8090 }))
+        && rejectsCf(() => cf.validateRoutePort(8090, { panelPort: 8080, proxyPort: 8090 }))
+        && rejectsCf(() => cf.validateRoutePort(80, { panelPort: 8080, proxyPort: 8090 })));
+      const ingress0 = [
+        { hostname: 'lama.contoh.com', service: 'http://localhost:8101' },
+        { hostname: 'blog.contoh.com', service: 'http://localhost:9999' },
+        { service: 'http_status:404' },
+      ];
+      const ingress1 = cf.buildIngress(ingress0, 'blog.contoh.com', 8100);
+      check('rute: ingress mempertahankan aturan lain, mengganti hostname sama, catch-all terakhir',
+        ingress1.length === 3
+        && ingress1[0].hostname === 'lama.contoh.com'
+        && ingress1[1].hostname === 'blog.contoh.com' && ingress1[1].service === 'http://localhost:8100'
+        && ingress1[2].service === 'http_status:404' && !ingress1[2].hostname
+        && cf.parseRoutes(ingress1)[1].port === 8100
+        && cf.removeFromIngress(ingress1, 'blog.contoh.com').length === 2);
+      check('rute: record DNS CNAME ke cfargotunnel + zona terpanjang dipilih',
+        JSON.stringify(cf.buildDnsRecord('blog.contoh.com', 'tid-123'))
+          === JSON.stringify({ type: 'CNAME', name: 'blog.contoh.com', content: 'tid-123.cfargotunnel.com', proxied: true, ttl: 1 })
+        && cf.findZoneForHostname([{ id: 'z1', name: 'contoh.com' }, { id: 'z2', name: 'sub.contoh.com' }], 'blog.sub.contoh.com').id === 'z2'
+        && cf.findZoneForHostname([{ id: 'z1', name: 'lain.com' }], 'blog.contoh.com') === null);
+      // Klien CF dengan fetch palsu: tambah rute = PUT ingress + POST DNS,
+      // token hanya di header Authorization, tidak di body/URL.
+      {
+        const calls = [];
+        let ingressState = [{ service: 'http_status:404' }];
+        const fakeFetch = async (url, opts = {}) => {
+          calls.push({ url, method: opts.method || 'GET', headers: opts.headers, body: opts.body });
+          const json = (result) => ({ ok: true, status: 200, json: async () => ({ success: true, result }) });
+          if (url.includes('/configurations') && (opts.method || 'GET') === 'GET') return json({ config: { ingress: ingressState } });
+          if (url.includes('/configurations') && opts.method === 'PUT') { ingressState = JSON.parse(opts.body).config.ingress; return json({ config: { ingress: ingressState } }); }
+          if (url.includes('/zones?')) return json([{ id: 'zone1', name: 'contoh.com' }]);
+          if (url.includes('/dns_records?')) return json([]);
+          if (url.includes('/dns_records') && opts.method === 'POST') return json({ id: 'rec1' });
+          return json([]);
+        };
+        const stubTunnel = {
+          readSecrets: () => ({ connectorToken: '', apiToken: 'token-api-rahasia-tes', accountId: 'a'.repeat(32), tunnelId: 'b'.repeat(36).replace(/b/g, 'b') }),
+        };
+        const client = cf.createCfRoutes({ tunnel: stubTunnel, panelPort: 8080, getProxyPort: () => 8090, fetchImpl: fakeFetch });
+        const added = await client.addRoute({ hostname: 'blog.contoh.com', port: 8100 });
+        check('rute: tambah rute via API palsu (PUT ingress + CNAME dibuat, token hanya di header)',
+          added.ok === true && added.dns.action === 'dibuat' && added.routes[0].port === 8100
+          && calls.some((c) => c.method === 'PUT' && c.url.includes('/configurations'))
+          && calls.some((c) => c.method === 'POST' && c.url.includes('/zones/zone1/dns_records'))
+          && calls.every((c) => c.headers.Authorization === 'Bearer token-api-rahasia-tes')
+          && calls.every((c) => !String(c.url).includes('token-api-rahasia-tes') && !String(c.body || '').includes('token-api-rahasia-tes')),
+          JSON.stringify(calls.map((c) => c.method + ' ' + c.url)));
+      }
+      // Token tersimpan 0600 + tidak pernah dikembalikan API + log tersensor.
+      const fakeConnector = 'token-konektor-rahasia-tes-1234567890';
+      const fakeApi = 'token-api-rahasia-tes-1234567890';
+      r = await req('POST', '/api/tunnel/token', { connectorToken: fakeConnector });
+      check('tunnel token: simpan token konektor, respons tanpa nilai token',
+        r.status === 200 && r.data.hasConnectorToken === true && !JSON.stringify(r.data).includes(fakeConnector),
+        JSON.stringify(r.data).slice(0, 200));
+      r = await req('POST', '/api/tunnel/api-token', { apiToken: fakeApi });
+      check('tunnel token: simpan token API, respons tanpa nilai token',
+        r.status === 200 && r.data.hasApiToken === true && !JSON.stringify(r.data).includes(fakeApi));
+      const tunnelFile = path.join(configDir, 'tunnel.json');
+      check('tunnel token: config/tunnel.json mode 0600',
+        fs.existsSync(tunnelFile) && (fs.statSync(tunnelFile).mode & 0o777) === 0o600,
+        fs.existsSync(tunnelFile) ? String((fs.statSync(tunnelFile).mode & 0o777).toString(8)) : 'tidak ada');
+      r = await req('GET', '/api/tunnel');
+      check('tunnel token: status hanya keberadaan token + mode',
+        r.status === 200 && r.data.hasConnectorToken === true && r.data.hasApiToken === true
+        && typeof r.data.mode === 'string' && !JSON.stringify(r.data).includes(fakeConnector)
+        && !JSON.stringify(r.data).includes(fakeApi));
+      {
+        const { createTunnel } = require('../lib/tunnel');
+        const tDir = fs.mkdtempSync(path.join(tmp, 'tunnel-unit-'));
+        const t = createTunnel(8080, { configDir: tDir });
+        t.setConnectorToken(fakeConnector);
+        check('tunnel token: redact menyensor token dari teks log',
+          !t.redact('bocor ' + fakeConnector + ' di sini').includes(fakeConnector)
+          && t.getStatus().hasConnectorToken === true
+          && !JSON.stringify(t.getStatus()).includes(fakeConnector));
+      }
+      r = await req('GET', '/api/tunnel/routes');
+      check('rute: belum pilih tunnel -> configured false jujur',
+        r.status === 200 && r.data.configured === false && Array.isArray(r.data.routes));
+      r = await req('POST', '/api/tunnel/routes', { hostname: 'blog.contoh.com', port: 3306 });
+      check('rute: port database ditolak 400 sebelum memanggil Cloudflare', r.status === 400, JSON.stringify(r.data));
+      r = await req('POST', '/api/tunnel/routes', { hostname: 'bukan domain', port: 8100 });
+      check('rute: hostname tidak valid ditolak 400', r.status === 400, JSON.stringify(r.data));
+      // Reverse proxy: unit matching/header + live proxy ke server lokal.
+      const proxyLib = require('../lib/proxy');
+      check('proxy: hostname lokal satu label boleh, port tujuan database/proxy diblokir',
+        proxyLib.validateProxyHostname('Blogku.local') === 'blogku.local'
+        && proxyLib.validateProxyHostname('blogku') === 'blogku'
+        && rejectsCf(() => proxyLib.validateTargetPort(3306, 8090))
+        && rejectsCf(() => proxyLib.validateTargetPort(8090, 8090))
+        && proxyLib.normalizeHostHeader('Blogku.LOCAL:8090') === 'blogku.local'
+        && proxyLib.matchMapping([{ hostname: 'blogku.local', port: 8100 }], 'blogku.local:8090').port === 8100
+        && proxyLib.matchMapping([{ hostname: 'blogku.local', port: 8100 }], 'asing.local') === null);
+      {
+        const upstream = http.createServer((req2, res2) => {
+          res2.writeHead(200, { 'Content-Type': 'application/json' });
+          res2.end(JSON.stringify({ host: req2.headers.host, xfh: req2.headers['x-forwarded-host'], xff: req2.headers['x-forwarded-for'], xfp: req2.headers['x-forwarded-proto'] }));
+        });
+        await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+        const upPort = upstream.address().port;
+        const pDir = fs.mkdtempSync(path.join(tmp, 'proxy-unit-'));
+        const px = proxyLib.createProxy({ dataDir: pDir, panelPort: PORT });
+        px.setSettings({ port: 18100, lan: false });
+        px.addMapping({ hostname: 'blogku.local', port: upPort, label: 'Tes' });
+        await px.start();
+        const viaProxy = await new Promise((resolve) => {
+          const rq = http.request({ host: '127.0.0.1', port: 18100, path: '/', headers: { Host: 'blogku.local:18100' } }, (res2) => {
+            let body = '';
+            res2.on('data', (c) => { body += c; });
+            res2.on('end', () => resolve({ status: res2.statusCode, body }));
+          });
+          rq.on('error', (e) => resolve({ status: 0, body: e.message }));
+          rq.end();
+        });
+        const unknownHost = await new Promise((resolve) => {
+          const rq = http.request({ host: '127.0.0.1', port: 18100, path: '/', headers: { Host: 'asing.local' } }, (res2) => {
+            res2.resume();
+            res2.on('end', () => resolve(res2.statusCode));
+          });
+          rq.on('error', () => resolve(0));
+          rq.end();
+        });
+        check('proxy: live meneruskan Host + X-Forwarded-*, host asing 404',
+          viaProxy.status === 200 && viaProxy.body.includes('"xfh":"blogku.local:18100"')
+          && viaProxy.body.includes('"xfp":"http"') && viaProxy.body.includes('127.0.0.1')
+          && unknownHost === 404,
+          viaProxy.body + ' unknown=' + unknownHost);
+        await px.stop();
+        upstream.close();
+      }
+      // Proxy lewat API server tes.
+      r = await req('POST', '/api/proxy/settings', { port: 18101, lan: false });
+      check('proxy API: pengaturan port/LAN tersimpan', r.status === 200 && r.data.port === 18101 && r.data.lan === false);
+      r = await req('POST', '/api/proxy/mappings', { hostname: 'panel.local', port: PORT, label: 'Panel' });
+      const mappingId = r.data.mapping && r.data.mapping.id;
+      check('proxy API: tambah pemetaan', r.status === 201 && !!mappingId && r.data.mappings.length === 1, JSON.stringify(r.data).slice(0, 200));
+      r = await req('POST', '/api/proxy/mappings', { hostname: 'panel.local', port: PORT });
+      check('proxy API: hostname ganda ditolak 409', r.status === 409, JSON.stringify(r.data));
+      r = await req('POST', '/api/proxy/start', {});
+      check('proxy API: nyala bind loopback', r.status === 200 && r.data.running === true && r.data.boundHost === '127.0.0.1' && r.data.boundPort === 18101);
+      r = await req('POST', '/api/proxy/stop', {});
+      check('proxy API: berhenti + enabled mati', r.status === 200 && r.data.running === false && r.data.enabled === false);
+      r = await req('DELETE', '/api/proxy/mappings', { id: mappingId });
+      check('proxy API: hapus pemetaan', r.status === 200 && r.data.mappings.length === 0);
+      const html24 = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      const appJs24 = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+      check('v0.24.0: UI mode token + rute + reverse proxy + versi',
+        html24.includes('Tunnel Mode Token (Hostname Sendiri)') && html24.includes('Rute Hostname Publik')
+        && html24.includes('Reverse Proxy Hostname Lokal') && html24.includes('id="cfRouteList"')
+        && html24.includes('id="proxyList"') && html24.includes('<strong>Rute hostname publik</strong>')
+        && appJs24.includes('loadCfRoutes') && appJs24.includes('renderProxy')
+        && appJs24.includes('startTunnelMode')
+        && require('../package.json').version === '0.24.0');
     }
 
     // --- v0.21.1: bug layout Pengaturan (user-agent sesi melebar) ---
@@ -2264,7 +2435,7 @@ async function main() {
         && appJs.includes("'Browser lain'")
         && appJs.includes('esc(friendlyUserAgent(x.userAgent))')
         && !appJs.includes('esc(x.userAgent)')
-        && require('../package.json').version === '0.23.0');
+        && require('../package.json').version === '0.24.0');
     }
 
     // --- v0.7.0: logout semua sesi (paling akhir — memutus sesi tes) ---
