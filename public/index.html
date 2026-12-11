@@ -315,6 +315,30 @@
       <p class="muted">Pantau CPU/RAM, buka konsol, dan buat backup tiap server. <strong>Batas RAM bersifat lunak:</strong> KeiNode memantau dan bereaksi, bukan membatasi secara paksa.</p>
     </div>
     <div class="card">
+      <h3><i data-fa="download" class="ic ic-inline"></i> Buat dari Git atau Template</h3>
+      <h4>Clone repositori</h4>
+      <label>URL repositori (https publik) <input id="cloneUrl" placeholder="Contoh: https://github.com/pemilik/repo.git" autocomplete="off"></label>
+      <label>Nama folder <input id="cloneFolder" placeholder="Contoh: proyekku" autocomplete="off"></label>
+      <label>Branch (opsional) <input id="cloneBranch" placeholder="Kosongkan untuk branch bawaan" autocomplete="off"></label>
+      <div class="row">
+        <button id="cloneGo" class="btn yellow"><i data-fa="download" class="ic ic-inline"></i> Clone</button>
+      </div>
+      <p class="muted">Clone dangkal (depth 1) dari repositori publik https. Folder tujuan harus baru/kosong; formulir Buat Server di bawah terisi otomatis sesudahnya.</p>
+      <h4>Template starter</h4>
+      <div class="chiprow" id="starterChips">
+        <button class="btn small starter-chip active" data-starter="node">Node.js</button>
+        <button class="btn small starter-chip" data-starter="python">Python</button>
+        <button class="btn small starter-chip" data-starter="go">Go</button>
+        <button class="btn small starter-chip" data-starter="static">Situs Statis</button>
+      </div>
+      <label>Nama folder template <input id="starterFolder" placeholder="Contoh: proyek-baru" autocomplete="off"></label>
+      <div class="row">
+        <button id="starterGo" class="btn yellow"><i data-fa="plus" class="ic ic-inline"></i> Buat Template</button>
+      </div>
+      <p class="muted">Template membuat folder berisi server contoh sederhana yang membaca variabel <code>PORT</code>. Situs statis diarahkan ke formulir Hosting.</p>
+      <p id="starterMsg"></p>
+    </div>
+    <div class="card">
       <h3 id="procFormTitle"><i data-fa="plus" class="ic ic-inline"></i> Buat Server</h3>
       <div class="chiprow" id="tplChips"><span class="muted">Memuat template…</span></div>
       <p class="muted" id="tplDesc"></p>
@@ -455,6 +479,11 @@
       <div class="view-head-icon"><i data-fa="table-cells-large" class="ic"></i></div>
       <div class="view-head-text"><h2 class="view-title">Aplikasi</h2><p class="view-desc">Pasang dan kelola aplikasi server.</p></div>
       <div class="view-head-action"><button id="appsRefresh" class="btn small yellow"><i data-fa="rotate-right" class="ic ic-inline"></i> Muat Ulang Status</button></div>
+    </div>
+    <div class="card">
+      <h3><i data-fa="terminal" class="ic ic-inline"></i> Runtime</h3>
+      <p class="muted">Bahasa pemrograman yang tersedia untuk server kamu, dipasang lewat paket Termux. Satu versi per runtime; pemasangan dapat berlangsung beberapa menit dan memakai data.</p>
+      <div id="runtimeList"><p class="muted">Memuat…</p></div>
     </div>
     <div id="appList" class="grid"></div>
   </section>
@@ -678,6 +707,7 @@
       <summary><i data-fa="server" class="ic ic-inline"></i> Panel Server</summary>
       <div class="help-body">
         <p><strong>Membuat server:</strong> isi formulir atau ketuk saran yang tersedia. <strong>Pilih Folder</strong> mengisi Folder Kerja dan memunculkan saran dari <code>package.json</code>, <code>main.py</code>, atau <code>app.py</code>. Perintah memakai daftar teks JSON dan dijalankan tanpa shell.</p>
+        <p><strong>Buat dari Git atau Template:</strong> <em>Clone</em> mengambil repositori publik https secara dangkal (depth 1) ke folder baru, lalu formulir Buat Server terisi nama, folder, dan saran perintah dari isi repo. URL berisi kredensial dan alamat ssh/file ditolak. <em>Template starter</em> membuat folder berisi server contoh Node.js, Python, atau Go yang membaca variabel <code>PORT</code>; template Situs Statis diarahkan ke Hosting. Folder tujuan harus baru/kosong agar tidak ada isi yang tertimpa.</p>
         <p><strong>Perintah Pasang</strong> dijalankan sekali lewat tombol <em>Pasang</em> saat server berhenti. Hasilnya tampil di log konsol.</p>
         <p><strong>Konsol:</strong> menampilkan log dan mengirim perintah ke server yang menunggu masukan. Grafik menunjukkan CPU/RAM sekitar 10 menit terakhir.</p>
         <p><strong>Backup per server:</strong> maksimal 5 backup disimpan. <em>Pulihkan</em> menghentikan server, mencadangkan isi folder saat ini, lalu menggantinya dengan backup.</p>
@@ -707,6 +737,7 @@
           <li><strong>Nextcloud</strong> (port 8081) — pemasangan <strong>terpandu 3 tahap</strong>; buat password admin minimal 10 karakter dan jalankan tahap secara berurutan.</li>
         </ul>
         <p><strong>Immich tidak tersedia</strong> karena memerlukan Docker dan ekstensi database khusus. Aplikasi berhenti bersama KeiNode. <em>Hapus aplikasi</em> menghapus folder beserta datanya dan tidak dapat dibatalkan.</p>
+        <p><strong>Runtime:</strong> bagian Runtime di atas daftar aplikasi menunjukkan Node.js, PHP, Python, dan Go yang terdeteksi beserta versinya. Tombol <em>Pasang</em>/<em>Perbarui</em> memasangnya lewat paket Termux dengan log langsung; pemasangan dapat berlangsung beberapa menit dan memakai data. Paket Termux menyediakan satu versi per runtime — KeiNode tidak mengganti versi bawaan. Versi Node lain dari nvm (bila kamu memasangnya sendiri) ditampilkan apa adanya; beralih versi tetap lewat Terminal.</p>
       </div>
     </details>
 

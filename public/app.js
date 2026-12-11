@@ -1974,6 +1974,55 @@ function applyTemplate(id) {
   if (t.command.length) $('procCmd').focus();
 }
 
+// ---------- Buat dari Git / Template starter (v0.22.0) ----------
+let starterKind = 'node';
+document.querySelectorAll('.starter-chip').forEach((b) => b.onclick = () => {
+  starterKind = b.dataset.starter;
+  document.querySelectorAll('.starter-chip').forEach((x) => x.classList.toggle('active', x === b));
+});
+function prefillProjectForm(r) {
+  if (r.kind === 'static') {
+    $('siteName').value = r.name || '';
+    $('sitePath').value = r.path || '';
+    toast('Folder situs siap — lengkapi formulir Hosting lalu ketuk Buat Situs', 'success');
+    showView('hosting');
+    return;
+  }
+  if (editingName) closeEditServer();
+  $('procName').value = r.name || '';
+  $('procCmd').value = r.command ? JSON.stringify(r.command) : '';
+  $('procInstall').value = r.installCommand ? JSON.stringify(r.installCommand) : '';
+  $('procCwd').value = r.path || '';
+  const env = r.env || {};
+  $('procEnv').value = Object.entries(env).map(([k, v]) => `${k}=${v}`).join('\n');
+  toast(r.command ? 'Proyek siap — periksa formulir lalu ketuk Buat Server' : 'Folder siap — isi Perintah lalu ketuk Buat Server', 'success');
+  $('procFormTitle').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+$('cloneGo').onclick = async () => {
+  const url = $('cloneUrl').value.trim();
+  const folder = $('cloneFolder').value.trim();
+  const branch = $('cloneBranch').value.trim();
+  if (!url || !folder) { toast('URL repositori dan nama folder wajib diisi', 'error'); return; }
+  $('cloneGo').disabled = true;
+  $('starterMsg').textContent = 'Meng-clone… repositori besar dapat berlangsung lama.';
+  try {
+    const r = await api('/api/projects/clone', { method: 'POST', body: JSON.stringify({ url, folder, branch }) });
+    $('starterMsg').textContent = '';
+    prefillProjectForm(r);
+  } catch (e) {
+    $('starterMsg').textContent = '';
+    toast(e.message, 'error');
+  } finally { $('cloneGo').disabled = false; }
+};
+$('starterGo').onclick = async () => {
+  const folder = $('starterFolder').value.trim();
+  if (!folder) { toast('Nama folder template wajib diisi', 'error'); return; }
+  try {
+    const r = await api('/api/projects/template', { method: 'POST', body: JSON.stringify({ kind: starterKind, folder }) });
+    prefillProjectForm(r);
+  } catch (e) { toast(e.message, 'error'); }
+};
+
 // ---------- Builder perintah wizard (v0.14.0) ----------
 // Chip preset statis + saran otomatis dari folder terpilih (script di
 // package.json / file main.py|app.py). Klik chip = mengisi kolom
@@ -2731,11 +2780,65 @@ function installableHtml(a) {
   return parts.join('');
 }
 
+// ---------- Runtime (v0.22.0) ----------
+const runtimePollers = {};
+function stopRuntimePoll(id) {
+  if (runtimePollers[id]) { clearInterval(runtimePollers[id]); delete runtimePollers[id]; }
+}
+function startRuntimePoll(id) {
+  stopRuntimePoll(id);
+  runtimePollers[id] = setInterval(async () => {
+    if ($('tab-apps').classList.contains('hidden')) { stopRuntimePoll(id); return; }
+    try {
+      const s = await api('/api/runtimes/install-status?id=' + encodeURIComponent(id));
+      const pre = document.querySelector(`[data-runtime-log="${id}"]`);
+      if (pre) { pre.textContent = (s.logTail || []).join('\n'); pre.scrollTop = pre.scrollHeight; }
+      if (s.state !== 'running') {
+        stopRuntimePoll(id);
+        toast(s.state === 'failed' ? 'Pemasangan runtime gagal — lihat log' : 'Runtime terpasang', s.state === 'failed' ? 'error' : 'success');
+        loadRuntimes();
+      }
+    } catch { /* polling gagal sesaat — coba lagi siklus berikut */ }
+  }, 2000);
+}
+async function loadRuntimes() {
+  const box = $('runtimeList');
+  if (!box) return;
+  try {
+    const runtimes = await api('/api/runtimes');
+    box.innerHTML = runtimes.map((r) => {
+      const ins = r.install || {};
+      const installing = ins.state === 'running';
+      return `<div class="filerow">
+        <span class="name">${esc(r.name)} <span class="badge ${r.installed ? 'running' : 'not-installed'}">${r.installed ? 'Terpasang' : 'Belum terpasang'}</span></span>
+        <div class="filemeta">
+          <span class="muted">${r.installed ? 'Versi ' + esc(r.version) : 'Paket Termux: ' + esc(r.pkg)}${r.extraVersions && r.extraVersions.length ? ' · versi nvm lain: ' + esc(r.extraVersions.join(', ')) : ''}</span>
+          <span class="fileactions"><button class="btn small ${r.installed ? '' : 'yellow'}" data-runtime-install="${esc(r.id)}" ${installing ? 'disabled' : ''}>${faIcon('download', 'ic ic-inline')} ${installing ? 'Memasang…' : r.installed ? 'Perbarui' : 'Pasang'}</button></span>
+        </div>
+        ${installing || ins.state === 'failed' ? `<pre class="install-log" data-runtime-log="${esc(r.id)}">${esc((ins.logTail || []).join('\n'))}</pre>` : ''}
+        ${ins.state === 'failed' && ins.error ? `<p class="error">${esc(ins.error)}</p>` : ''}
+      </div>`;
+    }).join('');
+    box.querySelectorAll('[data-runtime-install]').forEach((b) => b.onclick = async () => {
+      if (!confirm('Pasang/perbarui runtime ini lewat paket Termux? Prosesnya dapat berlangsung beberapa menit dan memakai data.')) return;
+      try {
+        await api('/api/runtimes/install', { method: 'POST', body: JSON.stringify({ id: b.dataset.runtimeInstall }) });
+        toast('Pemasangan runtime dimulai', 'success');
+      } catch (e) { toast(e.message, 'error'); }
+      loadRuntimes();
+    });
+    runtimes.forEach((r) => { if (r.install && r.install.state === 'running') startRuntimePoll(r.id); });
+  } catch (e) {
+    box.innerHTML = '<p class="muted">Status runtime tidak termuat.</p>';
+  }
+}
+
 async function loadApps() {
   // Jangan render ulang saat pemilik sedang mengetik password di form
   // install — innerHTML baru akan menghapus ketikannya.
   const ae = document.activeElement;
   if (ae && ae.type === 'password' && $('appList').contains(ae)) return;
+  loadRuntimes();
   const apps = await api('/api/apps');
   $('appList').innerHTML = apps.map((a) => {
     const label = APP_STATUS_LABEL[a.status] || 'Tidak diketahui';

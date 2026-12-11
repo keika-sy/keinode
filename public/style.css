@@ -330,7 +330,7 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
 
 /* --- v0.13.0: Panel Server — chip template, statistik live, konsol --- */
 .chiprow{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-bottom:var(--sp-2)}
-.tpl-chip.active{background:var(--active);color:#16130e}
+.tpl-chip.active,.starter-chip.active{background:var(--active);color:#16130e}
 .proc-stats{margin:var(--sp-1) 0}
 .proc-stats .meter{margin:var(--sp-1) 0}
 .console-row{align-items:stretch}

@@ -1089,7 +1089,7 @@ async function main() {
       check('pratinjau v0.17.0: sandbox persis allow-scripts, tanpa izin berbahaya', html.includes('sandbox="allow-scripts"') && !html.includes('allow-same-origin') && !appJs.includes('allow-same-origin') && !html.includes('allow-top-navigation') && !appJs.includes('allow-top-navigation') && !html.includes('allow-forms') && !appJs.includes('allow-forms') && html.includes('referrerpolicy="no-referrer"'));
       check('pratinjau v0.17.0: render srcdoc dari isi editor saat ini, bukan innerHTML', appJs.includes("$('editorPreviewFrame').srcdoc = $('editorText').value") && appJs.includes('function renderEditorPreview(') && appJs.includes('function setEditorPreview(') && !appJs.includes("editorPreviewFrame').innerHTML") && !appJs.includes('editorPreviewWrap\').innerHTML'));
       check('pratinjau v0.17.0: hanya HTML, reset saat ganti/tutup berkas, kontrol kode nonaktif', appJs.includes("editorState.lang === 'html'") && appJs.includes('function isEditorHtml(') && appJs.includes('function resetEditorPreview(') && appJs.includes('preview: false') && appJs.includes("$('editorFindToggle').disabled = on") && appJs.includes("$('editorWrapToggle').disabled = on") && appJs.includes("$('editorFontMinus').disabled = on") && appJs.includes("faIcon(on ? 'code' : 'eye'") && appJs.includes("' Kode' : ' Pratinjau'") && appJs.includes('aria-pressed'));
-      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.21.1');
+      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.22.0');
       // --- v0.18.0: pratinjau Markdown + gambar/PDF ---
       check('pratinjau v0.18.0: Markdown ikut tombol Pratinjau, wadah + catatan sendiri', html.includes('id="editorMarkdownPreview"') && html.includes('id="editorPreviewNote"') && appJs.includes('function isEditorMarkdown(') && appJs.includes("editorState.lang === 'markdown'") && appJs.includes('function isEditorPreviewable(') && appJs.includes('tautan atau gambar relatif mungkin tidak termuat') && html.includes('<strong>Pratinjau Markdown:</strong>'));
       check('pratinjau v0.18.0: renderer Markdown escape HTML mentah + saring URL berbahaya', appJs.includes('function renderMarkdown(') && appJs.includes('function renderMarkdownInline(') && appJs.includes('function mdSafeUrl(') && appJs.includes('/^https?:/i') && appJs.includes('/^mailto:/i') && appJs.includes('/^[a-z][a-z0-9+.-]*:/i') && appJs.includes("u.startsWith('//')") && appJs.includes('esc(text.slice(last, m.index))') && appJs.includes("esc(buf.join('\\n'))") && appJs.includes('rel="noopener noreferrer"') && !appJs.includes('renderMarkdown($(\'editorText\').value).replace'));
@@ -1732,7 +1732,7 @@ async function main() {
         && app20.includes('const TERM_MAX_TABS = 5') && app20.includes('Cek sekarang')
         && app20.includes('>Sehat</span>') && app20.includes('>Bermasalah</span>')
         && require('../lib/terminal').MAX_SESSIONS === 5
-        && require('../package.json').version === '0.21.1');
+        && require('../package.json').version === '0.22.0');
 
       // Tab terminal: 5 sesi bersamaan diterima, sesi ke-6 ditolak 429.
       const tabSockets = [];
@@ -1947,7 +1947,7 @@ async function main() {
         && html.includes('tidak ada merge paksa') && html.includes('config/auth.json')
         && appJs.includes('/api/git/status') && appJs.includes('needTotp')
         && appJs.includes('/api/auth/sessions/revoke')
-        && require('../package.json').version === '0.21.1');
+        && require('../package.json').version === '0.22.0');
 
       // TOTP: vektor dikenal RFC 4226 (secret ASCII baku, counter 0/1).
       const totp = require('../lib/totp');
@@ -2087,6 +2087,77 @@ async function main() {
       }
     }
 
+    // --- v0.22.0: runtime manager + proyek Git/template ---
+    {
+      const { parseVersion, installArgs, RUNTIMES } = require('../lib/runtime');
+      check('runtime: parse versi node/php/python/go',
+        parseVersion('node', 'v26.14.0') === '26.14.0'
+        && parseVersion('php', 'PHP 8.5.13 (cli) (built: Jan  1 2026)') === '8.5.13'
+        && parseVersion('python', 'Python 3.13.5') === '3.13.5'
+        && parseVersion('go', 'go version go1.25.1 android/arm64') === '1.25.1'
+        && parseVersion('node', 'bukan versi') === null);
+      check('runtime: argumen pasang tetap per paket Termux',
+        RUNTIMES.length === 4
+        && JSON.stringify(installArgs(RUNTIMES[0])) === '["pkg","install","-y","nodejs"]'
+        && JSON.stringify(installArgs(RUNTIMES[1])) === '["pkg","install","-y","php"]'
+        && JSON.stringify(installArgs(RUNTIMES[2])) === '["pkg","install","-y","python"]'
+        && JSON.stringify(installArgs(RUNTIMES[3])) === '["pkg","install","-y","golang"]');
+      r = await req('GET', '/api/runtimes');
+      const nodeRt = Array.isArray(r.data) ? r.data.find((x) => x.id === 'node') : null;
+      check('runtime: daftar terdeteksi (node terpasang + versi)',
+        r.status === 200 && Array.isArray(r.data) && r.data.length === 4
+        && !!nodeRt && nodeRt.installed === true && /^\d+\.\d+\.\d+/.test(nodeRt.version || '')
+        && r.data.every((x) => typeof x.installed === 'boolean' && x.install && x.install.state),
+        JSON.stringify(r.data).slice(0, 200));
+      r = await req('POST', '/api/runtimes/install', { id: 'ruby' });
+      check('runtime: id tak dikenal ditolak 400', r.status === 400, JSON.stringify(r.data));
+
+      const { validateCloneUrl, validateFolder } = require('../lib/starter');
+      const rejects = (fn) => { try { fn(); return false; } catch { return true; } };
+      check('starter: URL clone hanya https publik tanpa kredensial',
+        validateCloneUrl('https://github.com/pemilik/repo.git').startsWith('https://github.com/')
+        && rejects(() => validateCloneUrl('git@github.com:pemilik/repo.git'))
+        && rejects(() => validateCloneUrl('ssh://git@github.com/pemilik/repo.git'))
+        && rejects(() => validateCloneUrl('file:///data/repo'))
+        && rejects(() => validateCloneUrl('http://github.com/pemilik/repo.git'))
+        && rejects(() => validateCloneUrl('https://user:rahasia@github.com/pemilik/repo.git'))
+        && rejects(() => validateCloneUrl('ext::sh -c id')));
+      check('starter: folder proyek tidak bisa keluar jail',
+        validateFolder('proyekku') === 'proyekku'
+        && rejects(() => validateFolder('../kabur'))
+        && rejects(() => validateFolder('data/proyek'))
+        && rejects(() => validateFolder('')));
+      r = await req('POST', '/api/projects/clone', { url: 'git@github.com:pemilik/repo.git', folder: 'clone-tolak' });
+      check('starter: clone ssh ditolak API + folder tidak dibuat',
+        r.status === 400 && !fs.existsSync(path.join(rootDir, 'clone-tolak')), JSON.stringify(r.data));
+
+      r = await req('POST', '/api/projects/template', { kind: 'node', folder: 'starter-node' });
+      check('starter: template Node membuat berkas + saran perintah/env',
+        r.status === 201 && r.data.kind === 'server'
+        && JSON.stringify(r.data.command) === '["npm","start"]'
+        && r.data.env && r.data.env.PORT === '3000'
+        && fs.existsSync(path.join(rootDir, 'starter-node', 'package.json'))
+        && fs.existsSync(path.join(rootDir, 'starter-node', 'index.js')),
+        JSON.stringify(r.data));
+      r = await req('POST', '/api/projects/template', { kind: 'node', folder: 'starter-node' });
+      check('starter: folder berisi ditolak 409 (tidak ditimpa)', r.status === 409, JSON.stringify(r.data));
+      r = await req('POST', '/api/projects/template', { kind: 'static', folder: 'starter-statis' });
+      check('starter: template statis diarahkan ke Hosting',
+        r.status === 201 && r.data.kind === 'static' && r.data.command === null
+        && fs.existsSync(path.join(rootDir, 'starter-statis', 'index.html')), JSON.stringify(r.data));
+      r = await req('POST', '/api/projects/template', { kind: 'php', folder: 'starter-php' });
+      check('starter: template PHP tidak ada (ditolak pemilik)', r.status === 400 && !fs.existsSync(path.join(rootDir, 'starter-php')));
+
+      const html22 = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      const appJs22 = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+      check('v0.22.0: UI runtime + clone/template + versi',
+        html22.includes('id="runtimeList"') && html22.includes('Buat dari Git atau Template')
+        && html22.includes('id="cloneUrl"') && html22.includes('data-starter="node"')
+        && !html22.includes('data-starter="php"')
+        && appJs22.includes('loadRuntimes') && appJs22.includes('prefillProjectForm')
+        && require('../package.json').version === '0.22.0');
+    }
+
     // --- v0.21.1: bug layout Pengaturan (user-agent sesi melebar) ---
     {
       const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8');
@@ -2103,7 +2174,7 @@ async function main() {
         && appJs.includes("'Browser lain'")
         && appJs.includes('esc(friendlyUserAgent(x.userAgent))')
         && !appJs.includes('esc(x.userAgent)')
-        && require('../package.json').version === '0.21.1');
+        && require('../package.json').version === '0.22.0');
     }
 
     // --- v0.7.0: logout semua sesi (paling akhir — memutus sesi tes) ---

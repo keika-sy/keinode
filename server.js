@@ -25,6 +25,8 @@ const { createServerBackups } = require('./lib/serverbackups');
 const { createTrash } = require('./lib/trash');
 const { createHealth } = require('./lib/health');
 const { createGit } = require('./lib/git');
+const { createRuntimes } = require('./lib/runtime');
+const { createStarter } = require('./lib/starter');
 const { createNotifier } = require('./lib/notify');
 const { archiveKind, archiveBaseName, extractArchive, MAX_ARCHIVE_BYTES } = require('./lib/archive');
 const { spawn, execFile } = require('child_process');
@@ -116,6 +118,10 @@ try { trash.autoClean(); } catch { /* best-effort */ }
 const shares = createShares(DATA_DIR, files);
 // Manajer Git mini (v0.21.0): status/fetch/pull --ff-only di dalam jail.
 const git = createGit(files);
+// Runtime (v0.22.0): deteksi/pasang Node/PHP/Python/Go via paket Termux.
+// Proyek starter (v0.22.0): clone https + template Node/Python/Go/statis.
+const runtimes = createRuntimes({ dataDir: DATA_DIR, homeDir: process.env.HOME || ROOT_DIR });
+const starter = createStarter(files);
 
 // Backup tersimpan per server (Panel Server v0.14.0, lib/serverbackups.js).
 // collectZipEntries adalah deklarasi fungsi (hoisted) yang didefinisikan
@@ -588,6 +594,29 @@ const server = http.createServer(async (req, res) => {
         const b = await readJson(req);
         try { return sendJson(res, 200, await git.pull(b.path || '')); }
         catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message, detail: e.detail }); }
+      }
+
+      // --- Runtime + proyek starter (v0.22.0) ---
+      if (p === '/api/runtimes' && req.method === 'GET') return sendJson(res, 200, await runtimes.list());
+      if (p === '/api/runtimes/install' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 202, runtimes.startInstall(b.id)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/runtimes/install-status' && req.method === 'GET') {
+        try { return sendJson(res, 200, runtimes.installStatus(url.searchParams.get('id') || '')); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/projects/templates' && req.method === 'GET') return sendJson(res, 200, starter.templates());
+      if (p === '/api/projects/clone' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 201, await starter.clone(b)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message, detail: e.detail }); }
+      }
+      if (p === '/api/projects/template' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 201, starter.createTemplate(b)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
       }
 
       if (p === '/api/change-password' && req.method === 'POST') {
