@@ -115,51 +115,50 @@
       <div id="termWrap" class="term-wrap">
       <div id="termTabs" class="term-tabs" role="tablist" aria-label="Tab terminal"></div>
       <div id="termScreens"></div>
-      <div id="termKeys" class="term-keys" aria-label="Tombol khusus terminal">
-        <div class="term-key-row">
-          <button class="tkey" data-k="esc">Esc</button>
-          <button class="tkey" data-k="tab">Tab</button>
-          <button class="tkey tmod" data-k="ctrl" aria-pressed="false">Ctrl</button>
-          <button class="tkey tmod" data-k="alt" aria-pressed="false">Alt</button>
-          <button class="tkey" data-k="up" aria-label="Panah atas">↑</button>
-          <button class="tkey" data-k="down" aria-label="Panah bawah">↓</button>
-        </div>
-        <div class="term-key-row">
-          <button class="tkey" data-k="left" aria-label="Panah kiri">←</button>
-          <button class="tkey" data-k="right" aria-label="Panah kanan">→</button>
-          <button class="tkey" data-k="home">Home</button>
-          <button class="tkey" data-k="end">End</button>
-          <button class="tkey" data-k="pgup">PgUp</button>
-          <button class="tkey" data-k="pgdn">PgDn</button>
-        </div>
-        <div class="term-key-row term-key-symbols">
-          <button class="tkey" data-k="pipe" aria-label="Pipa">|</button>
-          <button class="tkey" data-k="tilde" aria-label="Tilde">~</button>
-          <button class="tkey" data-k="slash" aria-label="Garis miring">/</button>
-          <button class="tkey" data-k="dash" aria-label="Tanda hubung">-</button>
-          <button class="tkey" data-k="underscore" aria-label="Garis bawah">_</button>
-          <button class="tkey" data-k="colon" aria-label="Titik dua">:</button>
-          <button class="tkey" data-k="dot" aria-label="Titik">.</button>
-        </div>
+      <!-- v0.26.8: satu baris tombol yang bisa digeser menyamping —
+           tombol khusus + aksi (Ctrl+C/Salin/Tempel/font/layar penuh)
+           dalam satu rel scroll; Hubungkan/Putuskan tetap terlihat. -->
+      <div id="termKeys" class="term-keys" aria-label="Tombol khusus terminal, geser menyamping untuk tombol lain">
+        <button class="tkey" data-k="esc">Esc</button>
+        <button class="tkey" data-k="tab">Tab</button>
+        <button class="tkey tmod" data-k="ctrl" aria-pressed="false">Ctrl</button>
+        <button class="tkey tmod" data-k="alt" aria-pressed="false">Alt</button>
+        <span class="term-key-sep" aria-hidden="true"></span>
+        <button class="tkey tkey-arrow" data-k="up" aria-label="Panah atas">↑</button>
+        <button class="tkey tkey-arrow" data-k="down" aria-label="Panah bawah">↓</button>
+        <button class="tkey tkey-arrow" data-k="left" aria-label="Panah kiri">←</button>
+        <button class="tkey tkey-arrow" data-k="right" aria-label="Panah kanan">→</button>
+        <span class="term-key-sep" aria-hidden="true"></span>
+        <button class="tkey tkey-wide" data-k="home">Home</button>
+        <button class="tkey tkey-wide" data-k="end">End</button>
+        <button class="tkey tkey-wide" data-k="pgup">PgUp</button>
+        <button class="tkey tkey-wide" data-k="pgdn">PgDn</button>
+        <span class="term-key-sep" aria-hidden="true"></span>
+        <button class="tkey tkey-sym" data-k="pipe" aria-label="Pipa">|</button>
+        <button class="tkey tkey-sym" data-k="tilde" aria-label="Tilde">~</button>
+        <button class="tkey tkey-sym" data-k="slash" aria-label="Garis miring">/</button>
+        <button class="tkey tkey-sym" data-k="dash" aria-label="Tanda hubung">-</button>
+        <button class="tkey tkey-sym" data-k="underscore" aria-label="Garis bawah">_</button>
+        <button class="tkey tkey-sym" data-k="colon" aria-label="Titik dua">:</button>
+        <button class="tkey tkey-sym" data-k="dot" aria-label="Titik">.</button>
+        <span class="term-key-sep" aria-hidden="true"></span>
+        <button id="termCtrlC" class="tkey tkey-wide">Ctrl+C</button>
+        <button id="termCopy" class="tkey tkey-sym" title="Salin teks terpilih" aria-label="Salin teks terpilih"><i data-fa="copy" class="ic ic-inline"></i></button>
+        <button id="termPaste" class="tkey tkey-sym" title="Tempel dari papan tempel" aria-label="Tempel dari papan tempel"><i data-fa="paste" class="ic ic-inline"></i></button>
+        <button id="termFontDown" class="tkey tkey-sym" title="Perkecil font terminal" aria-label="Perkecil font terminal">A−</button>
+        <button id="termFontUp" class="tkey tkey-sym" title="Perbesar font terminal" aria-label="Perbesar font terminal">A+</button>
+        <button id="termFull" class="tkey tkey-sym" title="Layar penuh" aria-label="Layar penuh"><i data-fa="expand" class="ic ic-inline"></i></button>
       </div>
       <div class="term-controls-main">
         <button id="termConnect" class="btn yellow">Hubungkan</button>
         <button id="termDisconnect" class="btn" disabled>Putuskan</button>
-      </div>
-      <div class="term-controls-sub">
-        <button id="termCtrlC" class="btn small">Ctrl+C</button>
-        <button id="termCopy" class="btn small iconbtn" title="Salin teks terpilih" aria-label="Salin teks terpilih"><i data-fa="copy" class="ic ic-inline"></i></button>
-        <button id="termPaste" class="btn small iconbtn" title="Tempel dari papan tempel" aria-label="Tempel dari papan tempel"><i data-fa="paste" class="ic ic-inline"></i></button>
-        <button id="termFontDown" class="btn small" title="Perkecil font terminal" aria-label="Perkecil font terminal">A−</button>
-        <button id="termFontUp" class="btn small" title="Perbesar font terminal" aria-label="Perbesar font terminal">A+</button>
-        <button id="termFull" class="btn small iconbtn" title="Layar penuh" aria-label="Layar penuh"><i data-fa="expand" class="ic ic-inline"></i></button>
       </div>
       <div class="term-meta">
         <span id="termStatus" class="muted term-status">Belum tersambung</span>
         <button id="termHelpToggle" class="term-help-toggle" type="button" aria-expanded="false" aria-controls="termHelp">Bantuan</button>
       </div>
       <div id="termHelp" class="term-help hidden">
-        <p class="muted">Ketuk terminal untuk membuka keyboard. Ctrl dan Alt ditekan sekali, lalu ketik hurufnya. Salin memerlukan teks terpilih; Tempel memerlukan izin browser. Tombol + membuka tab terminal baru (maksimal 5); tiap tab shell-nya sendiri.</p>
+        <p class="muted">Ketuk terminal untuk membuka keyboard. Baris tombol di bawah layar bisa digeser menyamping untuk panah, simbol, Salin/Tempel, ukuran font, dan layar penuh. Ctrl dan Alt ditekan sekali, lalu ketik hurufnya. Salin memerlukan teks terpilih; Tempel memerlukan izin browser. Tombol + membuka tab terminal baru (maksimal 5); tiap tab shell-nya sendiri.</p>
       </div>
       </div>
     </div>

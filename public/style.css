@@ -257,15 +257,11 @@ pre:last-child{margin-bottom:0}
 .lan-url{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-top:var(--sp-3);padding:var(--sp-3);border:2px dashed var(--dashed)}
 .lan-url strong{font-size:var(--fs-body);overflow-wrap:anywhere}
 .lan-url.hidden{display:none}
-/* v0.26.7: kontrol ringkas — Hubungkan/Putuskan sebaris, lalu satu
-   baris aksi (Ctrl+C teks; Salin/Tempel/layar penuh ikon saja dengan
-   aria-label; A−/A+ teks pendek). Jarak antarbaris dari gap
-   .term-wrap, bukan margin besar per kelompok. */
+/* v0.26.8: Hubungkan/Putuskan tetap terlihat sebaris; semua tombol
+   lain (khusus + aksi) tinggal di rel geser .term-keys di bawah.
+   Jarak antarbaris dari gap .term-wrap. */
 .term-controls-main{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2)}
 .term-controls-main .btn{width:100%}
-.term-controls-sub{display:grid;grid-template-columns:1.4fr repeat(5,1fr);gap:6px}
-.term-controls-sub .btn{width:100%;min-width:0;padding:var(--sp-2) var(--sp-1);justify-content:center;white-space:nowrap}
-.term-controls-sub .btn.small.iconbtn{width:100%}
 /* Baris meta ringkas tepat di bawah kontrol: status satu baris + tombol
    Bantuan yang membuka panel teks penjelasan (tertutup secara default). */
 .term-meta{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2)}
@@ -275,13 +271,19 @@ pre:last-child{margin-bottom:0}
 .term-help p{margin:0;line-height:1.5}
 .term-screen .xterm{height:100%}
 /* Bar tombol ekstra terminal (pengganti tombol keyboard HP yang tidak ada).
-   v0.26.7: tiga baris berkelompok logis — modifier+panah tegak,
-   panah datar+navigasi, simbol — bukan grid 5 kolom 4 baris yang
-   tinggi dan mengecilkan layar. Tiap tombol flex sama lebar,
-   tinggi sentuh tetap 44px, celah rapat 6px. */
-.term-keys{display:flex;flex-direction:column;gap:6px}
-.term-key-row{display:flex;gap:6px}
-.term-keys .tkey{flex:1 1 0;min-width:0;min-height:44px;padding:var(--sp-1);background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-sm);font-family:'Space Grotesk',monospace;font-weight:700;font-size:var(--fs-btn-small);cursor:pointer;text-align:center;white-space:nowrap;transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease}
+   v0.26.8: SATU baris yang bisa digeser menyamping (permintaan
+   pemilik) — Esc/Tab/Ctrl/Alt, panah, Home/End/PgUp/PgDn, simbol,
+   lalu aksi Ctrl+C/Salin/Tempel/A−/A+/layar penuh, dipisah garis
+   kelompok tipis. Tombol tidak menyusut (flex 0 0 auto, lebar tetap
+   nyaman, tinggi 44px), snap per tombol, scrollbar disembunyikan,
+   tepi memudar sebagai petunjuk bisa digeser, dan overscroll tidak
+   merambat ke halaman. Layar terminal dapat dua baris ruang ekstra. */
+.term-keys{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 2px 6px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 16px,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(90deg,transparent,#000 16px,#000 calc(100% - 16px),transparent)}
+.term-keys::-webkit-scrollbar{display:none}
+.term-key-sep{flex:0 0 auto;align-self:stretch;width:2px;margin:6px 2px;background:var(--ink);opacity:.25}
+.term-keys .tkey{flex:0 0 auto;scroll-snap-align:start;min-width:56px;min-height:44px;padding:var(--sp-1) var(--sp-2);background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-sm);font-family:'Space Grotesk',monospace;font-weight:700;font-size:var(--fs-btn-small);cursor:pointer;text-align:center;white-space:nowrap;transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease}
+.term-keys .tkey-arrow,.term-keys .tkey-sym{min-width:48px}
+.term-keys .tkey-wide{min-width:64px}
 .term-keys .tkey:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
 .term-keys .tkey.armed{background:var(--active);color:#16130e}
 .term-fontctl{display:inline-flex;gap:var(--sp-2)}

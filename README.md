@@ -4,7 +4,7 @@
 
 **Mini-server pribadi untuk HP Android — ubah ponselmu jadi personal cloud kecil, langsung dari Termux.**
 
-[![Version](https://img.shields.io/badge/version-0.26.7-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
+[![Version](https://img.shields.io/badge/version-0.26.8-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
 [![License](https://img.shields.io/badge/license-MIT-FF90E8?style=for-the-badge&labelColor=17140f)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-built--in_only-339933?style=for-the-badge&labelColor=17140f&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-00C2A8?style=for-the-badge&labelColor=17140f)](package.json)
@@ -52,8 +52,16 @@ Server yang bisa menjalankan perintah, membaca berkas, dan membuka akses jaringa
 ## Changelog
 
 <details>
-<summary><b>Riwayat versi lengkap (v0.1.0 – v0.26.7)</b> — klik untuk membuka</summary>
+<summary><b>Riwayat versi lengkap (v0.1.0 – v0.26.8)</b> — klik untuk membuka</summary>
 
+
+### v0.26.8
+
+Tombol terminal bisa digeser (permintaan pemilik: "lebih bagus kalau tombol di terminal itu bisa di geser aja"):
+
+- **Satu rel geser** — bar tombol khusus terminal yang tadinya 3 baris menjadi satu baris yang bisa digeser menyamping: Esc/Tab/Ctrl/Alt, panah, Home/End/PgUp/PgDn, simbol `| ~ / - _ : .`, lalu aksi Ctrl+C + ikon Salin/Tempel + A−/A+ + ikon layar penuh, dipisah garis kelompok tipis. Tombol tidak menyusut (lebar tetap 48–64px, tinggi sentuh 44px), snap per tombol, scrollbar disembunyikan, tepi memudar sebagai petunjuk bisa digeser, dan geseran tidak merambat menggeser halaman (`overscroll-behavior`).
+- **Hubungkan/Putuskan tetap selalu terlihat** di barisnya sendiri; layar terminal dapat dua baris ruang ekstra, termasuk di layar penuh. Tinggi biasa tetap 68dvh. Ctrl/Alt sticky tidak berubah; handler tombol berkode kini hanya mengikat `data-k` supaya tombol aksi di rel yang sama tidak tertimpa.
+- Smoke test: 572 pemeriksaan (penjaga tata letak v0.26.7 diperbarui ke rel geser v0.26.8).
 
 ### v0.26.7
 
@@ -800,6 +808,7 @@ Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lal
 - [x] **v0.26.5** — Perbaikan bug menyeluruh hasil audit: keamanan (server tak mati oleh alamat aneh, Hosting folder sensitif, kebocoran auth.json, lockout, akun korup), manajer (restore/adopsi/tunnel/port), dan frontend (token, editor, password database, unggah/galeri, Panduan/loader, proxy, kirim-ganda)
 - [x] **v0.26.6** — Konsistensi sesudah perbaikan besar: label stopping, badge semantik, color-scheme, paritas disabled, dokumentasi v0.26.5 dilengkapi
 - [x] **v0.26.7** — Log + Terminal ringkas: ? sebaris tab Log, keybar terminal 3 baris berkelompok, aksi ikon, layar dapat ruang maksimal
+- [x] **v0.26.8** — tombol terminal satu rel geser menyamping (khusus + aksi), Hubungkan/Putuskan tetap terlihat, layar dapat ruang ekstra
 
 ### Berikutnya
 

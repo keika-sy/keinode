@@ -3046,7 +3046,9 @@ const TERM_KEYS = {
   pipe: ['|'], tilde: ['~'], slash: ['/'], dash: ['-'],
   underscore: ['_'], colon: [':'], dot: ['.'],
 };
-document.querySelectorAll('#termKeys .tkey').forEach((b) => {
+// Hanya tombol berkode (data-k); tombol aksi di rel yang sama
+// (Ctrl+C/Salin/Tempel/font/layar penuh) punya handler sendiri.
+document.querySelectorAll('#termKeys .tkey[data-k]').forEach((b) => {
   b.onclick = () => {
     const t = activeTermTab();
     if (b.dataset.k === 'ctrl') { ctrlArmed = !ctrlArmed; syncModButtons(); if (t && t.term) t.term.focus(); return; }
