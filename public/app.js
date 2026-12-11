@@ -7,9 +7,14 @@ let statusTimer = null;
 let historyTimer = null;
 
 async function api(path, opts = {}) {
-  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  let res;
+  try {
+    res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  } catch {
+    throw new Error('Tidak dapat menghubungi KeiNode — periksa Termux masih berjalan, lalu coba lagi');
+  }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) { const err = new Error(data.error || ('Permintaan gagal (kode ' + res.status + ')')); err.status = res.status; throw err; }
+  if (!res.ok) { const err = new Error(data.message || data.error || ('Permintaan gagal — coba lagi sebentar lagi')); err.status = res.status; err.code = data.error; throw err; }
   return data;
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -17,7 +22,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // Skema lain (javascript:, data:, dsb) dari data katalog/rilis/tunnel
 // tidak pernah dirender sebagai tautan yang dapat diklik.
 const safeHttpUrl = (u) => { const v = String(u || '').trim(); return /^https?:\/\//i.test(v) ? v : null; };
-const fmtBytes = (n) => { if (n == null) return '—'; const u = ['B','KB','MB','GB','TB']; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return n.toFixed(1) + ' ' + u[i]; };
+const fmtBytes = (n) => { if (n == null) return '—'; if (n < 1024) return n + ' byte'; const u = ['KB','MB','GB','TB']; let i = 0; n /= 1024; while (n >= 1024 && i < 3) { n /= 1024; i++; } return n.toFixed(1) + ' ' + u[i]; };
 
 // ---------- Toast (pengganti alert) ----------
 // Notifikasi kecil neobrutalism menumpuk di atas navbar melayang, hilang
@@ -115,6 +120,8 @@ async function checkAuth() {
 $('themeToggle').onclick = () => {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = next;
+  const tc = document.getElementById('themeColor');
+  if (tc) tc.content = next === 'dark' ? '#17140f' : '#FFC900';
   try { localStorage.setItem('keinode-theme', next); } catch { /* mode privat dsb */ }
 };
 
@@ -178,7 +185,7 @@ function closeDrawer() {
 $('menuBtn').onclick = openDrawer;
 $('drawerClose').onclick = closeDrawer;
 $('drawerBackdrop').onclick = closeDrawer;
-$('drawerLogout').onclick = async () => { await api('/api/logout', { method: 'POST' }); location.reload(); };
+$('drawerLogout').onclick = async () => { try { await api('/api/logout', { method: 'POST' }); location.reload(); } catch (e) { toast(e.message, 'error'); } };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeDrawer(); closeSheet(); } });
 // Usap ke kiri di atas drawer = tutup.
 let drawerTouchX = null;
@@ -239,7 +246,7 @@ const GUIDE_TOPICS = {
       'Wake Lock: tombol Kunci menahan Android menidurkan Termux, Lepas mengembalikan seperti semula.',
       'Mode LAN: membuka panel ke perangkat lain di WiFi yang sama. Detailnya ada di Panduan Mode LAN.',
     ]],
-    ['Sebelum menjalankan ulang', 'p', 'Server, situs, aplikasi, dan tunnel ikut berhenti bersama KeiNode. Yang Autostart-nya mati tidak menyala lagi — nyalakan manual dari kartunya. Kamu juga harus masuk lagi, karena sesi login hanya disimpan di memori.'],
+    ['Sebelum menjalankan ulang', 'p', 'Server, situs, aplikasi, dan tunnel ikut berhenti bersama KeiNode. Yang Autostart-nya mati tidak menyala lagi — nyalakan manual dari kartunya. Kamu juga harus masuk lagi, karena sesi masuk hanya disimpan di memori.'],
     ['Tombolnya tidak berefek?', 'ul', [
       'Wake Lock gagal: Termux:API belum terpasang.',
       'Alamat LAN tidak terbuka: perangkat lain harus satu WiFi, dan KeiNode harus sudah dijalankan ulang sesudah Mode LAN dinyalakan.',
@@ -251,11 +258,11 @@ const GUIDE_TOPICS = {
       'Tulis catatan di Dashboard, ketuk Simpan Catatan.',
       'Di perangkat lain buka Dashboard KeiNode yang sama, lalu salin catatan yang kamu butuhkan.',
     ]],
-    ['Jangan taruh password di sini', 'p', 'Catatan tersimpan apa adanya dan terlihat siapa pun yang masuk ke akun KeiNode ini. Maksimal 50 catatan; yang lama hapus sendiri.'],
+    ['Jangan taruh password di sini', 'p', 'Catatan tersimpan apa adanya dan terlihat siapa pun yang masuk ke akun KeiNode ini. Maksimal 50 catatan; catatan ke-51 membuang yang tertua otomatis.'],
     ['Catatan tidak muncul di perangkat lain?', 'p', 'Hampir selalu karena perangkat itu masuk ke KeiNode atau akun yang berbeda. Samakan dulu alamat panel dan akunnya.'],
   ] },
   'berkas': { title: 'Pengelola Berkas', help: 'Pengelola Berkas', sections: [
-    ['Folder utama, tidak lebih', 'p', 'Semua berkas terkurung di folder utama Termux. Lokasi di luar folder itu dan symlink yang menunjuk keluar ditolak, jadi panel tidak bisa dipakai mengintip folder aplikasi lain.'],
+    ['Folder utama, tidak lebih', 'p', 'Semua berkas terkurung di folder utama Termux. Lokasi di luar folder itu dan symlink yang menunjuk keluar ditolak, jadi panel tidak bisa dipakai mengintip folder aplikasi lain. Folder config/ dan data/ milik KeiNode sendiri juga tertutup total dari Berkas — akun, token, dan data internal hanya dikelola lewat UI fiturnya masing-masing, bukan diedit sebagai berkas.'],
     ['Cari nama vs cari isi', 'ul', [
       'Mode Nama mencari nama berkas, misalnya "config".',
       'Mode Isi mencari teks di dalam berkas. Ketuk hasilnya dan editor terbuka tepat di baris itu.',
@@ -265,7 +272,7 @@ const GUIDE_TOPICS = {
       'Berkas .zip dan .tar.gz punya tombol Ekstrak; berkas dan folder punya tombol Kompres.',
       'Arsip yang berisi lokasi berbahaya ditolak seluruhnya, bukan diekstrak sebagian.',
     ]],
-    ['Pencarian isi melewatkan apa?', 'p', 'Berkas biner, berkas di atas 512 KB, dan folder node_modules, .git, serta data dilewati. Jadi "tidak ditemukan" belum tentu teksnya tidak ada.'],
+    ['Pencarian isi melewatkan apa?', 'p', 'Berkas biner, berkas di atas 512 KB, dan folder node_modules, .git, config, serta data dilewati. Jadi "tidak ditemukan" belum tentu teksnya tidak ada.'],
   ] },
   'editor': { title: 'Editor Kode & Pratinjau', help: 'Pengelola Berkas', sections: [
     ['Edit langsung dari daftar berkas', 'p', 'Ketuk nama berkas teks atau tombol Edit. Sorotan sintaks mengikuti bahasanya — JavaScript, Python, HTML, dan kawan-kawan. Simpan pakai tombol Simpan atau Ctrl/Cmd+S.'],
@@ -339,7 +346,7 @@ const GUIDE_TOPICS = {
   'insiden': { title: 'Insiden Terakhir', help: 'Panel Server', sections: [
     ['Server berhenti sendiri? Catatannya di sini', 'p', 'Setiap server yang berhenti di luar perintah Stop, atau dijalankan ulang Watchdog, dicatat di kartu ini beserta waktunya. Ini tempat pertama melihat kalau bot tiba-tiba diam.'],
     ['Membaca insiden terakhir', 'p', 'Catat server mana yang bermasalah dan kapan, lalu buka Konsol server itu. Insiden memberi tahu "kapan dan apa", log konsol memberi tahu "kenapa".'],
-    ['Watchdog menyerah setelah lima kali', 'p', 'Watchdog berhenti mencoba setelah 5 kali menjalankan ulang dalam 10 menit, supaya HP tidak terkuras loop restart. Perbaiki sebabnya di log, baru Start lagi manual.'],
+    ['Watchdog menyerah setelah lima kali', 'p', 'Watchdog berhenti mencoba setelah 5 kali menjalankan ulang dalam 10 menit, supaya HP tidak terkuras putaran jalankan-ulang. Perbaiki sebabnya di log, baru Start lagi manual.'],
   ] },
   'jadwal': { title: 'Jadwal Tugas', help: 'Panel Server', sections: [
     ['Server menyala sendiri pada jamnya', 'p', 'Jadwal menyalakan server tujuan pada jam tertentu tiap hari, atau tiap interval. Servernya harus sudah dibuat di Panel Server lebih dulu.'],
@@ -356,7 +363,7 @@ const GUIDE_TOPICS = {
     ['Tidak bisa mengetik perintah?', 'p', 'Server itu berasal dari sesi KeiNode sebelumnya dan diadopsi apa adanya, jadi pipa stdin-nya tidak dimiliki sesi ini. Jalankan ulang servernya dari panel, sesudah itu konsol bisa menerima perintah lagi.'],
   ] },
   'backup-server': { title: 'Backup Server', help: 'Panel Server', sections: [
-    ['Cadangan folder satu server', 'p', 'Backup menyalin folder server ini saja — bukan seluruh KeiNode. Berguna sebelum utak-atik konfigurasi atau update besar.'],
+    ['Cadangan folder satu server', 'p', 'Backup menyalin folder server ini saja — bukan seluruh KeiNode. Berguna sebelum utak-atik konfigurasi atau pembaruan besar.'],
     ['Membuat dan memulihkan', 'ol', [
       'Ketuk Buat Backup pada kartu server.',
       'Pulihkan menghentikan server, mencadangkan isi folder saat ini, lalu menggantinya dengan isi backup pilihanmu.',
@@ -498,7 +505,7 @@ const GUIDE_TOPICS = {
     ['Kode ditolak?', 'p', 'Pastikan jam perangkat tepat — kode TOTP bergantung waktu — dan kode itu belum pernah dipakai; kode yang sama tidak diterima dua kali.'],
   ] },
   'mode-lan': { title: 'Mode LAN', help: 'Tunnel & Mode LAN', sections: [
-    ['Panel dibuka dari laptop satu WiFi', 'p', 'Tanpa Mode LAN panel hanya mendengarkan 127.0.0.1, artinya hanya browser di HP ini. Mode LAN membukanya ke jaringan WiFi yang sama sehingga laptop dan tablet bisa ikut masuk — tetap wajib login.'],
+    ['Panel dibuka dari laptop satu WiFi', 'p', 'Tanpa Mode LAN panel hanya mendengarkan 127.0.0.1, artinya hanya browser di HP ini. Mode LAN membukanya ke jaringan WiFi yang sama sehingga laptop dan tablet bisa ikut masuk — tetap wajib masuk.'],
     ['Menyalakan Mode LAN', 'ol', [
       'Nyalakan Mode LAN di Pengaturan atau Aksi Cepat.',
       'Jalankan ulang KeiNode supaya alamat dengarnya berubah.',
@@ -553,11 +560,11 @@ const GUIDE_TOPICS = {
   ] },
   'backup-data': { title: 'Backup & Pemulihan Data', help: 'Backup dan Pemulihan', sections: [
     ['Dua macam backup, beda isi', 'ul', [
-      'Ekspor JSON: daftar server, jadwal, dan catatan — tanpa password. Aman dibagikan sebagai contoh konfigurasi.',
+      'Ekspor JSON: daftar server, jadwal, catatan, pengaturan, dan ringkasan riwayat — tanpa password. Aman dibagikan sebagai contoh konfigurasi.',
       'Backup Lengkap: seluruh data KeiNode, untuk memulihkan panel seperti semula.',
     ]],
     ['Backup Lengkap berisi secret', 'p', 'Di dalamnya ada hash password, secret 2FA, dan token tunnel. Simpan di tempat pribadi, jangan kirim ke grup atau unggah ke tempat publik.'],
-    ['Memulihkan mengganti data saat ini', 'p', 'Pulihkan menimpa data KeiNode yang sekarang, lalu KeiNode dijalankan ulang dan kamu masuk lagi. Pastikan berkas backup-nya memang yang kamu maksud.'],
+    ['Memulihkan mengganti data saat ini', 'p', 'Pulihkan menimpa data KeiNode yang sekarang; sesudahnya jalankan ulang KeiNode sendiri, lalu masuk lagi. Pastikan berkas backup-nya memang yang kamu maksud.'],
     ['Backup otomatis tetap di HP ini', 'p', 'Backup Otomatis menyimpan tujuh terbaru di HP yang sama. Itu melindungi dari salah hapus, bukan dari HP hilang atau rusak — unduh Backup Lengkap sesekali ke tempat lain.'],
   ] },
   'sesi': { title: 'Sesi Aktif', help: 'Pengaturan & Akun', sections: [
@@ -568,7 +575,7 @@ const GUIDE_TOPICS = {
       'Maksimal 10 sesi; yang tertua dicabut otomatis saat sesi ke-11 masuk.',
     ]],
     ['Sesi ini tidak bisa dicabut dari daftar', 'p', 'Sengaja, supaya kamu tidak mengunci diri sendiri tanpa sadar. Mau memutus perangkat ini juga? Pakai Keluar semua sesi.'],
-    ['Restart memutus semua sesi', 'p', 'Sesi hanya disimpan di memori server. KeiNode berhenti, semua sesi gugur, semua perangkat masuk lagi. Itu juga sebabnya mengganti password dan menjalankan ulang terasa "mengeluarkan" semua orang.'],
+    ['Menjalankan ulang memutus semua sesi', 'p', 'Sesi hanya disimpan di memori server. KeiNode berhenti, semua sesi gugur, semua perangkat masuk lagi. Itu juga sebabnya mengganti password dan menjalankan ulang terasa "mengeluarkan" semua orang.'],
   ] },
 };
 function guideBtn(topic) {
@@ -742,7 +749,7 @@ function drawSpark(svgId, metaId, points, key) {
     cur.push(x.toFixed(1) + ',' + y.toFixed(1));
   }
   if (cur.length) segs.push(cur);
-  svg.innerHTML = segs.filter((s) => s.length > 1).map((s) => `<polyline points="${s.join(' ')}" fill="none" stroke="#90d8ff" stroke-width="2" stroke-linejoin="round"/>`).join('');
+  svg.innerHTML = segs.filter((s) => s.length > 1).map((s) => `<polyline points="${s.join(' ')}" fill="none" style="stroke:var(--focus)" stroke-width="2" stroke-linejoin="round"/>`).join('');
   const last = vals[vals.length - 1][key];
   meta.textContent = `Terendah ${min}% · Tertinggi ${max}% · Terakhir ${last}%`;
 }
@@ -762,6 +769,9 @@ async function loadWakelock() {
   try {
     const d = await api('/api/system/wakelock');
     $('wlState').textContent = `Status: ${{ locked: 'Aktif', unlocked: 'Mati', unknown: 'Belum diketahui' }[d.state] || 'Belum diketahui'}`;
+    // Pola toggle yang sama dengan Mode LAN: aktif = pink (.active).
+    $('wlLock').classList.toggle('active', d.state === 'locked');
+    $('wlUnlock').classList.toggle('active', d.state === 'unlocked');
   } catch { /* abaikan */ }
 }
 async function wakelockAction(action) {
@@ -948,7 +958,10 @@ function bindFileRows() {
     if (b.dataset.act === 'edit') openEditor(b.dataset.path);
     if (b.dataset.act === 'share') openSharePanel(b.dataset.path);
     if (b.dataset.act === 'extract') {
-      const toFolder = confirm('Ekstrak ' + b.dataset.path + ' ke folder baru bernama arsip di sampingnya?\n\nOK = folder baru, Batal = folder ini.');
+      // Batal harus benar-benar membatalkan: pilihan tujuan dan
+      // konfirmasi lanjut adalah dua langkah terpisah.
+      const toFolder = confirm('Ekstrak ' + b.dataset.path + ' ke folder baru di sampingnya?\n\nOK = folder baru, Batal = folder ini.');
+      if (!confirm('Lanjutkan ekstraksi ke ' + (toFolder ? 'folder baru' : 'folder ini') + '? Berkas senama dapat tertimpa.')) return;
       try {
         const d = await api('/api/files/extract', { method: 'POST', body: JSON.stringify({ path: b.dataset.path, dest: toFolder ? 'folder' : 'here' }) });
         toast('Terekstrak ' + d.extracted + ' berkas ke /' + d.dest + (d.skipped ? ' (' + d.skipped + ' dilewati)' : ''), 'success');
@@ -1039,8 +1052,8 @@ function renderGit(d) {
     ? ` · upstream ${esc(d.upstream)} · ahead ${d.ahead ?? 0} · behind ${d.behind ?? 0}`
     : ' · tanpa upstream';
   const state = d.clean
-    ? '<span class="badge online">Bersih</span>'
-    : `<span class="badge error">${d.changedCount} berkas berubah</span>`;
+    ? '<span class="badge ok">Bersih</span>'
+    : `<span class="badge warn">${d.changedCount} berkas berubah</span>`;
   const last = d.lastCommit
     ? `<p class="muted">Commit terakhir: <code>${esc(d.lastCommit.hash)}</code> ${esc(d.lastCommit.subject)} · ${esc(fmtRelative(d.lastCommit.at))}</p>`
     : '<p class="muted">Belum ada commit.</p>';
@@ -1440,7 +1453,7 @@ function updateEditorStatus() {
     (editorState.preview ? ' · Pratinjau' : '');
   const badge = $('editorDirty');
   badge.textContent = editorState.dirty ? 'Belum disimpan' : 'Tersimpan';
-  badge.className = 'badge ' + (editorState.dirty ? 'manual' : 'running');
+  badge.className = 'badge ' + (editorState.dirty ? 'warn' : 'ok');
 }
 function syncEditorLayout() {
   const linesEl = $('editorLines');
@@ -2076,6 +2089,11 @@ $('uploadInput').onchange = async (ev) => {
   // Folder tujuan ditangkap sekali: berpindah folder di tengah antrean
   // tidak boleh memindahkan sisa berkas ke folder yang baru dibuka.
   const uploadPath = currentPath;
+  // Unggah menimpa berkas senama: minta konfirmasi dulu, seperti
+  // jalur buat/rename/SQLite yang menolak menimpa diam-diam.
+  const existing = new Set([...document.querySelectorAll('#fileList .name')].map((el) => (el.dataset.path || '').split('/').pop()));
+  const clash = files.filter((f) => existing.has(f.name)).map((f) => f.name);
+  if (clash.length && !confirm(clash.length + ' berkas sudah ada di folder ini dan akan ditimpa:\n' + clash.join('\n') + '\n\nLanjutkan unggahan?')) return;
   uploadInFlight = true;
   const list = $('uploadList');
   try {
@@ -2181,7 +2199,7 @@ function drawMiniSpark(svg, meta, values, unit) {
     cur.push(x.toFixed(1) + ',' + y.toFixed(1));
   });
   if (cur.length) segs.push(cur);
-  svg.innerHTML = segs.filter((s) => s.length > 1).map((s) => `<polyline points="${s.join(' ')}" fill="none" stroke="#90d8ff" stroke-width="2" stroke-linejoin="round"/>`).join('');
+  svg.innerHTML = segs.filter((s) => s.length > 1).map((s) => `<polyline points="${s.join(' ')}" fill="none" style="stroke:var(--focus)" stroke-width="2" stroke-linejoin="round"/>`).join('');
   meta.textContent = `Terendah ${min}${unit} · Tertinggi ${max}${unit} · Terakhir ${nums[nums.length - 1]}${unit}`;
 }
 // Gambar dua sparkline konsol (CPU + RAM) dari statsHistory proses
@@ -2380,14 +2398,14 @@ async function loadProcesses() {
   lastProcList = list;
   anyInstallingRendered = list.some((pr) => pr.installing);
   $('procList').innerHTML = list.map((pr) => `
-    <div class="card"><div class="row"><strong>${esc(pr.name)}</strong> <span class="badge ${esc(pr.status)}">${esc(PROCESS_STATUS_LABEL[pr.status] || 'Tidak diketahui')}${pr.pid ? ' · pid ' + pr.pid : ''}</span>${pr.installing ? ' <span class="badge manual">Memasang…</span>' : ''}${pr.autostart ? ' <span class="badge manual">Autostart</span>' : ''}${pr.watchdog ? ' <span class="badge manual">Watchdog</span>' : ''}${pr.memLimitMB > 0 ? ` <span class="badge manual">Batas RAM lunak ${pr.memLimitMB} MB${pr.limitAction === 'restart' ? ' · jalankan ulang' : ''}</span>` : ''}${pr.restartCount ? ` <span class="badge">Dijalankan ulang ${pr.restartCount}×</span>` : ''}${healthBadgeHtml(pr.health, pr.status === 'running')}</div>
+    <div class="card"><div class="row"><strong>${esc(pr.name)}</strong> <span class="badge ${esc(pr.status)}">${esc(PROCESS_STATUS_LABEL[pr.status] || 'Tidak diketahui')}${pr.pid ? ' · pid ' + pr.pid : ''}</span>${pr.installing ? ' <span class="badge installing">Memasang…</span>' : ''}${pr.autostart ? ' <span class="badge flag">Autostart</span>' : ''}${pr.watchdog ? ' <span class="badge flag">Watchdog</span>' : ''}${pr.memLimitMB > 0 ? ` <span class="badge flag">Batas RAM lunak ${pr.memLimitMB} MB${pr.limitAction === 'restart' ? ' · jalankan ulang' : ''}</span>` : ''}${pr.restartCount ? ` <span class="badge">Dijalankan ulang ${pr.restartCount}×</span>` : ''}${healthBadgeHtml(pr.health, pr.status === 'running')}</div>
     <div class="muted proc-meta">${esc(pr.command.join(' '))} · folder: ${esc(pr.cwd)} · ${faIcon('hard-drive', 'ic ic-inline')} Penyimpanan: ${pr.diskMB == null ? (pr.diskPartial ? '— (terlalu banyak berkas)' : '—') : pr.diskMB + ' MB'}${pr.installCommand ? ` · perintah pasang: ${esc(pr.installCommand.join(' '))}` : ''}${pr.envKeys && pr.envKeys.length ? ` · variabel: ${esc(pr.envKeys.join(', '))}` : ''}${pr.lastExit ? ` · terakhir berhenti (kode ${pr.lastExit.code == null ? 'tidak diketahui' : pr.lastExit.code}${pr.lastExit.signal ? ', sinyal ' + esc(pr.lastExit.signal) : ''})` : ''}</div>
     ${procStatsHtml(pr)}
     ${healthLineHtml(pr.health, pr.status === 'running')}
     <div class="act-main">
-      <button class="btn small yellow" data-act="start" data-name="${esc(pr.name)}" ${pr.installing ? 'disabled' : ''}>${faIcon('play', 'ic ic-inline')} Start</button>
-      <button class="btn small" data-act="stop" data-name="${esc(pr.name)}">${faIcon('stop', 'ic ic-inline')} Stop</button>
-      <button class="btn small danger" data-act="restart" data-name="${esc(pr.name)}">${faIcon('rotate-right', 'ic ic-inline')} Restart</button>
+      <button class="btn small yellow" data-act="start" data-name="${esc(pr.name)}" ${pr.installing || pr.status === 'running' ? 'disabled' : ''}>${faIcon('play', 'ic ic-inline')} Start</button>
+      <button class="btn small" data-act="stop" data-name="${esc(pr.name)}" ${pr.status === 'running' ? '' : 'disabled'}>${faIcon('stop', 'ic ic-inline')} Stop</button>
+      <button class="btn small" data-act="restart" data-name="${esc(pr.name)}" ${pr.status === 'running' ? '' : 'disabled'}>${faIcon('rotate-right', 'ic ic-inline')} Restart</button>
       <button class="btn small" data-act="logs" data-name="${esc(pr.name)}">${faIcon('terminal', 'ic ic-inline')} Konsol</button>
     </div>
     <div class="act-sub">
@@ -2802,7 +2820,7 @@ async function loadSchedules() {
   try {
     const jobs = await api('/api/schedules');
     $('schedList').innerHTML = jobs.map((j) => `
-      <div class="sched-row"><strong>${esc(j.name)}</strong> → ${esc(j.processName)} <span class="badge ${j.enabled ? 'online' : 'stopped'}">${j.enabled ? 'Aktif' : 'Mati'}</span><br>
+      <div class="sched-row"><strong>${esc(j.name)}</strong> → ${esc(j.processName)} <span class="badge ${j.enabled ? 'flag' : 'stopped'}">${j.enabled ? 'Aktif' : 'Mati'}</span><br>
       <span class="muted">${esc(schedDesc(j))}${j.lastRunAt ? ' · terakhir dijalankan: ' + esc(new Date(j.lastRunAt).toLocaleString('id-ID')) : ''}</span>
       <div class="row note-actions">
         <button class="btn small${j.enabled ? ' active' : ''}" data-sched="toggle" data-id="${esc(j.id)}" data-on="${j.enabled ? '1' : ''}">${j.enabled ? 'Nonaktifkan' : 'Aktifkan'}</button>
@@ -3178,7 +3196,7 @@ window.addEventListener('orientationchange', () => setTimeout(fitTerm, 150));
 createTermTab(false);
 
 // ---------- Tunnel (Cloudflare, opt-in) ----------
-const TUNNEL_STATUS_LABEL = { stopped: 'Berhenti', starting: 'Memulai…', online: 'Berjalan', error: 'Gagal' };
+const TUNNEL_STATUS_LABEL = { stopped: 'Berhenti', starting: 'Memulai…', online: 'Berjalan', stopping: 'Menghentikan…', error: 'Gagal' };
 let tunnelState = null;
 function renderTunnel(s) {
   tunnelState = s;
@@ -3195,10 +3213,10 @@ function renderTunnel(s) {
     $('tunUrl').classList.add('hidden'); $('tunCopy').classList.add('hidden'); $('tunNoUrl').classList.remove('hidden');
   }
   $('tunNotInstalled').classList.toggle('hidden', !!s.installed);
-  const busy = s.status === 'starting' || s.status === 'online';
+  const busy = s.status === 'starting' || s.status === 'online' || s.status === 'stopping';
   $('tunStart').disabled = !s.installed || busy;
   $('tunStartToken').disabled = !s.installed || busy || !s.hasConnectorToken;
-  $('tunStop').disabled = s.status === 'stopped';
+  $('tunStop').disabled = s.status === 'stopped' || s.status === 'stopping';
   $('tunTokenState').textContent = s.hasConnectorToken ? 'Tersimpan (tidak ditampilkan)' : 'Belum disimpan';
   $('cfTokenState').textContent = s.hasApiToken ? 'Tersimpan (tidak ditampilkan)' : 'Belum disimpan';
   $('tunModeState').textContent = busy
@@ -3305,7 +3323,7 @@ async function loadCfRoutes() {
             </span>
           </div>
         </div>`).join('')
-      : '<p class="muted">Belum ada rute hostname di tunnel ini. Isi formulir Tambah Rute di bawah untuk membuat yang pertama.</p>';
+      : emptyState('globe', 'Belum ada rute hostname di tunnel ini. Isi formulir Tambah Rute di bawah untuk membuat yang pertama.');
     $('cfRouteList').querySelectorAll('[data-cfdel]').forEach((b) => b.onclick = async () => {
       if (!confirm(`Hapus rute ${b.dataset.cfdel}? Hostname itu tidak lagi membuka layanan lokal.`)) return;
       try {
@@ -3424,14 +3442,14 @@ function renderProxy(s) {
     ? s.mappings.map((m) => `
       <div class="filerow">
         <span class="name">${faIcon('globe', 'ic ic-file')} ${esc(m.hostname)}${m.label ? ' <span class="badge planned">' + esc(m.label) + '</span>' : ''} ${isLocalhostName(m.hostname)
-          ? '<span class="badge online">langsung bisa dibuka di HP ini</span>'
-          : '<span class="badge planned">butuh DNS/hosts</span>'}</span>
+          ? '<span class="badge ok">Langsung bisa dibuka di HP ini</span>'
+          : '<span class="badge planned">Butuh DNS/hosts</span>'}</span>
         <div class="filemeta">
           <span class="muted session-meta">ke 127.0.0.1:${esc(m.port)}${s.running ? ' — buka http://' + esc(m.hostname) + ':' + esc(s.boundPort) + '/' : ''}${isLocalhostName(m.hostname) ? '' : ' (nama ini hanya terbuka bila DNS/hosts mengarahkannya ke HP ini)'}</span>
           <span class="fileactions"><button class="btn small" data-proxytest="${esc(m.id)}">Tes</button><button class="btn small danger" data-proxydel="${esc(m.id)}" data-proxyhost="${esc(m.hostname)}">Hapus</button></span>
         </div>
       </div>`).join('')
-    : '<p class="muted">Belum ada pemetaan hostname. Tambah pemetaan .localhost di bawah, nyalakan proxy, lalu buka alamatnya di browser.</p>';
+    : emptyState('globe', 'Belum ada pemetaan hostname. Tambah pemetaan .localhost di bawah, nyalakan proxy, lalu buka alamatnya di browser.');
   $('proxyList').querySelectorAll('[data-proxytest]').forEach((b) => b.onclick = async () => {
     b.disabled = true;
     try {
@@ -3595,7 +3613,7 @@ function installableHtml(a) {
     parts.push(`<p class="error">${faIcon('triangle-exclamation', 'ic ic-inline')} Pemasangan gagal: ${esc(ins.error || 'penyebab tidak diketahui')}</p>
     <pre class="install-log">${esc((ins.logTail || []).join('\n'))}</pre>`);
   }
-  const btnLabel = a.status === 'install-failed' ? 'Coba lagi' : 'Pasang';
+  const btnLabel = a.status === 'install-failed' ? 'Coba Lagi' : 'Pasang';
   if (ins.kind === 'staged') {
     const labels = Array.isArray(ins.stages) ? ins.stages : [];
     const states = ins.stageStates || {};
@@ -3606,7 +3624,7 @@ function installableHtml(a) {
       const prereqOk = n === 1 || ((states[n - 1] || {}).state === 'done');
       const canRun = prereqOk && !anyRunning;
       return `<div class="stage-row">
-        <span class="badge ${st === 'done' ? 'running' : st === 'failed' ? 'install-failed' : st === 'running' ? 'installing' : 'not-installed'}">Tahap ${n}: ${esc(NC_STAGE_LABEL[st] || 'Tidak diketahui')}</span>
+        <span class="badge ${st === 'done' ? 'ok' : st === 'failed' ? 'install-failed' : st === 'running' ? 'installing' : 'not-installed'}">Tahap ${n}: ${esc(NC_STAGE_LABEL[st] || 'Tidak diketahui')}</span>
         <span>${esc(lab)}</span>
         ${canRun ? `<button class="btn small yellow" data-ncstage="${n}">${st === 'failed' ? 'Ulangi tahap ' + n : 'Jalankan tahap ' + n}</button>` : ''}
       </div>`;
@@ -3651,7 +3669,7 @@ async function loadRuntimes() {
       const ins = r.install || {};
       const installing = ins.state === 'running';
       return `<div class="filerow">
-        <span class="name">${esc(r.name)} <span class="badge ${r.installed ? 'running' : 'not-installed'}">${r.installed ? 'Terpasang' : 'Belum terpasang'}</span></span>
+        <span class="name">${esc(r.name)} <span class="badge ${r.installed ? 'ok' : 'not-installed'}">${r.installed ? 'Terpasang' : 'Belum terpasang'}</span></span>
         <div class="filemeta">
           <span class="muted">${r.installed ? 'Versi ' + esc(r.version) : 'Paket Termux: ' + esc(r.pkg)}${r.extraVersions && r.extraVersions.length ? ' · versi nvm lain: ' + esc(r.extraVersions.join(', ')) : ''}</span>
           <span class="fileactions"><button class="btn small ${r.installed ? '' : 'yellow'}" data-runtime-install="${esc(r.id)}" ${installing ? 'disabled' : ''}>${faIcon('download', 'ic ic-inline')} ${installing ? 'Memasang…' : r.installed ? 'Perbarui' : 'Pasang'}</button></span>
@@ -3743,7 +3761,7 @@ async function loadDatabases() {
       const busy = job.state === 'running';
       const stateBadge = e.running
         ? '<span class="badge running">Berjalan</span>'
-        : e.external ? '<span class="badge installing">Port dipakai proses lain</span>'
+        : e.external ? '<span class="badge warn">Port dipakai proses lain</span>'
         : e.installed ? '<span class="badge stopped">Berhenti</span>'
         : '<span class="badge not-installed">Belum terpasang</span>';
       return `<div class="filerow">
@@ -3847,7 +3865,7 @@ async function loadSqlite() {
         </div>
         <div data-sqlite-out="${esc(f.path)}"></div>
       </div>`).join('') + (d.truncated ? '<p class="muted">Daftar dibatasi — sebagian berkas mungkin tidak tampil.</p>' : '')
-      : '<p class="muted">Belum ada berkas SQLite ditemukan. Buat berkas baru lewat kolom di bawah.</p>';
+      : emptyState('database', 'Belum ada berkas SQLite ditemukan. Buat berkas baru lewat kolom di bawah.');
     box.querySelectorAll('[data-sqlite-tables]').forEach((b) => b.onclick = async () => {
       const out = box.querySelector(`[data-sqlite-out="${CSS.escape(b.dataset.sqliteTables)}"]`);
       try {
@@ -4137,7 +4155,7 @@ async function loadSessions() {
     const list = d.sessions || [];
     $('sessionList').innerHTML = list.map((x) => `
       <div class="filerow">
-        <span class="name">${faIcon('user', 'ic ic-file')} ${esc(x.ip || 'Alamat tidak diketahui')}${x.current ? ' <span class="badge online">Sesi ini</span>' : ''}</span>
+        <span class="name">${faIcon('user', 'ic ic-file')} ${esc(x.ip || 'Alamat tidak diketahui')}${x.current ? ' <span class="badge flag">Sesi ini</span>' : ''}</span>
         <div class="filemeta">
           <span class="muted session-meta">Masuk ${esc(x.createdAt ? new Date(x.createdAt).toLocaleString('id-ID') : '—')} · aktivitas terakhir ${esc(fmtRelative(x.lastSeenAt))}${friendlyUserAgent(x.userAgent) ? ' · ' + esc(friendlyUserAgent(x.userAgent)) : ''}</span>
           ${x.current ? '' : `<span class="fileactions"><button class="btn small danger" data-revoke-session="${esc(x.id)}">${faIcon('xmark', 'ic ic-inline')} Cabut</button></span>`}
@@ -4217,12 +4235,15 @@ function renderHealthSettings(d) {
   $('healthIntervalSel').value = String(d.intervalSec);
   notifyEnabled = !!(d.notifications && d.notifications.enabled);
   notifyLoaded = true;
-  $('notifyToggle').disabled = notifyBusy;
-  $('notifyToggle').textContent = 'Notifikasi: ' + (notifyEnabled ? 'Aktif' : 'Mati');
-  $('notifyToggle').classList.toggle('active', notifyEnabled);
-  $('notifyState').textContent = d.notifications && d.notifications.available
-    ? 'termux-notification terdeteksi'
-    : 'termux-notification tidak terdeteksi — pasang Termux:API agar notifikasi terkirim';
+  const testMode = !!(d.notifications && d.notifications.testMode);
+  $('notifyToggle').disabled = notifyBusy || testMode;
+  $('notifyToggle').textContent = testMode ? 'Notifikasi: Mode tes' : 'Notifikasi: ' + (notifyEnabled ? 'Aktif' : 'Mati');
+  $('notifyToggle').classList.toggle('active', notifyEnabled && !testMode);
+  $('notifyState').textContent = testMode
+    ? 'Mode tes aktif (KEINODE_TEST=1): notifikasi dimatikan total, pengaturanmu tidak berubah'
+    : d.notifications && d.notifications.available
+      ? 'termux-notification terdeteksi'
+      : 'termux-notification tidak terdeteksi — pasang Termux:API agar notifikasi terkirim';
 }
 async function loadHealthSettings() {
   try { renderHealthSettings(await api('/api/health')); } catch { /* abaikan */ }

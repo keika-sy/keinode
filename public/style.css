@@ -14,6 +14,7 @@
    v0.16.2 — sistem gerak: token durasi (--dur-*) + easing spring ringan;
    animasi hanya transform/opacity, tanpa geser tata letak. */
 :root{
+  color-scheme:light;
   /* Palet tema terang */
   --bg:#FFF6E9; --ink:#16130e; --card:#fffdf7; --yellow:#FFC900; --pink:#FF90E8; --blue:#90d8ff;
   --input-bg:#fff; --dashed:#ccc; --badge-idle:#ddd; --error:#b00020;
@@ -58,6 +59,7 @@
   --dur-fast:120ms; --dur-base:220ms; --dur-slow:340ms;
 }
 [data-theme="dark"]{
+  color-scheme:dark;
   --bg:#17140f; --ink:#f3e9d2; --card:#241f18;
   --input-bg:#2c2619; --dashed:#4a4232; --badge-idle:#3a3427; --error:#ff8f9e;
   --nav-bg:rgba(36,31,24,.88);
@@ -107,8 +109,8 @@ p:last-child{margin-bottom:0}
 .view-head-text{min-width:0}
 .view-title{font-size:var(--fs-view-title);margin:0}
 .view-desc{font-size:var(--fs-view-desc);line-height:1.35;color:var(--faded);margin:var(--sp-1) 0 0}
-.view-head-action{justify-self:start}
-@media (max-width:480px){.view-head{grid-template-columns:44px minmax(0,1fr)}.view-head-action{grid-column:2}}
+.view-head-action{justify-self:end}
+@media (max-width:480px){.view-head{grid-template-columns:44px minmax(0,1fr)}.view-head-action{grid-column:2;justify-self:end}}
 .intro-card p{margin:0}
 .flex-input{flex:1 1 auto;min-width:0}
 .label-inline{margin:0}
@@ -116,8 +118,8 @@ p:last-child{margin-bottom:0}
 .select-inline{width:auto;margin:0}
 .row-after{margin-top:var(--sp-3)}
 .text-link,.app-homepage{color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
-.app-homepage{display:inline-flex;align-items:center;gap:var(--sp-1);min-height:44px}
-.stat .big{font-family:'Archivo';font-weight:900;font-size:var(--fs-big);font-variant-numeric:tabular-nums}
+.app-homepage,.text-link{display:inline-flex;align-items:center;gap:var(--sp-1);min-height:44px}
+.stat .big{font-family:'Archivo';font-weight:900;font-size:var(--fs-big);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 #statusCards{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-3);margin-bottom:var(--sp-4)}
 #statusCards .card{margin-bottom:0;padding:var(--sp-3);box-shadow:var(--sh-md)}
 #statusCards .stat.wide{grid-column:1/-1}
@@ -172,10 +174,15 @@ textarea{font-family:ui-monospace,monospace;font-size:var(--fs-field-mono);line-
 .filerow .fileactions{display:flex;flex:1 1 auto;flex-wrap:wrap;gap:var(--sp-2);align-items:center;justify-content:flex-end}
 .filerow .fileactions .btn{white-space:nowrap}
 @media (max-width:480px){.filerow .fileactions{justify-content:flex-start}}
-.badge{display:inline-block;border:2px solid var(--ink);padding:2px var(--sp-2);font-size:var(--fs-xs);line-height:1.35;font-weight:700;background:var(--info);color:#16130e}
+.badge{display:inline-block;max-width:100%;overflow-wrap:anywhere;border:2px solid var(--ink);padding:2px var(--sp-2);font-size:var(--fs-xs);line-height:1.35;font-weight:700;background:var(--info);color:#16130e}
+/* Badge semantik v0.26.6: ok=keadaan baik selesai (kuning positif),
+   flag=penanda aktif (pink, sama dengan toggle aktif), warn=peringatan
+   bukan error (amber). Berhenti meminjam running/online/manual/error
+   untuk makna lain. */
+.badge.ok{background:var(--positive);color:#16130e} .badge.flag{background:var(--active);color:#16130e} .badge.warn{background:var(--amber);color:#16130e}
 .badge.planned{background:var(--badge-idle);color:var(--ink)} .badge.manual{background:var(--info);color:#16130e}
 .badge.online,.badge.running{background:var(--positive);color:#16130e} .badge.offline,.badge.stopped{background:var(--badge-idle);color:var(--ink)}
-.badge.installing,.badge.starting{background:var(--info);color:#16130e} .badge.not-installed{background:var(--badge-idle);color:var(--ink)} .badge.install-failed,.badge.error{background:var(--danger);color:var(--danger-ink)}
+.badge.installing,.badge.starting,.badge.stopping{background:var(--info);color:#16130e} .badge.not-installed{background:var(--badge-idle);color:var(--ink)} .badge.install-failed,.badge.error{background:var(--danger);color:var(--danger-ink)}
 .install-log{max-height:220px;white-space:pre-wrap;word-break:break-word;margin:var(--sp-2) 0}
 .stage-row{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin:var(--sp-2) 0}
 .install-form{margin-top:var(--sp-2)}
@@ -246,10 +253,10 @@ pre:last-child{margin-bottom:0}
 .term-keys .tkey:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
 .term-keys .tkey.armed{background:var(--active);color:#16130e}
 .term-fontctl{display:inline-flex;gap:var(--sp-2)}
-.upload-label{display:inline-block}
+.upload-label{display:inline-flex;margin:0}
 .warnbox{background:var(--yellow);color:#16130e;border:2px solid var(--ink);box-shadow:var(--sh-lg);padding:var(--sp-4);margin-bottom:var(--sp-4)}
 .warnbox p{margin:var(--sp-2) 0 0}
-#tunUrl{font-weight:700;word-break:break-all;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+#tunUrl{display:inline-flex;align-items:center;min-height:44px;font-weight:700;word-break:break-all;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 
 /* --- Navbar melayang ala iOS (dock bawah) — v0.5.0 ---
    Fixed di tengah bawah, kaca buram (backdrop blur) dengan fallback solid,
@@ -328,7 +335,7 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
 .note-item{border:2px dashed var(--dashed);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2)}
 .note-actions{margin-top:var(--sp-2)}
 .note-item .note-text{white-space:pre-wrap;word-break:break-word;font-size:var(--fs-md);max-height:120px;overflow:auto}
-.incident-row,.sched-row{padding:var(--sp-2) var(--sp-1);border-bottom:2px dashed var(--dashed);font-size:var(--fs-md)}
+.incident-row,.sched-row{padding:var(--sp-3) var(--sp-1);border-bottom:2px dashed var(--dashed);font-size:var(--fs-md)}
 .badge.crashed{background:var(--danger);color:var(--danger-ink)}
 
 /* --- v0.13.0: Panel Server — chip template, statistik live, konsol --- */
@@ -340,7 +347,7 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
 .console-row input{flex:1;min-width:0}
 
 /* --- v0.14.0: Panel Server — panel backup tersimpan, sparkline konsol --- */
-.bkp-row{padding:var(--sp-2) var(--sp-1);border-bottom:2px dashed var(--dashed);font-size:var(--fs-md)}
+.bkp-row{padding:var(--sp-3) var(--sp-1);border-bottom:2px dashed var(--dashed);font-size:var(--fs-md)}
 .bkp-row .bkp-meta{overflow-wrap:anywhere;margin-bottom:var(--sp-2)}
 /* Picker folder kerja + chip builder perintah (v0.14.0) */
 #folderPicker{border:2px dashed var(--dashed);padding:var(--sp-3);margin-bottom:var(--sp-3)}
@@ -542,7 +549,7 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
 .editor-line{display:grid;grid-template-columns:var(--editor-gutter-w) minmax(0,1fr)}
 .editor-gutter{
   position:sticky;left:0;z-index:3;text-align:right;padding:0 var(--sp-2);
-  color:var(--faded);background:var(--card);border-right:2px dashed var(--dashed);
+  color:var(--faded);background:var(--input-bg);border-right:2px dashed var(--dashed);
   user-select:none;-webkit-user-select:none;
 }
 .editor-code{padding:0 var(--sp-3);color:var(--ink);min-height:calc(var(--editor-font-size) * var(--editor-line-height))}
@@ -698,7 +705,7 @@ body.editor-fullscreen-open{overflow:hidden}
 .drawer-item:active{transform:translateX(2px)}
 /* Badge: memasang/menyalakan berdenyut halus; berjalan/online bertitik
    hidup kecil. Bukan seluruh kartu yang berkedip. */
-.badge.installing,.badge.starting{animation:badgePulse 1.4s ease-in-out infinite}
+.badge.installing,.badge.starting,.badge.stopping{animation:badgePulse 1.4s ease-in-out infinite}
 @keyframes badgePulse{0%,100%{opacity:1}50%{opacity:.6}}
 .badge.running::before,.badge.online::before{
   content:'';display:inline-block;width:7px;height:7px;border-radius:50%;
@@ -729,8 +736,8 @@ body.editor-fullscreen-open{overflow:hidden}
    turun baris — judul panjang yang membungkus, tombol tetap di kanan.
    Tombol ikon ? saja (kotak 44x44, target sentuh penuh, tanpa teks);
    nama topik di aria-label + title. Bobot sekunder, bayangan kecil. */
-.card h3:has(> .guide-btn),.card h4:has(> .guide-btn){display:flex;align-items:center;gap:var(--sp-2);flex-wrap:nowrap;overflow-wrap:anywhere;min-width:0}
-.guide-btn{margin-left:auto;flex:0 0 auto;width:44px;height:44px;min-height:44px;padding:0;box-shadow:var(--sh-sm)}
+.card h3:has(> .guide-btn),.card h4:has(> .guide-btn){display:flex;align-items:flex-start;gap:var(--sp-2);flex-wrap:nowrap;overflow-wrap:anywhere;min-width:0}
+.btn.small.guide-btn{margin-left:auto;flex:0 0 auto;width:44px;height:44px;min-height:44px;padding:0;box-shadow:var(--sh-sm)}
 .guide-btn .ic{width:20px;height:20px}
 .guide-row{display:flex;gap:var(--sp-2);flex-wrap:nowrap;justify-content:flex-end;margin-bottom:var(--sp-3)}
 .guide-row .guide-btn{margin-left:0}
@@ -741,6 +748,9 @@ body.editor-fullscreen-open{overflow:hidden}
 .guide-head{display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3)}
 .guide-head h3{margin:0;flex:1 1 auto;min-width:0}
 .guide-body h4{margin:var(--sp-4) 0 var(--sp-2)}
-.guide-body ul,.guide-body ol{margin:0 0 var(--sp-3);padding-left:22px}
+.guide-body ul,.guide-body ol{margin:0 0 var(--sp-3);padding-left:var(--sp-6)}
 .guide-body li{margin-bottom:var(--sp-1)}
 .guide-foot{margin-top:var(--sp-4);margin-bottom:0}
+
+/* v0.26.6: teks dari pengguna tidak meluber di 360px. */
+.card h3,.card h4,#filePreviewName,#shareTarget,.warnbox code{overflow-wrap:anywhere}

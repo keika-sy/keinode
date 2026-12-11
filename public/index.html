@@ -8,10 +8,11 @@
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
-<meta name="theme-color" content="#FFC900">
+<meta name="theme-color" id="themeColor" content="#FFC900">
 <script>
   // Terapkan tema SEBELUM paint pertama supaya tidak ada kedipan terang->gelap.
   try { document.documentElement.dataset.theme = localStorage.getItem('keinode-theme') || 'light'; } catch (e) { document.documentElement.dataset.theme = 'light'; }
+  if (document.documentElement.dataset.theme === 'dark') document.getElementById('themeColor').content = '#17140f';
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;900&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
@@ -78,7 +79,7 @@
       <p class="muted">KeiNode dijalankan ulang dan halaman dimuat ulang otomatis. Server, situs, aplikasi, dan tunnel ikut berhenti; yang Autostart-nya aktif menyala lagi, sesi masuk harus diulang.</p>
       <h4>Wake Lock Termux</h4>
       <div class="row">
-        <button id="wlLock" class="btn small yellow"><i data-fa="lock" class="ic ic-inline"></i> Kunci</button>
+        <button id="wlLock" class="btn small"><i data-fa="lock" class="ic ic-inline"></i> Kunci</button>
         <button id="wlUnlock" class="btn small"><i data-fa="lock-open" class="ic ic-inline"></i> Lepas</button>
         <span id="wlState" class="muted">Memuat…</span>
       </div>
@@ -192,7 +193,7 @@
         <div id="galleryRoots" class="row"></div>
         <p id="galleryInfo" class="muted"></p>
         <div id="galleryGrid" class="gal-grid"></div>
-        <div class="row row-after"><button id="galleryMore" class="btn small yellow hidden">Muat lebih banyak</button></div>
+        <div class="row row-after"><button id="galleryMore" class="btn small hidden">Muat lebih banyak</button></div>
       </div>
     </div>
     <div id="gitCard" class="card hidden">
@@ -243,7 +244,7 @@
         <span id="editorFindCount" class="muted">Tidak ditemukan</span>
         <button id="editorCaseToggle" class="btn small" aria-pressed="false" title="Peka huruf besar/kecil">Aa</button>
         <input id="editorReplaceInput" class="flex-input" placeholder="Ganti dengan…" autocomplete="off" aria-label="Teks pengganti">
-        <button id="editorReplaceOne" class="btn small yellow">Ganti</button>
+        <button id="editorReplaceOne" class="btn small">Ganti</button>
         <button id="editorReplaceAll" class="btn small yellow">Ganti Semua</button>
         <button id="editorFindClose" class="btn small" aria-label="Tutup cari/ganti"><i data-fa="xmark" class="ic ic-inline"></i> Tutup</button>
       </div>
@@ -483,7 +484,7 @@
       <div class="row"><span class="muted">Mode berjalan:</span> <span id="tunModeState">—</span></div>
       <label>Token konektor baru <input id="tunConnectorToken" type="password" placeholder="Tempel token dari Cloudflare" autocomplete="off"></label>
       <div class="row">
-        <button id="tunTokenSave" class="btn small yellow"><i data-fa="floppy-disk" class="ic ic-inline"></i> Simpan Token</button>
+        <button id="tunTokenSave" class="btn small"><i data-fa="floppy-disk" class="ic ic-inline"></i> Simpan Token</button>
         <button id="tunTokenClear" class="btn small danger"><i data-fa="trash" class="ic ic-inline"></i> Hapus Token</button>
         <button id="tunStartToken" class="btn small yellow"><i data-fa="play" class="ic ic-inline"></i> Nyalakan Mode Token</button>
       </div>
@@ -548,7 +549,7 @@
     <div class="view-head" data-view-head="apps">
       <div class="view-head-icon"><i data-fa="table-cells-large" class="ic"></i></div>
       <div class="view-head-text"><h2 class="view-title">Aplikasi</h2><p class="view-desc">Pasang dan kelola aplikasi server.</p></div>
-      <div class="view-head-action"><button id="appsRefresh" class="btn small yellow"><i data-fa="rotate-right" class="ic ic-inline"></i> Muat Ulang Status</button></div>
+      <div class="view-head-action"><button id="appsRefresh" class="btn small"><i data-fa="rotate-right" class="ic ic-inline"></i> Muat Ulang Status</button></div>
     </div>
     <div class="card">
       <h3><i data-fa="terminal" class="ic ic-inline"></i> Runtime <button type="button" class="btn small guide-btn" data-guide="runtime" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
@@ -562,7 +563,7 @@
       <h4>SQLite</h4>
       <p class="muted">Berkas .db/.sqlite/.sqlite3 yang ditemukan di folder utama (maksimal 100).</p>
       <div id="sqliteList"><p class="muted">Memuat…</p></div>
-      <label>Berkas SQLite baru <input id="sqliteNewPath" placeholder="Contoh: data/toko.db" autocomplete="off"></label>
+      <label>Berkas SQLite baru <input id="sqliteNewPath" placeholder="Contoh: proyekku/toko.db" autocomplete="off"></label>
       <div class="row"><button id="sqliteCreate" class="btn small yellow"><i data-fa="plus" class="ic ic-inline"></i> Buat Berkas SQLite</button></div>
       <p class="muted">Backup Lengkap memuat dump SQL database yang sedang berjalan; database yang mati dilewati dengan catatan. Pemulihan dump dilakukan manual lewat Terminal.</p>
     </div>
@@ -816,7 +817,7 @@
     <details class="card help-card" data-help>
       <summary><i data-fa="folder" class="ic ic-inline"></i> Pengelola Berkas</summary>
       <div class="help-body">
-        <p>Semua berkas dibatasi di folder utama Berkas; lokasi <code>..</code> dan symlink yang keluar ditolak. Kamu dapat mengunggah banyak berkas, mengunduh ZIP, mencari berkas, mengedit teks, dan membuka Galeri.</p>
+        <p>Semua berkas dibatasi di folder utama Berkas; lokasi <code>..</code> dan symlink yang keluar ditolak. Folder <code>config/</code> dan <code>data/</code> milik KeiNode tertutup total dari Berkas (tidak tampil, tidak dapat dibuka/diunduh/dihapus dari sini) karena berisi akun, token, dan data internal — kelola lewat UI fiturnya masing-masing. Kamu dapat mengunggah banyak berkas, mengunduh ZIP, mencari berkas, mengedit teks, dan membuka Galeri.</p>
         <p><strong>Editor kode:</strong> ketuk nama berkas atau tombol Edit untuk membuka editor dengan nomor baris dan sorotan sintaks JavaScript/TypeScript, JSON, HTML, CSS, Python, Bash, YAML, Markdown, dan env. Tombol <strong>Berkas Baru</strong> membuat berkas kosong di folder yang sedang dibuka; nama yang sudah ada ditolak dan tidak pernah ditimpa.</p>
         <p><strong>Pratinjau HTML:</strong> untuk berkas <code>.html</code>/<code>.htm</code>, tombol <strong>Pratinjau</strong> merender isi editor saat ini, termasuk perubahan yang belum disimpan; tombol <strong>Kode</strong> kembali ke editor dan <strong>Muat ulang</strong> merender ulang. Pratinjau berjalan terisolasi (sandbox) sehingga script di dalamnya tidak dapat mengakses sesi atau API KeiNode. CSS/JS inline dan CDN jalan, tetapi berkas relatif seperti <code>style.css</code> atau gambar lokal tidak termuat — pakai Hosting untuk situs lengkap.</p>
         <p><strong>Pratinjau Markdown:</strong> berkas <code>.md</code>/<code>.markdown</code> juga punya tombol <strong>Pratinjau</strong> yang merender judul, daftar, tabel, kutipan, dan blok kode dari isi editor saat ini. HTML mentah di dalam Markdown selalu ditampilkan sebagai teks, bukan dijalankan, dan tautan berbahaya diblokir. Tautan atau gambar relatif mungkin tidak termuat.</p>
@@ -1018,8 +1019,8 @@ rm config/auth.json
       <button class="drawer-item" data-nav="files"><i data-fa="folder" class="ic"></i><span class="drawer-text"><strong>Berkas</strong><small>Kelola berkas, galeri, dan link berbagi</small></span></button>
       <button class="drawer-item" data-nav="terminal"><i data-fa="terminal" class="ic"></i><span class="drawer-text"><strong>Terminal</strong><small>Shell Termux langsung di browser</small></span></button>
       <button class="drawer-item" data-nav="processes"><i data-fa="server" class="ic"></i><span class="drawer-text"><strong>Panel Server</strong><small>Kelola server, konsol, backup, jadwal</small></span></button>
-      <button class="drawer-item" data-nav="hosting"><i data-fa="globe" class="ic"></i><span class="drawer-text"><strong>Hosting</strong><small>Situs statis dengan port sendiri</small></span></button>
       <button class="drawer-item" data-nav="apps"><i data-fa="table-cells-large" class="ic"></i><span class="drawer-text"><strong>Aplikasi</strong><small>Pasang dan kelola aplikasi server</small></span></button>
+      <button class="drawer-item" data-nav="hosting"><i data-fa="globe" class="ic"></i><span class="drawer-text"><strong>Hosting</strong><small>Situs statis dengan port sendiri</small></span></button>
       <button class="drawer-item" data-nav="tunnel"><i data-fa="wifi" class="ic"></i><span class="drawer-text"><strong>Tunnel</strong><small>Akses publik lewat Cloudflare</small></span></button>
       <button class="drawer-item" data-nav="log"><i data-fa="file-lines" class="ic"></i><span class="drawer-text"><strong>Log</strong><small>Log server, tunnel, insiden</small></span></button>
       <button class="drawer-item" data-nav="settings"><i data-fa="gear" class="ic"></i><span class="drawer-text"><strong>Pengaturan</strong><small>Akun, data, backup, sesi</small></span></button>
