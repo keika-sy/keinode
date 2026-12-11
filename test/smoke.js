@@ -1089,7 +1089,7 @@ async function main() {
       check('pratinjau v0.17.0: sandbox persis allow-scripts, tanpa izin berbahaya', html.includes('sandbox="allow-scripts"') && !html.includes('allow-same-origin') && !appJs.includes('allow-same-origin') && !html.includes('allow-top-navigation') && !appJs.includes('allow-top-navigation') && !html.includes('allow-forms') && !appJs.includes('allow-forms') && html.includes('referrerpolicy="no-referrer"'));
       check('pratinjau v0.17.0: render srcdoc dari isi editor saat ini, bukan innerHTML', appJs.includes("$('editorPreviewFrame').srcdoc = $('editorText').value") && appJs.includes('function renderEditorPreview(') && appJs.includes('function setEditorPreview(') && !appJs.includes("editorPreviewFrame').innerHTML") && !appJs.includes('editorPreviewWrap\').innerHTML'));
       check('pratinjau v0.17.0: hanya HTML, reset saat ganti/tutup berkas, kontrol kode nonaktif', appJs.includes("editorState.lang === 'html'") && appJs.includes('function isEditorHtml(') && appJs.includes('function resetEditorPreview(') && appJs.includes('preview: false') && appJs.includes("$('editorFindToggle').disabled = on") && appJs.includes("$('editorWrapToggle').disabled = on") && appJs.includes("$('editorFontMinus').disabled = on") && appJs.includes("faIcon(on ? 'code' : 'eye'") && appJs.includes("' Kode' : ' Pratinjau'") && appJs.includes('aria-pressed'));
-      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.26.1');
+      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.26.2');
       // --- v0.18.0: pratinjau Markdown + gambar/PDF ---
       check('pratinjau v0.18.0: Markdown ikut tombol Pratinjau, wadah + catatan sendiri', html.includes('id="editorMarkdownPreview"') && html.includes('id="editorPreviewNote"') && appJs.includes('function isEditorMarkdown(') && appJs.includes("editorState.lang === 'markdown'") && appJs.includes('function isEditorPreviewable(') && appJs.includes('tautan atau gambar relatif mungkin tidak termuat') && html.includes('<strong>Pratinjau Markdown:</strong>'));
       check('pratinjau v0.18.0: renderer Markdown escape HTML mentah + saring URL berbahaya', appJs.includes('function renderMarkdown(') && appJs.includes('function renderMarkdownInline(') && appJs.includes('function mdSafeUrl(') && appJs.includes('/^https?:/i') && appJs.includes('/^mailto:/i') && appJs.includes('/^[a-z][a-z0-9+.-]*:/i') && appJs.includes("u.startsWith('//')") && appJs.includes('esc(text.slice(last, m.index))') && appJs.includes("esc(buf.join('\\n'))") && appJs.includes('rel="noopener noreferrer"') && !appJs.includes('renderMarkdown($(\'editorText\').value).replace'));
@@ -1732,7 +1732,7 @@ async function main() {
         && app20.includes('const TERM_MAX_TABS = 5') && app20.includes('Cek sekarang')
         && app20.includes('>Sehat</span>') && app20.includes('>Bermasalah</span>')
         && require('../lib/terminal').MAX_SESSIONS === 5
-        && require('../package.json').version === '0.26.1');
+        && require('../package.json').version === '0.26.2');
 
       // Tab terminal: 5 sesi bersamaan diterima, sesi ke-6 ditolak 429.
       const tabSockets = [];
@@ -1947,7 +1947,7 @@ async function main() {
         && html.includes('tidak ada merge paksa') && html.includes('config/auth.json')
         && appJs.includes('/api/git/status') && appJs.includes('needTotp')
         && appJs.includes('/api/auth/sessions/revoke')
-        && require('../package.json').version === '0.26.1');
+        && require('../package.json').version === '0.26.2');
 
       // TOTP: vektor dikenal RFC 4226 (secret ASCII baku, counter 0/1).
       const totp = require('../lib/totp');
@@ -2155,7 +2155,7 @@ async function main() {
         && html22.includes('id="cloneUrl"') && html22.includes('data-starter="node"')
         && !html22.includes('data-starter="php"')
         && appJs22.includes('loadRuntimes') && appJs22.includes('prefillProjectForm')
-        && require('../package.json').version === '0.26.1');
+        && require('../package.json').version === '0.26.2');
     }
 
     // --- v0.23.0: manajer database MariaDB/PostgreSQL/SQLite ---
@@ -2245,7 +2245,7 @@ async function main() {
         && html23.includes('id="sqliteCreate"') && html23.includes('<strong>Database:</strong>')
         && appJs23.includes('loadDatabases') && appJs23.includes('data-db-create')
         && appJs23.includes('hanya ditampilkan sekali')
-        && require('../package.json').version === '0.26.1');
+        && require('../package.json').version === '0.26.2');
     }
 
     // --- v0.24.0: rute Cloudflare Tunnel + reverse proxy hostname lokal ---
@@ -2416,7 +2416,7 @@ async function main() {
         && html24.includes('id="proxyList"') && html24.includes('<strong>Rute hostname publik</strong>')
         && appJs24.includes('loadCfRoutes') && appJs24.includes('renderProxy')
         && appJs24.includes('startTunnelMode')
-        && require('../package.json').version === '0.26.1');
+        && require('../package.json').version === '0.26.2');
     }
 
     // --- v0.21.1: bug layout Pengaturan (user-agent sesi melebar) ---
@@ -2435,7 +2435,7 @@ async function main() {
         && appJs.includes("'Browser lain'")
         && appJs.includes('esc(friendlyUserAgent(x.userAgent))')
         && !appJs.includes('esc(x.userAgent)')
-        && require('../package.json').version === '0.26.1');
+        && require('../package.json').version === '0.26.2');
     }
 
     // --- v0.25.0: SSH server + pembaruan + diagnostik + rotasi log ---
@@ -2533,8 +2533,8 @@ async function main() {
 
       r = await req('GET', '/api/updates');
       check('v0.25.0: changelog terbundel tersedia tanpa jaringan',
-        r.status === 200 && r.data.currentVersion === '0.26.1'
-        && Array.isArray(r.data.changelog) && r.data.changelog[0].version === '0.26.1'
+        r.status === 200 && r.data.currentVersion === '0.26.2'
+        && Array.isArray(r.data.changelog) && r.data.changelog[0].version === '0.26.2'
         && r.data.changelog.length >= 8);
 
       // Tanam token palsu di config + log server: unduhan diagnostik
@@ -2564,7 +2564,7 @@ async function main() {
         && html25.includes('Periksa Pembaruan') && html25.includes('Unduh Diagnostik')
         && html25.includes('Rotasi Log') && html25.includes('Catatan Versi')
         && appJs25.includes("api('/api/ssh')") && appJs25.includes("api('/api/updates/check'")
-        && require('../package.json').version === '0.26.1');
+        && require('../package.json').version === '0.26.2');
     }
 
     // --- v0.25.1: panduan hostname reverse proxy + tombol Tes ---
@@ -2605,7 +2605,7 @@ async function main() {
         && html251.includes('menjawab 502') && html251.includes('placeholder="Contoh: blogku.localhost"')
         && appJs251.includes('langsung bisa dibuka di HP ini') && appJs251.includes('butuh DNS/hosts')
         && appJs251.includes('data-proxytest') && appJs251.includes("api('/api/proxy/mappings/test'")
-        && require('../package.json').version === '0.26.1');
+        && require('../package.json').version === '0.26.2');
     }
 
     // --- v0.25.2: konsistensi + microcopy panduan/Bantuan ---
@@ -2640,7 +2640,7 @@ async function main() {
       check('v0.25.2: glosarium maksimal/Folder kerja + versi',
         !libText252.includes('(maks 512') && !libText252.includes('(maks 40') && !libText252.includes('Folder Kerja harus')
         && libText252.includes('maksimal 512 KB')
-        && require('../package.json').version === '0.26.1');
+        && require('../package.json').version === '0.26.2');
     }
 
 
@@ -2660,15 +2660,14 @@ async function main() {
       check('v0.26.0: 36 topik panduan, semua terpakai tombol',
         topics260.length === 36 && topics260.every((t) => used260.has(t))
         && ['proxy', 'rute', 'database', 'runtime', 'ssh', 'totp', 'editor', 'konsol', 'backup-server'].every((t) => topics260.includes(t)));
-      check('v0.26.0: isi panduan Untuk apa/Syarat/Langkah/Kalau gagal + lompat Bantuan',
-        appJs260.includes('<h4>Untuk apa</h4>') && appJs260.includes('<h4>Syarat</h4>')
-        && appJs260.includes('<h4>Langkah</h4>') && appJs260.includes('<h4>Kalau gagal</h4>')
-        && appJs260.includes("showView('bantuan')") && appJs260.includes('NXDOMAIN')
-        && appJs260.includes('Hosting tetap hanya situs statis'));
+      check('v0.26.2: isi panduan per topik (sections) + lompat Bantuan',
+        appJs260.includes('g.sections.map') && appJs260.includes("showView('bantuan')")
+        && appJs260.includes('NXDOMAIN')
+        && appJs260.includes('tetap hanya situs statis'));
       check('v0.26.0: tombol Panduan di kepala kartu + versi',
         (html260.match(/data-guide=/g) || []).length >= 33
         && html260.includes('> Panduan</button>')
-        && require('../package.json').version === '0.26.1');
+        && require('../package.json').version === '0.26.2');
       check('v0.26.1: posisi Panduan satu aturan pojok kanan, tidak turun baris',
         css260.includes('.card h3,.card h4{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:nowrap}')
         && css260.includes('.guide-btn{margin-left:auto;flex:0 0 auto;white-space:nowrap')
@@ -2679,6 +2678,21 @@ async function main() {
       check('v0.26.1: aria-label Panduan bertopik statis + dinamis',
         appJs260.includes("aria-label=\"Panduan: ${esc(t)}\"")
         && appJs260.includes("b.setAttribute('aria-label', 'Panduan: ' + g.title)"));
+      check('v0.26.2: judul generik templat dilarang, judul spesifik per fitur ada',
+        !appJs260.includes("['Untuk apa'") && !appJs260.includes("['Syarat'")
+        && !appJs260.includes("['Langkah'") && !appJs260.includes("['Kalau gagal'")
+        && appJs260.includes('Server terkelola itu apa')
+        && appJs260.includes('502 atau NXDOMAIN?')
+        && appJs260.includes('PHP di sini bukan Hosting PHP')
+        && appJs260.includes('keinode.localhost'));
+      {
+        const headings262 = [...appJs260.matchAll(/\['([^']+)', '(?:p|ul|ol)'/g)].map((m) => m[1]);
+        check('v0.26.2: 36 topik x 3-4 bagian, semua judul bagian unik (tanpa set identik)',
+          headings262.length >= 108 && headings262.length <= 144
+          && new Set(headings262).size === headings262.length
+          && !appJs260.includes('Tidak ada syarat khusus')
+          && !appJs260.includes('Mendaftarkan program sebagai'));
+      }
     }
 
     // --- v0.7.0: logout semua sesi (paling akhir — memutus sesi tes) ---
