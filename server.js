@@ -87,6 +87,9 @@ const files = createFiles(ROOT_DIR);
 // sesudahnya — closure membaca variabelnya saat kejadian benar-benar ada).
 let processes = null;
 const notifier = createNotifier({
+  // KEINODE_TEST=1 (smoke test): notifikasi mati total supaya kejadian
+  // fixture tes tidak pernah sampai ke layar kunci pemilik.
+  testMode: process.env.KEINODE_TEST === '1',
   getEnabled: () => settings.get().notificationsEnabled,
   onError: (key, err) => {
     console.log(`[notifikasi] gagal mengirim (${key}): ${err.message}`);

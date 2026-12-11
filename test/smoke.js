@@ -17,6 +17,23 @@ const dataDir = path.join(tmp, 'data');
 fs.mkdirSync(rootDir, { recursive: true });
 fs.writeFileSync(path.join(rootDir, 'hello.txt'), 'halo keinode');
 
+// Penjaga notifikasi (v0.26.4): stub termux-notification di depan PATH
+// mencatat setiap panggilan. Server tes berjalan dengan KEINODE_TEST=1,
+// jadi log ini HARUS tetap kosong — kalau tidak, smoke test di HP pemilik
+// mengirim notifikasi asli (backup fixture bkpsrv/konsol/luar) ke layar
+// kuncinya. Dicek di akhir tes.
+const stubBinDir = path.join(tmp, 'stub-bin');
+const notifyLog = path.join(tmp, 'termux-notification.log');
+fs.mkdirSync(stubBinDir, { recursive: true });
+fs.writeFileSync(path.join(stubBinDir, 'termux-notification'),
+  '#!/bin/sh\necho "$@" >> "$KEINODE_NOTIFY_LOG"\n');
+try { fs.chmodSync(path.join(stubBinDir, 'termux-notification'), 0o755); } catch { /* abaikan */ }
+const testEnv = {
+  KEINODE_TEST: '1',
+  KEINODE_NOTIFY_LOG: notifyLog,
+  PATH: stubBinDir + path.delimiter + (process.env.PATH || ''),
+};
+
 let passed = 0, failed = 0;
 function check(name, cond, extra = '') {
   if (cond) { passed++; console.log(`PASS  ${name}`); }
@@ -86,7 +103,7 @@ function wsCollector(socket) {
 
 async function main() {
   const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT: String(PORT), KEINODE_ROOT: rootDir, KEINODE_CONFIG_DIR: configDir, KEINODE_DATA_DIR: dataDir, KEINODE_HOME_DIR: rootDir },
+    env: { ...process.env, ...testEnv, PORT: String(PORT), KEINODE_ROOT: rootDir, KEINODE_CONFIG_DIR: configDir, KEINODE_DATA_DIR: dataDir, KEINODE_HOME_DIR: rootDir },
     stdio: 'pipe',
   });
   try {
@@ -1089,7 +1106,7 @@ async function main() {
       check('pratinjau v0.17.0: sandbox persis allow-scripts, tanpa izin berbahaya', html.includes('sandbox="allow-scripts"') && !html.includes('allow-same-origin') && !appJs.includes('allow-same-origin') && !html.includes('allow-top-navigation') && !appJs.includes('allow-top-navigation') && !html.includes('allow-forms') && !appJs.includes('allow-forms') && html.includes('referrerpolicy="no-referrer"'));
       check('pratinjau v0.17.0: render srcdoc dari isi editor saat ini, bukan innerHTML', appJs.includes("$('editorPreviewFrame').srcdoc = $('editorText').value") && appJs.includes('function renderEditorPreview(') && appJs.includes('function setEditorPreview(') && !appJs.includes("editorPreviewFrame').innerHTML") && !appJs.includes('editorPreviewWrap\').innerHTML'));
       check('pratinjau v0.17.0: hanya HTML, reset saat ganti/tutup berkas, kontrol kode nonaktif', appJs.includes("editorState.lang === 'html'") && appJs.includes('function isEditorHtml(') && appJs.includes('function resetEditorPreview(') && appJs.includes('preview: false') && appJs.includes("$('editorFindToggle').disabled = on") && appJs.includes("$('editorWrapToggle').disabled = on") && appJs.includes("$('editorFontMinus').disabled = on") && appJs.includes("faIcon(on ? 'code' : 'eye'") && appJs.includes("' Kode' : ' Pratinjau'") && appJs.includes('aria-pressed'));
-      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.26.3');
+      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.26.4');
       // --- v0.18.0: pratinjau Markdown + gambar/PDF ---
       check('pratinjau v0.18.0: Markdown ikut tombol Pratinjau, wadah + catatan sendiri', html.includes('id="editorMarkdownPreview"') && html.includes('id="editorPreviewNote"') && appJs.includes('function isEditorMarkdown(') && appJs.includes("editorState.lang === 'markdown'") && appJs.includes('function isEditorPreviewable(') && appJs.includes('tautan atau gambar relatif mungkin tidak termuat') && html.includes('<strong>Pratinjau Markdown:</strong>'));
       check('pratinjau v0.18.0: renderer Markdown escape HTML mentah + saring URL berbahaya', appJs.includes('function renderMarkdown(') && appJs.includes('function renderMarkdownInline(') && appJs.includes('function mdSafeUrl(') && appJs.includes('/^https?:/i') && appJs.includes('/^mailto:/i') && appJs.includes('/^[a-z][a-z0-9+.-]*:/i') && appJs.includes("u.startsWith('//')") && appJs.includes('esc(text.slice(last, m.index))') && appJs.includes("esc(buf.join('\\n'))") && appJs.includes('rel="noopener noreferrer"') && !appJs.includes('renderMarkdown($(\'editorText\').value).replace'));
@@ -1732,7 +1749,7 @@ async function main() {
         && app20.includes('const TERM_MAX_TABS = 5') && app20.includes('Cek sekarang')
         && app20.includes('>Sehat</span>') && app20.includes('>Bermasalah</span>')
         && require('../lib/terminal').MAX_SESSIONS === 5
-        && require('../package.json').version === '0.26.3');
+        && require('../package.json').version === '0.26.4');
 
       // Tab terminal: 5 sesi bersamaan diterima, sesi ke-6 ditolak 429.
       const tabSockets = [];
@@ -1810,11 +1827,11 @@ async function main() {
         `404=${err404} 409=${err409}`);
 
       // Notifikasi: argumen terpisah tanpa shell + dedupe + binary absen.
-      const { createNotifier, buildArgs, findInPath } = require('../lib/notify');
+      const { createNotifier, buildArgs, findInPath, notificationId } = require('../lib/notify');
       const evil = 'halo"; rm -rf / # $(reboot)';
-      const args = buildArgs(evil);
+      const args = buildArgs(evil, 'backup-server-ok:bkpsrv');
       check('notifikasi v0.20.0: buildArgs judul/isi terpisah, isi berbahaya tetap satu argumen',
-        JSON.stringify(args) === JSON.stringify(['--title', 'KeiNode', '--content', evil]));
+        JSON.stringify(args) === JSON.stringify(['--id', String(notificationId('backup-server-ok:bkpsrv')), '--title', 'KeiNode', '--content', evil]));
       const sentCalls = [];
       let fakeNow = 1000000;
       const notifierUnit = createNotifier({
@@ -1841,6 +1858,23 @@ async function main() {
         nm.sent === false && nm.reason === 'unavailable' && nd.sent === false && nd.reason === 'disabled'
         && execCalled === 0 && missingBin.status().available === false
         && findInPath('termux-notification-tidak-ada-xyz', '/nonexistent-dir-xyz') === false);
+
+      // v0.26.4: mode tes = no-op total (smoke test di HP tidak boleh
+      // mengirim notifikasi asli), dan --id stabil per kunci kejadian
+      // supaya pengulangan mengganti notifikasi lama, bukan menumpuk.
+      let testExec = 0;
+      const testModeNotifier = createNotifier({ available: true, testMode: true, execFileImpl: () => { testExec++; } });
+      const nt = testModeNotifier.notify('backup-server-ok:bkpsrv', 'Backup server "bkpsrv" selesai dibuat.');
+      check('notifikasi v0.26.4: mode tes (KEINODE_TEST) no-op total, exec tidak dipanggil, status jujur',
+        nt.sent === false && nt.reason === 'test' && testExec === 0
+        && testModeNotifier.status().enabled === false && testModeNotifier.status().testMode === true,
+        JSON.stringify(nt));
+      check('notifikasi v0.26.4: --id stabil per kunci kejadian, kunci beda ID beda',
+        notificationId('backup-server-ok:bkpsrv') === notificationId('backup-server-ok:bkpsrv')
+        && notificationId('backup-server-ok:bkpsrv') !== notificationId('backup-server-ok:konsol')
+        && notificationId('backup-server-ok:bkpsrv') > 0
+        && sentCalls.every(([, a]) => a[0] === '--id' && /^\d+$/.test(a[1])),
+        JSON.stringify(sentCalls.map(([, a]) => a.slice(0, 2))));
 
       // Pengaturan: bawaan, persistensi, validasi, normalisasi sampah.
       const { createSettings } = require('../lib/settings');
@@ -1898,7 +1932,7 @@ async function main() {
       fs.mkdirSync(path.join(dir2, 'data'), { recursive: true });
       const srv2 = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
         env: {
-          ...process.env, PORT: String(PORT2),
+          ...process.env, ...testEnv, PORT: String(PORT2),
           KEINODE_ROOT: path.join(dir2, 'root'), KEINODE_CONFIG_DIR: path.join(dir2, 'config'), KEINODE_DATA_DIR: path.join(dir2, 'data'),
         },
         stdio: 'pipe',
@@ -1947,7 +1981,7 @@ async function main() {
         && html.includes('tidak ada merge paksa') && html.includes('config/auth.json')
         && appJs.includes('/api/git/status') && appJs.includes('needTotp')
         && appJs.includes('/api/auth/sessions/revoke')
-        && require('../package.json').version === '0.26.3');
+        && require('../package.json').version === '0.26.4');
 
       // TOTP: vektor dikenal RFC 4226 (secret ASCII baku, counter 0/1).
       const totp = require('../lib/totp');
@@ -2155,7 +2189,7 @@ async function main() {
         && html22.includes('id="cloneUrl"') && html22.includes('data-starter="node"')
         && !html22.includes('data-starter="php"')
         && appJs22.includes('loadRuntimes') && appJs22.includes('prefillProjectForm')
-        && require('../package.json').version === '0.26.3');
+        && require('../package.json').version === '0.26.4');
     }
 
     // --- v0.23.0: manajer database MariaDB/PostgreSQL/SQLite ---
@@ -2245,7 +2279,7 @@ async function main() {
         && html23.includes('id="sqliteCreate"') && html23.includes('<strong>Database:</strong>')
         && appJs23.includes('loadDatabases') && appJs23.includes('data-db-create')
         && appJs23.includes('hanya ditampilkan sekali')
-        && require('../package.json').version === '0.26.3');
+        && require('../package.json').version === '0.26.4');
     }
 
     // --- v0.24.0: rute Cloudflare Tunnel + reverse proxy hostname lokal ---
@@ -2416,7 +2450,7 @@ async function main() {
         && html24.includes('id="proxyList"') && html24.includes('<strong>Rute hostname publik</strong>')
         && appJs24.includes('loadCfRoutes') && appJs24.includes('renderProxy')
         && appJs24.includes('startTunnelMode')
-        && require('../package.json').version === '0.26.3');
+        && require('../package.json').version === '0.26.4');
     }
 
     // --- v0.21.1: bug layout Pengaturan (user-agent sesi melebar) ---
@@ -2435,7 +2469,7 @@ async function main() {
         && appJs.includes("'Browser lain'")
         && appJs.includes('esc(friendlyUserAgent(x.userAgent))')
         && !appJs.includes('esc(x.userAgent)')
-        && require('../package.json').version === '0.26.3');
+        && require('../package.json').version === '0.26.4');
     }
 
     // --- v0.25.0: SSH server + pembaruan + diagnostik + rotasi log ---
@@ -2533,8 +2567,8 @@ async function main() {
 
       r = await req('GET', '/api/updates');
       check('v0.25.0: changelog terbundel tersedia tanpa jaringan',
-        r.status === 200 && r.data.currentVersion === '0.26.3'
-        && Array.isArray(r.data.changelog) && r.data.changelog[0].version === '0.26.3'
+        r.status === 200 && r.data.currentVersion === '0.26.4'
+        && Array.isArray(r.data.changelog) && r.data.changelog[0].version === '0.26.4'
         && r.data.changelog.length >= 8);
 
       // Tanam token palsu di config + log server: unduhan diagnostik
@@ -2564,7 +2598,7 @@ async function main() {
         && html25.includes('Periksa Pembaruan') && html25.includes('Unduh Diagnostik')
         && html25.includes('Rotasi Log') && html25.includes('Catatan Versi')
         && appJs25.includes("api('/api/ssh')") && appJs25.includes("api('/api/updates/check'")
-        && require('../package.json').version === '0.26.3');
+        && require('../package.json').version === '0.26.4');
     }
 
     // --- v0.25.1: panduan hostname reverse proxy + tombol Tes ---
@@ -2605,7 +2639,7 @@ async function main() {
         && html251.includes('menjawab 502') && html251.includes('placeholder="Contoh: blogku.localhost"')
         && appJs251.includes('langsung bisa dibuka di HP ini') && appJs251.includes('butuh DNS/hosts')
         && appJs251.includes('data-proxytest') && appJs251.includes("api('/api/proxy/mappings/test'")
-        && require('../package.json').version === '0.26.3');
+        && require('../package.json').version === '0.26.4');
     }
 
     // --- v0.25.2: konsistensi + microcopy panduan/Bantuan ---
@@ -2640,7 +2674,7 @@ async function main() {
       check('v0.25.2: glosarium maksimal/Folder kerja + versi',
         !libText252.includes('(maks 512') && !libText252.includes('(maks 40') && !libText252.includes('Folder Kerja harus')
         && libText252.includes('maksimal 512 KB')
-        && require('../package.json').version === '0.26.3');
+        && require('../package.json').version === '0.26.4');
     }
 
 
@@ -2668,7 +2702,7 @@ async function main() {
         (html260.match(/data-guide=/g) || []).length >= 33
         && !html260.includes('Panduan</button>')
         && html260.includes('data-fa="circle-question"')
-        && require('../package.json').version === '0.26.3');
+        && require('../package.json').version === '0.26.4');
       check('v0.26.1: posisi Panduan satu aturan pojok kanan, tidak turun baris',
         css260.includes('.card h3,.card h4{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:nowrap}')
         && css260.includes('.guide-btn{margin-left:auto;flex:0 0 auto;width:44px;height:44px')
@@ -2782,6 +2816,15 @@ async function main() {
       const freshB = await loginH('203.0.113.9', 'password-baru-kuat');
       check('xff: XFF B berbeda TIDAK ikut terkunci — login benar 200', freshB.status === 200, 'status=' + freshB.status);
     }
+
+    // --- v0.26.4: smoke test tidak pernah mengirim notifikasi asli ---
+    // Stub termux-notification di depan PATH mencatat semua panggilan dari
+    // server tes (termasuk backup fixture bkpsrv/konsol/luar di atas).
+    // KEINODE_TEST=1 harus membuat log-nya tetap kosong.
+    await sleep(300);
+    const notifyCalls = fs.existsSync(notifyLog) ? fs.readFileSync(notifyLog, 'utf8').trim() : '';
+    check('notifikasi v0.26.4: server tes (KEINODE_TEST=1) tidak memanggil termux-notification sama sekali',
+      notifyCalls === '', notifyCalls.slice(0, 300));
   } finally {
     server.kill('SIGTERM');
     fs.rmSync(tmp, { recursive: true, force: true });
