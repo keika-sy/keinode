@@ -189,6 +189,244 @@ $('helpSearch').addEventListener('input', () => {
   $('helpNoResult').classList.toggle('hidden', anyVisible);
 });
 
+
+// ---------- Panduan per fitur (v0.26.0) ----------
+// Tombol "Panduan" di kepala kartu membuka dialog ini, jadi kartu tetap
+// ringkas (satu baris ringkasan) dan penjelasan panjang tinggal di sini.
+// Bantuan tetap rujukan lengkap yang dapat dicari; dialog dapat melompat
+// ke bagiannya lewat tombol "Buka di Bantuan".
+const GUIDE_TOPICS = {
+  'riwayat': { title: 'Riwayat', help: 'Dashboard',
+    untuk: 'Melihat tren CPU, RAM, dan baterai satu jam terakhir.',
+    syarat: ['Tidak ada syarat khusus; sampel diambil otomatis tiap 30 detik.'],
+    langkah: ['Buka Dashboard.', 'Baca grafik CPU, RAM, dan baterai; titik kosong berarti sampel tidak terbaca.'],
+    gagal: ['Grafik kosong: tunggu beberapa menit sesudah KeiNode menyala.', 'Baterai tidak terbaca: pastikan Termux:API terpasang.'] },
+  'aksi-cepat': { title: 'Aksi Cepat', help: 'Dashboard',
+    untuk: 'Jalan pintas menjalankan ulang KeiNode, Wake Lock, dan Mode LAN.',
+    syarat: ['Wake Lock butuh aplikasi Termux:API.', 'Mode LAN butuh WiFi yang sama untuk perangkat lain.'],
+    langkah: ['Jalankan ulang KeiNode bila pengaturan berubah atau panel terasa macet; halaman dimuat ulang otomatis.', 'Ketuk Kunci untuk menahan Android menidurkan Termux, Lepas untuk melepasnya.', 'Nyalakan Mode LAN, jalankan ulang KeiNode, lalu buka alamat yang tampil di perangkat lain.'],
+    gagal: ['Server/situs berhenti sesudah restart: yang Autostart-nya mati memang tidak menyala lagi.', 'Wake Lock gagal: periksa Termux:API terpasang.', 'Alamat LAN tidak terbuka: pastikan satu WiFi dan KeiNode sudah dijalankan ulang.'] },
+  'papan-tempel': { title: 'Papan Tempel', help: 'Dashboard',
+    untuk: 'Menyimpan catatan teks dan menyalinnya dari perangkat lain yang sudah masuk.',
+    syarat: ['Perangkat lain harus masuk ke KeiNode yang sama.', 'Maksimal 50 catatan; jangan simpan password di sini.'],
+    langkah: ['Tulis catatan, ketuk Simpan Catatan.', 'Di perangkat lain, buka Dashboard lalu salin catatan yang dibutuhkan.'],
+    gagal: ['Catatan tidak tampil di perangkat lain: pastikan masuk ke KeiNode dan akun yang sama.'] },
+  'terminal': { title: 'Terminal', help: 'Terminal',
+    untuk: 'Shell Termux langsung di browser, sampai 5 tab.',
+    syarat: ['Tidak ada syarat khusus; sesi tidak dibatasi waktu.'],
+    langkah: ['Ketuk Hubungkan, lalu ketuk terminal untuk membuka keyboard.', 'Tombol + membuka tab baru; tiap tab shell-nya sendiri.', 'Ctrl dan Alt ditekan sekali, lalu ketik hurufnya.'],
+    gagal: ['Keyboard tidak muncul: ketuk area terminal.', 'Tempel gagal: browser meminta izin clipboard; izinkan dulu.', 'Tab penuh: tutup tab yang tidak dipakai (maksimal 5).'] },
+  'berkas': { title: 'Pengelola Berkas', help: 'Pengelola Berkas',
+    untuk: 'Mengelola berkas di folder utama: unggah, unduh ZIP, folder baru, arsip, dan pencarian.',
+    syarat: ['Semua berkas terkurung di folder utama; lokasi keluar dan symlink keluar ditolak.'],
+    langkah: ['Ketuk folder untuk masuk, Naik untuk kembali.', 'Mode Nama mencari nama berkas; mode Isi mencari teks di dalam berkas, ketuk hasil untuk membuka editor di baris itu.', 'Berkas .zip/.tar.gz punya tombol Ekstrak; berkas/folder punya tombol Kompres.'],
+    gagal: ['Ekstrak ditolak: arsip berisi lokasi berbahaya; seluruh arsip memang ditolak.', 'Pencarian isi tidak menemukan: berkas biner, di atas 512 KB, dan node_modules/.git/data dilewati.'] },
+  'editor': { title: 'Editor Kode & Pratinjau', help: 'Pengelola Berkas',
+    untuk: 'Mengedit teks/kode dengan sorotan sintaks dan pratinjau HTML/Markdown.',
+    syarat: ['Batas editor 512 KB; di atas 200 KB atau 6.000 baris tampil polos tanpa sorotan.'],
+    langkah: ['Ketuk nama berkas teks atau tombol Edit.', 'Berkas .html/.md punya tombol Pratinjau untuk render isi saat ini, termasuk yang belum disimpan.', 'Simpan dengan tombol Simpan atau Ctrl/Cmd+S.'],
+    gagal: ['Simpan ditolak konflik: berkas berubah sejak dibuka; salin isi editor, tutup, lalu buka ulang.', 'Pratinjau HTML tidak memuat style.css lokal: berkas relatif memang tidak termuat; pakai Hosting untuk situs lengkap.'] },
+  'galeri': { title: 'Galeri', help: 'Pengelola Berkas',
+    untuk: 'Melihat foto dari DCIM/Camera, Pictures, dan Screenshots.',
+    syarat: ['Folder foto harus dapat diakses Termux (izin penyimpanan).'],
+    langkah: ['Ketuk Galeri, pilih sumber folder.', 'Ketuk foto untuk ukuran penuh dan Unduh.'],
+    gagal: ['Galeri kosong: periksa izin penyimpanan Termux dan folder sumbernya.', 'Foto besar lambat: pratinjau memakai berkas asli.'] },
+  'git-berkas': { title: 'Git di Berkas', help: 'Pengelola Berkas',
+    untuk: 'Melihat status repositori dan mengambil pembaruan dengan aman.',
+    syarat: ['Folder yang dibuka harus di dalam repositori Git.', 'Git terpasang di Termux (pkg install git).'],
+    langkah: ['Buka folder repositori; kartu Git muncul sendiri.', 'Fetch mengambil kabar remote; Pull hanya fast-forward.'],
+    gagal: ['Pull ditolak: ada berkas berubah atau branch berpisah; selesaikan lewat Terminal.', 'Kartu tidak muncul: folder bukan repositori Git.'] },
+  'tong-sampah': { title: 'Tong Sampah', help: 'Pengelola Berkas',
+    untuk: 'Tempat berkas terhapus yang masih dapat dipulihkan.',
+    syarat: ['Isi berumur lebih dari 30 hari dihapus otomatis.', 'Tong sampah tidak ikut Backup Lengkap.'],
+    langkah: ['Hapus di Berkas memindahkan ke sini, bukan menghapus permanen.', 'Pulihkan mengembalikan ke lokasi asal; nama terisi diberi akhiran angka.'],
+    gagal: ['Berkas hilang dari tong sampah: mungkin sudah lebih dari 30 hari atau dikosongkan.'] },
+  'link-berbagi': { title: 'Link Berbagi', help: 'Pengelola Berkas',
+    untuk: 'Membuat link publik untuk mengunduh satu berkas.',
+    syarat: ['Pembuka harus dapat menjangkau KeiNode: WiFi yang sama dengan Mode LAN, atau Tunnel aktif.', 'Link bersifat publik bagi siapa pun yang memegangnya.'],
+    langkah: ['Ketuk Bagikan pada berkas, atur masa berlaku dan batas unduhan.', 'Buat Link, lalu salin dan kirim ke penerima.'],
+    gagal: ['Link tidak terbuka di penerima: KeiNode tidak terjangkau dari jaringan mereka.', 'Link mati: mungkin kedaluwarsa, kuota habis, atau sudah dicabut.'] },
+  'git-template': { title: 'Buat dari Git atau Template', help: 'Panel Server',
+    untuk: 'Membuat proyek server dari repositori publik atau template starter.',
+    syarat: ['Clone butuh internet dan Git; hanya https publik tanpa kredensial.', 'Template butuh runtime bahasanya terpasang di Aplikasi > Runtime.', 'Folder tujuan harus baru/kosong.'],
+    langkah: ['Clone: isi URL dan nama folder, ketuk Clone, periksa formulir Buat Server yang terisi otomatis.', 'Template: pilih bahasa, isi nama folder, ketuk Buat Template.', 'Pasang dependensi bila perlu, lalu Start servernya.'],
+    gagal: ['Clone gagal: periksa URL, branch, dan koneksi internet.', 'Template tidak jalan: runtime bahasanya belum terpasang.'] },
+  'buat-server': { title: 'Buat Server', help: 'Panel Server',
+    untuk: 'Mendaftarkan program sebagai server terkelola: Start/Stop, konsol, backup, Autostart, Watchdog.',
+    syarat: ['Runtime bahasanya terpasang.', 'Perintah ditulis sebagai daftar teks JSON, contoh ["node","app.js"].'],
+    langkah: ['Isi nama, perintah, dan folder kerja; ketuk saran bila tersedia.', 'Perintah Pasang dijalankan sekali lewat tombol Pasang saat server berhenti.', 'Ketuk Buat Server, lalu Start pada kartunya.'],
+    gagal: ['Perintah tidak jalan: pipa (|) dan && tidak bekerja karena tanpa shell; tiap kata harus terpisah.', 'Server langsung berhenti: baca log konsolnya.', 'Batas RAM terlampaui: batasnya lunak; KeiNode mencatat atau menjalankan ulang, bukan membatasi paksa.'] },
+  'insiden': { title: 'Insiden Terakhir', help: 'Panel Server',
+    untuk: 'Catatan server yang berhenti sendiri atau dijalankan ulang Watchdog.',
+    syarat: ['Tidak ada syarat khusus.'],
+    langkah: ['Baca kejadian terakhir untuk tahu server mana yang bermasalah.', 'Buka konsol server itu untuk sebabnya.'],
+    gagal: ['Server terus berhenti: Watchdog berhenti mencoba setelah 5 kali per 10 menit; perbaiki sebabnya di log.'] },
+  'jadwal': { title: 'Jadwal Tugas', help: 'Panel Server',
+    untuk: 'Menyalakan server pada jam tertentu atau tiap interval.',
+    syarat: ['Server tujuan sudah dibuat di Panel Server.'],
+    langkah: ['Pilih server, mode harian atau interval, lalu Tambah Jadwal.', 'Jadwal hanya menyalakan; server yang sudah berjalan dilewati.'],
+    gagal: ['Jadwal tidak menyalakan: KeiNode harus berjalan pada jam itu.'] },
+  'konsol': { title: 'Konsol Server', help: 'Panel Server',
+    untuk: 'Melihat log server, grafik CPU/RAM, dan mengirim perintah ke stdin.',
+    syarat: ['Server dijalankan dari sesi KeiNode ini agar dapat menerima perintah.'],
+    langkah: ['Buka Konsol dari kartu server.', 'Ketik perintah lalu Enter/Kirim bila server menunggu masukan.'],
+    gagal: ['Tidak dapat mengirim perintah: server berasal dari sesi sebelumnya; jalankan ulang servernya.'] },
+  'backup-server': { title: 'Backup Server', help: 'Panel Server',
+    untuk: 'Mencadangkan folder satu server, maksimal 5 backup.',
+    syarat: ['Server sebaiknya berhenti saat memulihkan.'],
+    langkah: ['Ketuk Buat Backup pada kartu server.', 'Pulihkan menghentikan server, mencadangkan isi saat ini, lalu menggantinya dengan backup.'],
+    gagal: ['Backup lama hilang: hanya 5 terbaru yang disimpan.'] },
+  'tunnel-quick': { title: 'Quick Tunnel', help: 'Tunnel & Mode LAN',
+    untuk: 'URL publik acak sementara ke panel KeiNode dari internet.',
+    syarat: ['cloudflared terpasang (pkg install cloudflared).', 'Password kuat: halaman masuk terbuka publik.'],
+    langkah: ['Ketuk Nyalakan Tunnel, tunggu URL publik tampil.', 'Salin URL untuk dibuka dari mana pun; Hentikan Tunnel bila selesai.'],
+    gagal: ['URL tidak tampil: periksa log cloudflared dan koneksi internet.', 'URL berubah: memang acak dan berganti tiap dinyalakan; untuk hostname tetap pakai Mode Token.'] },
+  'tunnel-token': { title: 'Tunnel Mode Token', help: 'Tunnel & Mode LAN',
+    untuk: 'Menjalankan tunnel Cloudflare milikmu sendiri untuk hostname domain sendiri.',
+    syarat: ['Tunnel sudah dibuat di Cloudflare Zero Trust dan token konektornya disalin.', 'cloudflared terpasang.'],
+    langkah: ['Simpan token konektor di kartu ini.', 'Ketuk Nyalakan Mode Token.', 'Atur hostname di kartu Rute Hostname Publik.'],
+    gagal: ['Tidak tersambung: token salah/kedaluwarsa atau internet bermasalah; periksa log cloudflared.', 'Mode lain berjalan: hanya satu mode tunnel pada satu waktu; hentikan dulu yang berjalan.'] },
+  'rute': { title: 'Rute Hostname Publik', help: 'Tunnel & Mode LAN',
+    untuk: 'Mengarahkan hostname domainmu ke situs/server lokal lewat Cloudflare.',
+    syarat: ['Domain terdaftar di Cloudflare dan tunnel sudah dibuat.', 'Mode Token berjalan dan layanan tujuan sedang berjalan.', 'Token API terbatas dengan izin Account Tunnel + Zone DNS.'],
+    langkah: ['Simpan token API, ketuk Muat Tunnel, pilih tunnel.', 'Tambah Rute: hostname + tujuan situs/server atau port manual.', 'Ketuk Tes Rute untuk memeriksa layanan lokal dan alamat publiknya.'],
+    gagal: ['Rute tidak terbuka: periksa layanan tujuan, Mode Token, lalu tunggu DNS menyebar.', 'Port ditolak: database, panel KeiNode, dan reverse proxy diblokir dari rute publik.'] },
+  'proxy': { title: 'Reverse Proxy Hostname Lokal', help: 'Tunnel & Mode LAN',
+    untuk: 'Satu port pintu masuk yang meneruskan berdasarkan hostname ke situs/server lokal.',
+    syarat: ['Di HP ini pakai nama .localhost agar tanpa DNS.', 'Layanan tujuan harus sedang berjalan.'],
+    langkah: ['Nyalakan Proxy (port bawaan 8090).', 'Tambah pemetaan, contoh blogku.localhost ke port 8100.', 'Ketuk Tes, lalu buka http://blogku.localhost:8090/.'],
+    gagal: ['NXDOMAIN: nama khusus butuh DNS/hosts; pakai akhiran .localhost.', '502: proxy tercapai tetapi layanan tujuan mati; nyalakan situs/servernya.', '404: hostname tidak dikenal; periksa ejaan pemetaan.'] },
+  'runtime': { title: 'Runtime', help: 'Aplikasi',
+    untuk: 'Bahasa pemrograman untuk menjalankan server: Node.js, PHP, Python, Go.',
+    syarat: ['Dipasang lewat paket Termux; dapat berlangsung beberapa menit dan memakai data.', 'Satu versi per runtime.'],
+    langkah: ['Pasang runtime dulu sebelum membuat server berbahasa itu.', 'Memasang runtime tidak menyalakan layanan apa pun.'],
+    gagal: ['Server tidak jalan: runtime bahasanya belum terpasang.', 'PHP di sini hanya runtime-nya; Hosting tetap hanya situs statis.'] },
+  'database': { title: 'Database', help: 'Aplikasi',
+    untuk: 'MariaDB, PostgreSQL, dan SQLite untuk aplikasi di HP ini.',
+    syarat: ['MariaDB/PostgreSQL hanya mendengarkan 127.0.0.1; hanya aplikasi di HP ini yang dapat menyambung.', 'Berat untuk RAM dan baterai; Stop bila selesai.'],
+    langkah: ['Pasang, Siapkan Data (sekali), Start, lalu Buat Database.', 'Simpan password yang hanya tampil sekali beserta URL koneksinya.', 'SQLite: buat berkas .db lalu pakai dari aplikasi.'],
+    gagal: ['Tidak dapat Start: port dipakai proses lain, atau data belum disiapkan.', 'Password hilang: tidak disimpan KeiNode; buat database/pengguna baru.', 'Backup: dump hanya untuk database yang berjalan; pemulihan manual lewat Terminal.'] },
+  'katalog': { title: 'Katalog Aplikasi', help: 'Aplikasi',
+    untuk: 'Memasang aplikasi server siap pakai seperti Filebrowser, Syncthing, Nextcloud.',
+    syarat: ['Pemasangan butuh internet dan ruang penyimpanan.', 'Sebagian aplikasi meminta password admin buatanmu sendiri.'],
+    langkah: ['Pilih aplikasi, ketuk Pasang, ikuti tahapnya sampai selesai.', 'Start dari kartunya, lalu buka alamat lokalnya.'],
+    gagal: ['Pemasangan gagal: baca log pemasangan di kartu aplikasi.', 'Aplikasi berhenti: semuanya berhenti bersama KeiNode; nyalakan lagi atau aktifkan Autostart bila tersedia.', 'Hapus aplikasi menghapus folder beserta datanya dan tidak dapat dibatalkan.'] },
+  'hosting': { title: 'Hosting', help: 'Hosting',
+    untuk: 'Situs statis HTML/CSS/JS dengan port sendiri.',
+    syarat: ['Folder situs berisi index.html.', 'PHP dan server-side lain tidak didukung.'],
+    langkah: ['Isi nama dan folder, kosongkan Port untuk otomatis (8100–8199).', 'Buat Situs, lalu Start pada kartunya; aktifkan Autostart agar menyala lagi bersama KeiNode.'],
+    gagal: ['Situs tidak terbuka dari perangkat lain: Mode LAN harus aktif sebelum situs dinyalakan.', 'Situs berhenti: ikut berhenti bersama KeiNode bila Autostart mati.', 'Menghapus situs tidak menghapus foldernya.'] },
+  'log': { title: 'Log', help: 'Log',
+    untuk: 'Membaca log server, tunnel, dan insiden.',
+    syarat: ['Tidak ada syarat khusus.'],
+    langkah: ['Pilih sumber dan jumlah baris.', 'Unduh log untuk dibagikan; hanya log server yang dapat dikosongkan.'],
+    gagal: ['Log kosong: sumber itu belum menghasilkan baris apa pun.'] },
+  'akun': { title: 'Akun & Password', help: 'Pengaturan & Akun',
+    untuk: 'Mengganti password akun KeiNode.',
+    syarat: ['Password saat ini dan password baru minimal 8 karakter.'],
+    langkah: ['Isi password saat ini dan yang baru, ketuk Ganti Password.', 'Mengganti password memutuskan sesi lain.'],
+    gagal: ['Lupa password: tidak ada reset dari aplikasi; hapus config/auth.json dari Termux lalu buat akun baru (lihat Bantuan).'] },
+  'totp': { title: 'Verifikasi Dua Langkah (TOTP)', help: 'Pengaturan & Akun',
+    untuk: 'Masuk memerlukan password + kode 6 digit dari aplikasi autentikator.',
+    syarat: ['Aplikasi autentikator di perangkat lain atau HP ini.', 'Tidak ada kode cadangan.'],
+    langkah: ['Siapkan dengan password saat ini.', 'Masukkan secret yang tampil sekali ke autentikator, konfirmasi dengan kode 6 digit.', 'Menonaktifkan juga wajib password + kode.'],
+    gagal: ['Kode ditolak: pastikan jam perangkat tepat dan kode belum pernah dipakai.', 'Autentikator hilang: akun harus dibuat ulang dari Termux.'] },
+  'mode-lan': { title: 'Mode LAN', help: 'Tunnel & Mode LAN',
+    untuk: 'Membuka KeiNode ke perangkat lain di WiFi yang sama.',
+    syarat: ['Perangkat lain satu WiFi dan tetap harus masuk.'],
+    langkah: ['Nyalakan Mode LAN, jalankan ulang KeiNode.', 'Buka alamat yang tampil di perangkat lain.'],
+    gagal: ['Alamat tidak terbuka: beda WiFi, atau KeiNode belum dijalankan ulang.', 'Matikan bila selesai; halaman masuk terbuka ke jaringan lokal selama aktif.'] },
+  'kesehatan': { title: 'Cek Kesehatan Layanan', help: 'Panel Server',
+    untuk: 'Memeriksa berkala server dan situs yang berjalan lewat alamat lokalnya.',
+    syarat: ['Port server harus diketahui dari variabel PORT atau argumen --port.'],
+    langkah: ['Atur interval, atau Mati untuk manual saja.', 'Badge Sehat berarti menjawab HTTP 2xx/3xx; Cek sekarang memeriksa saat itu juga.'],
+    gagal: ['Badge Bermasalah: layanan tidak menjawab sehat; periksa log konsol dan port-nya.', 'Server tidak diperiksa: port-nya tidak diketahui KeiNode.'] },
+  'notifikasi': { title: 'Notifikasi Termux', help: 'Pengaturan & Akun',
+    untuk: 'Kejadian penting dikirim sebagai notifikasi Android.',
+    syarat: ['Aplikasi Termux:API terpasang dan izin notifikasinya diberikan.'],
+    langkah: ['Nyalakan Notifikasi di Pengaturan.', 'Server berhenti, Watchdog, backup, dan transisi kesehatan akan diberitahukan.'],
+    gagal: ['Tidak muncul: periksa Termux:API dan izin notifikasi; statusnya ditulis jujur di kartu.'] },
+  'rotasi-log': { title: 'Rotasi Log', help: 'Pengaturan & Akun',
+    untuk: 'Membatasi ukuran berkas log dengan satu arsip .1.',
+    syarat: ['Berlaku untuk log server dan pemasangan; log konsol server adalah buffer memori.'],
+    langkah: ['Pilih batas ukuran, atau Mati.', 'Berkas melewati batas diputar menjadi arsip .1; arsip lama ditimpa.'],
+    gagal: ['Log lama hilang: memang hanya satu arsip yang disimpan.'] },
+  'ssh': { title: 'SSH Server', help: 'Pengaturan & Akun',
+    untuk: 'Masuk ke Termux dari perangkat lain lewat SSH.',
+    syarat: ['pkg install openssh dan kunci host dibuat sekali (ssh-keygen -A).', 'Kunci publik perangkat penyambung ditambahkan di kartu ini.'],
+    langkah: ['Start SSH, catat port-nya (bawaan 8022).', 'Dari perangkat lain: ssh -p PORT nama-pengguna-termux@alamat-IP-HP.', 'Matikan bila tidak dipakai.'],
+    gagal: ['Ditolak: periksa port, alamat IP, dan kunci publik sudah ditambahkan.', 'SSH mendengarkan semua antarmuka; gunakan autentikasi kunci, jangan bagikan kunci privat.'] },
+  'pembaruan': { title: 'Pembaruan & Catatan Versi', help: 'Pengaturan & Akun',
+    untuk: 'Memeriksa rilis GitHub dan membaca catatan versi terbundel.',
+    syarat: ['Butuh internet untuk memeriksa; catatan versi terbundel terbaca tanpa jaringan.'],
+    langkah: ['Ketuk Periksa Pembaruan.', 'Tidak ada pemasangan otomatis; unduh dan pasang tetap keputusanmu.'],
+    gagal: ['Tidak dapat diperiksa: repositori privat tanpa token memang begitu; bukan berarti sudah versi terbaru.'] },
+  'diagnostik': { title: 'Ekspor Diagnostik', help: 'Pengaturan & Akun',
+    untuk: 'Bundel ZIP ringkasan status dan log untuk dibagikan saat ada masalah.',
+    syarat: ['Password, token, dan secret disensor otomatis.'],
+    langkah: ['Ketuk Unduh Diagnostik.', 'Periksa isinya sebelum membagikan ke siapa pun.'],
+    gagal: ['Isi terasa kurang: hanya log dan insiden terakhir yang disertakan.'] },
+  'backup-data': { title: 'Backup & Pemulihan Data', help: 'Backup dan Pemulihan',
+    untuk: 'Mencadangkan pengaturan dan data KeiNode.',
+    syarat: ['Backup Lengkap berisi hash password, secret 2FA, dan token; simpan di tempat pribadi.'],
+    langkah: ['Ekspor JSON untuk daftar server/jadwal/catatan tanpa password.', 'Unduh Backup Lengkap untuk seluruh data; Pulihkan mengganti data saat ini lalu KeiNode dijalankan ulang.', 'Backup Otomatis menyimpan tujuh terbaru di HP ini.'],
+    gagal: ['Backup di HP yang sama tidak melindungi dari HP hilang/rusak; unduh sesekali ke tempat lain.'] },
+  'sesi': { title: 'Sesi Aktif', help: 'Pengaturan & Akun',
+    untuk: 'Melihat dan mencabut perangkat yang sedang masuk.',
+    syarat: ['Sesi hanya di memori server; maksimal 10, tertua dicabut otomatis.'],
+    langkah: ['Cabut memutuskan perangkat itu saat itu juga.', 'Keluar semua sesi memutus semuanya, termasuk perangkat ini.'],
+    gagal: ['Sesi ini tidak dapat dicabut dari daftar; gunakan Keluar semua sesi.', 'Semua sesi putus sesudah restart: memang begitu karena hanya di memori.'] },
+};
+function guideBtn(topic) {
+  return `<button type="button" class="btn small guide-btn" data-guide="${esc(topic)}" aria-haspopup="dialog">${faIcon('circle-question', 'ic ic-inline')} Panduan</button>`;
+}
+let guideOpener = null;
+let guideHelpKeyword = '';
+function openGuide(topic, opener) {
+  const g = GUIDE_TOPICS[topic];
+  const dlg = $('guideDialog');
+  if (!g || !dlg) return;
+  guideOpener = opener || null;
+  guideHelpKeyword = g.help || '';
+  $('guideTitle').textContent = 'Panduan: ' + g.title;
+  const list = (items, ordered) => `<${ordered ? 'ol' : 'ul'}>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</${ordered ? 'ol' : 'ul'}>`;
+  $('guideBody').innerHTML =
+    `<h4>Untuk apa</h4><p>${esc(g.untuk)}</p>` +
+    `<h4>Syarat</h4>${list(g.syarat, false)}` +
+    `<h4>Langkah</h4>${list(g.langkah, true)}` +
+    `<h4>Kalau gagal</h4>${list(g.gagal, false)}`;
+  $('guideHelpBtn').classList.toggle('hidden', !guideHelpKeyword);
+  if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); }
+  else dlg.setAttribute('open', '');
+  $('guideClose').focus();
+}
+function closeGuide() {
+  const dlg = $('guideDialog');
+  if (dlg && dlg.open) dlg.close();
+  else if (dlg) dlg.removeAttribute('open');
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest ? e.target.closest('[data-guide]') : null;
+  if (b) openGuide(b.dataset.guide, b);
+});
+$('guideClose').onclick = closeGuide;
+$('guideDialog').addEventListener('click', (e) => {
+  const dlg = $('guideDialog');
+  const r = dlg.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeGuide();
+});
+$('guideDialog').addEventListener('close', () => {
+  if (guideOpener && document.contains(guideOpener)) guideOpener.focus();
+  guideOpener = null;
+});
+$('guideHelpBtn').onclick = () => {
+  closeGuide();
+  showView('bantuan');
+  const sec = [...document.querySelectorAll('#tab-bantuan [data-help]')]
+    .find((x) => x.querySelector('summary') && x.querySelector('summary').textContent.includes(guideHelpKeyword));
+  if (sec) { sec.open = true; setTimeout(() => sec.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }
+};
+
 // ---------- Dashboard ----------
 // Kelas ambang meter: '' (biru informasi) | 'warn' (amber) | 'hot' (merah).
 // Normal: warn >= 70%, hot >= 90%. Terbalik (baterai — yang bahaya justru
@@ -1710,7 +1948,7 @@ async function openProcessLog(name) {
   consoleName = name;
   const pr = (typeof lastProcList !== 'undefined' ? lastProcList : []).find((x) => x.name === name);
   consoleAdopted = !!(pr && pr.adopted);
-  $('logTitle').textContent = 'Konsol: ' + name;
+  $('logTitle').innerHTML = 'Konsol: ' + esc(name) + ' ' + guideBtn('konsol');
   // Proses adopsi tidak punya stdin yang bisa dijangkau — katakan
   // jujur di UI dan nonaktifkan baris perintahnya.
   $('consoleInput').disabled = consoleAdopted;
@@ -1898,7 +2136,7 @@ let backupName = null;
 // fmtBytes: pakai helper global di awal file (satu definisi saja).
 async function openBackupsPanel(name) {
   backupName = name;
-  $('backupTitle').textContent = 'Backup Server: ' + name;
+  $('backupTitle').innerHTML = 'Backup Server: ' + esc(name) + ' ' + guideBtn('backup-server');
   $('backupCard').classList.remove('hidden');
   $('backupCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   await renderBackups();
@@ -2166,7 +2404,7 @@ function openEditServer(name) {
   const pr = lastProcList.find((x) => x.name === name);
   if (!pr) return;
   editingName = name;
-  $('procFormTitle').innerHTML = faIcon('pen', 'ic ic-inline') + ' Edit Server: ' + esc(name);
+  $('procFormTitle').innerHTML = faIcon('pen', 'ic ic-inline') + ' Edit Server: ' + esc(name) + ' ' + guideBtn('buat-server');
   $('procName').value = pr.name;
   $('procName').disabled = true;
   $('procCmd').value = JSON.stringify(pr.command);
@@ -2186,7 +2424,7 @@ function openEditServer(name) {
 }
 function closeEditServer() {
   editingName = null;
-  $('procFormTitle').innerHTML = faIcon('plus', 'ic ic-inline') + ' Buat Server';
+  $('procFormTitle').innerHTML = faIcon('plus', 'ic ic-inline') + ' Buat Server ' + guideBtn('buat-server');
   $('procName').disabled = false;
   $('procName').value = '';
   $('procCmd').value = '';

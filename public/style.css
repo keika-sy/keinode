@@ -719,3 +719,18 @@ body.editor-fullscreen-open{overflow:hidden}
   .drawer-item:hover:not(.active){background:rgba(255,201,0,.3)}
   .filerow:hover{background:rgba(255,201,0,.14)}
 }
+
+/* --- Panduan per fitur (v0.26.0): tombol di kepala kartu + dialog --- */
+.card h3,.card h4{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap}
+.guide-btn{margin-left:auto;flex:0 0 auto}
+.guide-row{display:flex;gap:var(--sp-2);flex-wrap:wrap;justify-content:flex-end;margin-bottom:var(--sp-3)}
+.guide-row .guide-btn{margin-left:0}
+.guide-dialog{border:2px solid var(--ink);background:var(--card);color:var(--ink);box-shadow:var(--sh-lg);padding:var(--sp-4);width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 48px);overflow:auto}
+.guide-dialog::backdrop{background:rgba(10,8,5,.55)}
+.guide-dialog[open]{animation:panelIn var(--dur-base) var(--ease-spring) both}
+.guide-head{display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3)}
+.guide-head h3{margin:0;flex:1 1 auto;min-width:0}
+.guide-body h4{margin:var(--sp-4) 0 var(--sp-2)}
+.guide-body ul,.guide-body ol{margin:0 0 var(--sp-3);padding-left:22px}
+.guide-body li{margin-bottom:var(--sp-1)}
+.guide-foot{margin-top:var(--sp-4);margin-bottom:0}

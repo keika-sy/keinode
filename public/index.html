@@ -54,7 +54,7 @@
     </div>
     <div id="statusCards" class="grid"></div>
     <div class="card">
-      <h3><i data-fa="clock" class="ic ic-inline"></i> Riwayat (1 jam terakhir)</h3>
+      <h3><i data-fa="clock" class="ic ic-inline"></i> Riwayat (1 jam terakhir) <button type="button" class="btn small guide-btn" data-guide="riwayat" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
       <div class="hist-block">
         <div class="row"><strong>CPU %</strong><span id="histCpuMeta" class="muted">Memuat…</span></div>
         <svg id="histCpu" class="spark" viewBox="0 0 300 60" preserveAspectRatio="none" aria-label="Grafik CPU"></svg>
@@ -70,7 +70,7 @@
       <p class="muted">Sampel tiap 30 detik, disimpan hingga 24 jam. Titik yang tidak terbaca dikosongkan pada grafik.</p>
     </div>
     <div class="card">
-      <h3><i data-fa="bolt" class="ic ic-inline"></i> Aksi Cepat</h3>
+      <h3><i data-fa="bolt" class="ic ic-inline"></i> Aksi Cepat <button type="button" class="btn small guide-btn" data-guide="aksi-cepat" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
       <div class="row">
         <button id="restartBtn" class="btn danger"><i data-fa="rotate-right" class="ic ic-inline"></i> Jalankan ulang KeiNode</button>
         <span id="restartMsg" class="muted"></span>
@@ -83,7 +83,7 @@
         <span id="wlState" class="muted">Memuat…</span>
       </div>
       <p class="muted">Menahan Android menidurkan Termux; butuh aplikasi Termux:API. Status Wake Lock berdasarkan aksi terakhir karena Android tidak menyediakan status sebenarnya.</p>
-      <h4>Mode LAN</h4>
+      <h4>Mode LAN <button type="button" class="btn small guide-btn" data-guide="mode-lan" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h4>
       <div class="row">
         <button id="lanToggle" class="btn small">Mode LAN: Memuat…</button>
         <span id="lanState" class="muted">Memuat…</span>
@@ -96,7 +96,7 @@
       <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Perangkat lain di WiFi yang sama dapat membuka halaman masuk. Setelah mengubah Mode LAN, jalankan ulang KeiNode, lalu buka alamat yang tampil di perangkat lain.</p>
     </div>
     <div class="card">
-      <h3><i data-fa="note-sticky" class="ic ic-inline"></i> Papan Tempel</h3>
+      <h3><i data-fa="note-sticky" class="ic ic-inline"></i> Papan Tempel <button type="button" class="btn small guide-btn" data-guide="papan-tempel" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
       <p class="muted">Simpan hingga 50 catatan teks dan salin dari perangkat lain yang sudah masuk ke KeiNode yang sama. Jangan simpan password di sini.</p>
       <label>Catatan baru <textarea id="noteText" rows="3" placeholder="Tempel / ketik teks di sini…" maxlength="10000"></textarea></label>
       <button id="noteAdd" class="btn yellow">Simpan Catatan</button>
@@ -111,6 +111,7 @@
       <div class="view-head-text"><h2 class="view-title">Terminal</h2><p class="view-desc">Shell Termux langsung di browser.</p></div>
     </div>
     <div class="card term-card">
+      <div class="guide-row"><button type="button" class="btn small guide-btn" data-guide="terminal" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></div>
       <div id="termWrap" class="term-wrap">
       <div id="termTabs" class="term-tabs" role="tablist" aria-label="Tab terminal"></div>
       <div id="termScreens"></div>
@@ -164,6 +165,7 @@
       <div class="view-head-text"><h2 class="view-title">Berkas</h2><p class="view-desc">Kelola berkas, galeri, dan link berbagi.</p></div>
     </div>
     <div class="card">
+      <div class="guide-row"><button type="button" class="btn small guide-btn" data-guide="berkas" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button><button type="button" class="btn small guide-btn" data-guide="editor" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button><button type="button" class="btn small guide-btn" data-guide="galeri" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></div>
       <div class="row"><strong>Lokasi:</strong> <span id="filePath">/</span>
         <button id="fileUp" class="btn small"><i data-fa="arrow-up" class="ic ic-inline"></i> Naik</button>
         <button id="mkdirBtn" class="btn small"><i data-fa="folder-plus" class="ic ic-inline"></i> Folder Baru</button>
@@ -194,7 +196,7 @@
       </div>
     </div>
     <div id="gitCard" class="card hidden">
-      <h3><i data-fa="code" class="ic ic-inline"></i> Git</h3>
+      <h3><i data-fa="code" class="ic ic-inline"></i> Git <button type="button" class="btn small guide-btn" data-guide="git-berkas" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
       <div id="gitBody"><p class="muted">Memuat…</p></div>
       <div class="row row-after">
         <button id="gitFetchBtn" class="btn small"><i data-fa="rotate-right" class="ic ic-inline"></i> Fetch</button>
@@ -260,7 +262,7 @@
       </div>
     </div>
     <div class="card">
-      <h3><i data-fa="trash" class="ic ic-inline"></i> Tong Sampah</h3>
+      <h3><i data-fa="trash" class="ic ic-inline"></i> Tong Sampah <button type="button" class="btn small guide-btn" data-guide="tong-sampah" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
       <p class="muted">Berkas yang dihapus dari Berkas pindah ke sini dan dapat dipulihkan. Isi berumur lebih dari 30 hari dihapus otomatis.</p>
       <div id="trashList"><p class="muted">Memuat…</p></div>
       <div class="row row-after">
@@ -269,7 +271,7 @@
       </div>
     </div>
     <div class="card">
-      <h3><i data-fa="link" class="ic ic-inline"></i> Link Berbagi</h3>
+      <h3><i data-fa="link" class="ic ic-inline"></i> Link Berbagi <button type="button" class="btn small guide-btn" data-guide="link-berbagi" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
       <div id="sharePanel" class="hidden">
         <p>Bagikan berkas: <strong id="shareTarget"></strong></p>
         <label>Masa berlaku
@@ -312,10 +314,11 @@
       <div class="view-head-text"><h2 class="view-title">Panel Server</h2><p class="view-desc">Kelola server, konsol, backup, jadwal.</p></div>
     </div>
     <div class="card intro-card">
+      <div class="guide-row"><button type="button" class="btn small guide-btn" data-guide="buat-server" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></div>
       <p class="muted">Pantau CPU/RAM, buka konsol, dan buat backup tiap server. <strong>Batas RAM bersifat lunak:</strong> KeiNode memantau dan bereaksi, bukan membatasi secara paksa.</p>
     </div>
     <div class="card">
-      <h3><i data-fa="download" class="ic ic-inline"></i> Buat dari Git atau Template</h3>
+      <h3><i data-fa="download" class="ic ic-inline"></i> Buat dari Git atau Template <button type="button" class="btn small guide-btn" data-guide="git-template" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
       <h4>Clone repositori</h4>
       <label>URL repositori (https publik) <input id="cloneUrl" placeholder="Contoh: https://github.com/pemilik/repo.git" autocomplete="off"></label>
       <label>Nama folder <input id="cloneFolder" placeholder="Contoh: proyekku" autocomplete="off"></label>
@@ -323,7 +326,7 @@
       <div class="row">
         <button id="cloneGo" class="btn yellow"><i data-fa="download" class="ic ic-inline"></i> Clone</button>
       </div>
-      <p class="muted">Clone dangkal (depth 1) dari repositori publik https; butuh internet dan Git terpasang. Folder tujuan harus baru/kosong. Sesudah clone, periksa formulir Buat Server yang terisi otomatis, pasang dependensi bila perlu, lalu Start.</p>
+      <p class="muted">Repositori publik https, folder tujuan baru/kosong. Detailnya di Panduan.</p>
       <h4>Template starter</h4>
       <div class="chiprow" id="starterChips">
         <button class="btn small starter-chip active" data-starter="node">Node.js</button>
@@ -335,7 +338,7 @@
       <div class="row">
         <button id="starterGo" class="btn yellow"><i data-fa="plus" class="ic ic-inline"></i> Buat Template</button>
       </div>
-      <p class="muted">Template membuat folder berisi server contoh sederhana yang membaca variabel <code>PORT</code>; runtime bahasanya harus terpasang dulu di Aplikasi &gt; Runtime. Situs statis diarahkan ke formulir Hosting.</p>
+      <p class="muted">Server contoh membaca variabel <code>PORT</code>; runtime bahasanya harus terpasang dulu.</p>
       <p id="starterMsg"></p>
     </div>
     <div class="card">
@@ -379,16 +382,16 @@
         <button id="procAdd" class="btn yellow">Buat Server</button>
         <button id="procCancelEdit" class="btn hidden">Batalkan perubahan</button>
       </div>
-      <p class="muted">Perintah ditulis sebagai daftar teks JSON: tiap kata terpisah, contoh <code>["node","app.js"]</code>. Dijalankan langsung tanpa shell, jadi pipa (<code>|</code>) dan <code>&amp;&amp;</code> tidak bekerja. Hentikan server sebelum mengubah perintah atau folder kerjanya.</p>
+      <p class="muted">Perintah daftar teks JSON tanpa shell; pipa dan <code>&amp;&amp;</code> tidak bekerja. Lihat Panduan.</p>
     </div>
     <div id="procList"></div>
     <div class="card">
-      <h3><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Insiden Terakhir</h3>
+      <h3><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Insiden Terakhir <button type="button" class="btn small guide-btn" data-guide="insiden" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
       <div id="incidentList"><p class="muted">Memuat…</p></div>
       <p class="muted">Catatan server yang berhenti sendiri atau dijalankan ulang oleh Watchdog.</p>
     </div>
     <div class="card">
-      <h3><i data-fa="calendar-days" class="ic ic-inline"></i> Jadwal Tugas</h3>
+      <h3><i data-fa="calendar-days" class="ic ic-inline"></i> Jadwal Tugas <button type="button" class="btn small guide-btn" data-guide="jadwal" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
       <div id="schedList"><p class="muted">Memuat…</p></div>
       <h4>Tambah Jadwal</h4>
       <label>Nama (opsional) <input id="schedName" placeholder="Contoh: backup malam"></label>
@@ -451,7 +454,7 @@
       <p>KeiNode dapat diakses dari internet dan halaman masuk terbuka publik. Gunakan password kuat. Tunnel <strong>tidak pernah menyala sendiri</strong> dan berhenti bersama KeiNode.</p>
     </div>
     <div class="card">
-      <h3>Cloudflare Tunnel (Quick Tunnel)</h3>
+      <h3>Cloudflare Tunnel (Quick Tunnel) <button type="button" class="btn small guide-btn" data-guide="tunnel-quick" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
       <div class="row"><span class="muted">cloudflared:</span> <span id="tunInstalled">—</span></div>
       <div class="row"><span class="muted">Status:</span> <span id="tunStatus" class="badge">—</span></div>
       <div class="row" id="tunUrlRow"><span class="muted">URL publik:</span>
@@ -474,8 +477,8 @@
       <pre id="tunLogs">Belum ada log.</pre>
     </div>
     <div class="card">
-      <h3><i data-fa="wifi" class="ic ic-inline"></i> Tunnel Mode Token (Hostname Sendiri)</h3>
-      <p class="muted">Untuk domain sendiri, urutannya: 1) buat tunnel di Cloudflare Zero Trust, 2) salin token konektornya dan simpan di sini, 3) nyalakan Mode Token, 4) atur hostname di kartu Rute di bawah. Token tersimpan di <code>config/tunnel.json</code> (izin 0600), tidak pernah ditampilkan lagi, dan diteruskan ke cloudflared lewat environment — bukan baris perintah.</p>
+      <h3><i data-fa="wifi" class="ic ic-inline"></i> Tunnel Mode Token (Hostname Sendiri) <button type="button" class="btn small guide-btn" data-guide="tunnel-token" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
+      <p class="muted">Hostname domain sendiri lewat tunnel Cloudflare milikmu. Urutan dan syaratnya di Panduan.</p>
       <div class="row"><span class="muted">Token konektor:</span> <span id="tunTokenState">—</span></div>
       <div class="row"><span class="muted">Mode berjalan:</span> <span id="tunModeState">—</span></div>
       <label>Token konektor baru <input id="tunConnectorToken" type="password" placeholder="Tempel token dari Cloudflare" autocomplete="off"></label>
@@ -487,8 +490,8 @@
       <p id="tunTokenMsg"></p>
     </div>
     <div class="card">
-      <h3><i data-fa="globe" class="ic ic-inline"></i> Rute Hostname Publik</h3>
-      <p class="muted">Rute mengarahkan hostname domain kamu ke layanan lokal, contoh <code>blog.contoh.com</code> ke port situs/server. Syaratnya: domain terdaftar di Cloudflare, tunnel sudah dibuat, Mode Token di atas berjalan, dan layanan tujuan sedang berjalan. Urutannya: simpan token API terbatas (izin Account Tunnel + Zone DNS), ketuk Muat Tunnel, pilih tunnel, lalu Tambah Rute. Token tersimpan 0600 dan tidak pernah ditampilkan lagi. Port database (3306/5432), panel KeiNode, dan reverse proxy lokal diblokir dari rute publik.</p>
+      <h3><i data-fa="globe" class="ic ic-inline"></i> Rute Hostname Publik <button type="button" class="btn small guide-btn" data-guide="rute" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
+      <p class="muted">Hostname domainmu diarahkan ke situs/server lokal. Syarat dan urutannya di Panduan.</p>
       <div class="row"><span class="muted">Token API:</span> <span id="cfTokenState">—</span></div>
       <label>Token API Cloudflare <input id="cfApiToken" type="password" placeholder="Tempel token API terbatas" autocomplete="off"></label>
       <label>Account ID (opsional) <input id="cfAccountId" placeholder="Kosongkan untuk ditemukan otomatis" autocomplete="off"></label>
@@ -516,9 +519,9 @@
       <p id="cfMsg"></p>
     </div>
     <div class="card">
-      <h3><i data-fa="server" class="ic ic-inline"></i> Reverse Proxy Hostname Lokal</h3>
-      <p class="muted">Satu port pintu masuk meneruskan permintaan berdasarkan hostname ke situs/server lokal. <strong>Di HP ini pakai nama berakhiran <code>.localhost</code></strong>, contoh <code>blogku.localhost</code> ke port 8100, lalu buka <code>http://blogku.localhost:8090/</code> — Chrome otomatis mengarahkannya ke HP ini tanpa DNS.</p>
-      <p class="muted">Nama khusus lain seperti <code>.local</code> atau <code>.locale</code> butuh DNS/hosts yang mengarah ke HP ini; tanpa itu browser menjawab NXDOMAIN dan permintaan tidak pernah sampai ke proxy. Layanan tujuan juga harus sedang berjalan — tujuan yang mati membuat proxy menjawab 502, hostname tidak dikenal menjawab 404. Secara bawaan hanya mendengarkan 127.0.0.1; mode LAN membukanya ke WiFi yang sama.</p>
+      <h3><i data-fa="server" class="ic ic-inline"></i> Reverse Proxy Hostname Lokal <button type="button" class="btn small guide-btn" data-guide="proxy" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
+      <p class="muted">Satu port pintu masuk meneruskan berdasarkan hostname. Di HP ini pakai nama <code>.localhost</code>; detailnya di Panduan.</p>
+      <p class="muted">Nama khusus butuh DNS/hosts; tujuan mati menjawab 502.</p>
       <div class="row"><span class="muted">Status:</span> <span id="proxyStatus" class="badge">—</span> <span id="proxyBound" class="muted"></span></div>
       <label>Port proxy <input id="proxyPort" type="number" min="1024" max="65535" step="1" inputmode="numeric" autocomplete="off"></label>
       <label class="checkrow"><input id="proxyLan" type="checkbox"> Dengarkan juga di LAN (0.0.0.0) — perangkat WiFi yang sama dapat membuka hostname lokal ini</label>
@@ -548,13 +551,13 @@
       <div class="view-head-action"><button id="appsRefresh" class="btn small yellow"><i data-fa="rotate-right" class="ic ic-inline"></i> Muat Ulang Status</button></div>
     </div>
     <div class="card">
-      <h3><i data-fa="terminal" class="ic ic-inline"></i> Runtime</h3>
-      <p class="muted">Bahasa pemrograman untuk menjalankan server kamu, dipasang lewat paket Termux. Pasang runtime dulu sebelum membuat server berbahasa itu; memasang runtime tidak menyalakan layanan apa pun. Satu versi per runtime; pemasangan dapat berlangsung beberapa menit dan memakai data. PHP di sini hanya runtime-nya — Hosting tetap hanya situs statis.</p>
+      <h3><i data-fa="terminal" class="ic ic-inline"></i> Runtime <button type="button" class="btn small guide-btn" data-guide="runtime" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
+      <p class="muted">Pasang runtime dulu sebelum membuat server berbahasa itu. PHP di sini hanya runtime-nya — Hosting tetap hanya situs statis.</p>
       <div id="runtimeList"><p class="muted">Memuat…</p></div>
     </div>
     <div class="card">
-      <h3><i data-fa="hard-drive" class="ic ic-inline"></i> Database</h3>
-      <p class="muted">Urutannya: Pasang, Siapkan Data (sekali), Start, lalu Buat Database. MariaDB dan PostgreSQL berjalan sebagai proses terkelola yang hanya mendengarkan 127.0.0.1, jadi hanya aplikasi di HP ini yang dapat menyambung. SQLite berupa berkas di folder utama. Database server berat untuk RAM dan baterai — nyalakan hanya saat dibutuhkan, Stop bila selesai.</p>
+      <h3><i data-fa="hard-drive" class="ic ic-inline"></i> Database <button type="button" class="btn small guide-btn" data-guide="database" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
+      <p class="muted">Urutannya: Pasang, Siapkan Data (sekali), Start, lalu Buat Database. Hanya aplikasi di HP ini yang dapat menyambung.</p>
       <div id="databaseList"><p class="muted">Memuat…</p></div>
       <h4>SQLite</h4>
       <p class="muted">Berkas .db/.sqlite/.sqlite3 yang ditemukan di folder utama (maksimal 100).</p>
@@ -563,6 +566,7 @@
       <div class="row"><button id="sqliteCreate" class="btn small yellow"><i data-fa="plus" class="ic ic-inline"></i> Buat Berkas SQLite</button></div>
       <p class="muted">Backup Lengkap memuat dump SQL database yang sedang berjalan; database yang mati dilewati dengan catatan. Pemulihan dump dilakukan manual lewat Terminal.</p>
     </div>
+    <div class="guide-row"><button type="button" class="btn small guide-btn" data-guide="katalog" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></div>
     <div id="appList" class="grid"></div>
   </section>
 
@@ -572,7 +576,7 @@
       <div class="view-head-text"><h2 class="view-title">Hosting</h2><p class="view-desc">Situs statis dengan port sendiri.</p></div>
     </div>
     <div class="card">
-      <h3><i data-fa="plus" class="ic ic-inline"></i> Situs Baru</h3>
+      <h3><i data-fa="plus" class="ic ic-inline"></i> Situs Baru <button type="button" class="btn small guide-btn" data-guide="hosting" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
       <p class="muted">Hanya <strong>situs statis</strong> HTML/CSS/JS. PHP dan server-side lain tidak didukung.</p>
       <label>Nama situs <input id="siteName" placeholder="Contoh: Blogku" maxlength="60"></label>
       <label>Folder situs (di dalam folder utama Berkas)
@@ -594,6 +598,7 @@
     </div>
     <div class="card">
       <div class="row">
+        <button type="button" class="btn small guide-btn" data-guide="log" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button>
         <button class="btn small logsrc active" data-source="server">Server</button>
         <button class="btn small logsrc" data-source="tunnel">Tunnel</button>
         <button class="btn small logsrc" data-source="incidents">Insiden</button>
@@ -624,14 +629,14 @@
       <div class="view-head-text"><h2 class="view-title">Pengaturan</h2><p class="view-desc">Akun, data, backup, sesi.</p></div>
     </div>
     <div class="card">
-      <h3><i data-fa="user" class="ic ic-inline"></i> Akun</h3>
+      <h3><i data-fa="user" class="ic ic-inline"></i> Akun <button type="button" class="btn small guide-btn" data-guide="akun" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
       <p>Masuk sebagai: <strong id="setUserName">—</strong></p>
       <h4>Ganti Password</h4>
       <label>Password saat ini <input id="cpCurrent" type="password" autocomplete="current-password"></label>
       <label>Password baru (minimal 8 karakter) <input id="cpNew" type="password" autocomplete="new-password"></label>
       <button id="cpBtn" class="btn yellow">Ganti Password</button>
       <p id="cpMsg"></p>
-      <h4>Verifikasi Dua Langkah (TOTP)</h4>
+      <h4>Verifikasi Dua Langkah (TOTP) <button type="button" class="btn small guide-btn" data-guide="totp" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h4>
       <p id="totpState" class="muted">Memuat…</p>
       <p class="muted">Sesudah aktif, masuk memerlukan password + kode 6 digit dari aplikasi autentikator. Tidak ada kode cadangan — bila autentikator hilang, akun harus dibuat ulang dari Termux.</p>
       <div id="totpSetupBox" class="hidden">
@@ -655,7 +660,7 @@
     <div class="card">
       <h3><i data-fa="server" class="ic ic-inline"></i> Server</h3>
       <p id="setSysInfo" class="muted">Memuat…</p>
-      <h4>Mode LAN</h4>
+      <h4>Mode LAN <button type="button" class="btn small guide-btn" data-guide="mode-lan" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h4>
       <div class="row">
         <button id="setLanToggle" class="btn small">Mode LAN: Memuat…</button>
         <span id="setLanState" class="muted">Memuat…</span>
@@ -666,7 +671,7 @@
         <button id="setLanCopy" class="btn small">Salin alamat</button>
       </div>
       <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Perangkat lain di WiFi yang sama dapat membuka halaman masuk. Perubahan berlaku setelah KeiNode dijalankan ulang.</p>
-      <h4>Cek Kesehatan Layanan</h4>
+      <h4>Cek Kesehatan Layanan <button type="button" class="btn small guide-btn" data-guide="kesehatan" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h4>
       <label>Interval cek kesehatan
         <select id="healthIntervalSel">
           <option value="0">Mati</option>
@@ -676,14 +681,14 @@
           <option value="300">5 menit</option>
         </select>
       </label>
-      <p class="muted">Server dan situs yang berjalan diperiksa lewat alamat lokalnya; server tanpa port yang diketahui (variabel <code>PORT</code> atau argumen <code>--port</code>) tidak ikut diperiksa. Badge Bermasalah berarti layanan tidak menjawab sehat — periksa log konsolnya. Tombol Cek sekarang di kartu tetap bisa dipakai saat interval mati.</p>
-      <h4>Notifikasi Termux</h4>
+      <p class="muted">Badge Bermasalah berarti layanan tidak menjawab sehat. Detailnya di Panduan.</p>
+      <h4>Notifikasi Termux <button type="button" class="btn small guide-btn" data-guide="notifikasi" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h4>
       <div class="row">
         <button id="notifyToggle" class="btn small">Notifikasi: Memuat…</button>
         <span id="notifyState" class="muted">Memuat…</span>
       </div>
-      <p class="muted">Kejadian penting (server berhenti, Watchdog, backup, layanan bermasalah/sehat lagi) dikirim sebagai notifikasi Android. Syaratnya aplikasi Termux:API terpasang dan izin notifikasinya diberikan; bila tidak terdeteksi, tidak ada yang dikirim.</p>
-      <h4>Rotasi Log</h4>
+      <p class="muted">Butuh Termux:API dan izin notifikasinya diberikan. Detailnya di Panduan.</p>
+      <h4>Rotasi Log <button type="button" class="btn small guide-btn" data-guide="rotasi-log" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h4>
       <label>Batas ukuran berkas log
         <select id="logMaxSel">
           <option value="0">Mati</option>
@@ -693,12 +698,12 @@
           <option value="10">10 MB</option>
         </select>
       </label>
-      <p class="muted">Berkas log (server, pemasangan aplikasi/runtime/database) yang melewati batas diputar menjadi satu arsip <code>.1</code>; arsip lama ditimpa, jadi log yang lebih tua dari itu hilang. Log konsol server adalah buffer memori 200 baris dan tidak ikut dirotasi.</p>
+      <p class="muted">Log melewati batas diputar menjadi satu arsip <code>.1</code>. Detailnya di Panduan.</p>
     </div>
     <div class="card">
-      <h3><i data-fa="terminal" class="ic ic-inline"></i> SSH Server</h3>
+      <h3><i data-fa="terminal" class="ic ic-inline"></i> SSH Server <button type="button" class="btn small guide-btn" data-guide="ssh" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
       <p id="sshState" class="muted">Memuat…</p>
-      <p class="muted">Syaratnya paket OpenSSH terpasang di Termux (<code>pkg install openssh</code>) dan kunci host sudah dibuat sekali (<code>ssh-keygen -A</code>). Sesudah Start, perangkat lain menyambung dengan <code>ssh -p PORT nama-pengguna-termux@alamat-IP-HP</code>.</p>
+      <p class="muted">Syarat dan contoh sambungnya di Panduan. Matikan bila tidak dipakai.</p>
       <div class="row">
         <button id="sshStartBtn" class="btn small yellow">Start SSH</button>
         <button id="sshStopBtn" class="btn small">Stop SSH</button>
@@ -714,10 +719,11 @@
       <p id="sshMsg"></p>
     </div>
     <div class="card">
-      <h3><i data-fa="download" class="ic ic-inline"></i> Pembaruan &amp; Diagnostik</h3>
+      <h3><i data-fa="download" class="ic ic-inline"></i> Pembaruan &amp; Diagnostik <button type="button" class="btn small guide-btn" data-guide="pembaruan" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
       <p id="updateState" class="muted">Memuat…</p>
       <div class="row">
         <button id="updateCheckBtn" class="btn small yellow">Periksa Pembaruan</button>
+        <button type="button" class="btn small guide-btn" data-guide="diagnostik" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button>
         <a id="diagnosticsBtn" class="btn small" href="/api/diagnostics/download"><i data-fa="download" class="ic ic-inline"></i> Unduh Diagnostik</a>
       </div>
       <p class="muted">Periksa Pembaruan bertanya ke GitHub Releases; repositori KeiNode bersifat privat, jadi hasil jujurnya mungkin “tidak dapat diperiksa” — itu bukan berarti sudah versi terbaru. Tidak ada pemasangan otomatis.</p>
@@ -726,7 +732,7 @@
       <div id="changelogList"><p class="muted">Memuat…</p></div>
     </div>
     <div class="card">
-      <h3><i data-fa="hard-drive" class="ic ic-inline"></i> Data</h3>
+      <h3><i data-fa="hard-drive" class="ic ic-inline"></i> Data <button type="button" class="btn small guide-btn" data-guide="backup-data" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
       <div class="row">
         <a id="exportBtn" class="btn yellow" href="/api/settings/export"><i data-fa="download" class="ic ic-inline"></i> Ekspor Backup (JSON)</a>
       </div>
@@ -755,7 +761,7 @@
       <p id="dataMsg"></p>
     </div>
     <div class="card">
-      <h3><i data-fa="right-from-bracket" class="ic ic-inline"></i> Sesi Aktif</h3>
+      <h3><i data-fa="right-from-bracket" class="ic ic-inline"></i> Sesi Aktif <button type="button" class="btn small guide-btn" data-guide="sesi" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
       <div id="sessionList"><p class="muted">Memuat…</p></div>
       <div class="row row-after">
         <button id="revokeOthersBtn" class="btn small">Cabut semua sesi lain</button>
@@ -1026,6 +1032,18 @@ rm config/auth.json
     </div>
   </aside>
 </main>
+
+<!-- Dialog panduan per fitur (v0.26.0): diisi app.js dari GUIDE_TOPICS -->
+<dialog id="guideDialog" class="guide-dialog" aria-labelledby="guideTitle">
+  <div class="guide-head">
+    <h3 id="guideTitle">Panduan</h3>
+    <button id="guideClose" class="btn small" type="button">Tutup</button>
+  </div>
+  <div id="guideBody" class="guide-body"></div>
+  <div class="row guide-foot">
+    <button id="guideHelpBtn" class="btn small yellow" type="button">Buka di Bantuan</button>
+  </div>
+</dialog>
 <!-- Toast: wadah notifikasi kecil pengganti alert() (diisi app.js: toast()) -->
 <div id="toastBox" class="toast-box" aria-live="polite"></div>
 <script src="vendor/xterm.min.js"></script>
