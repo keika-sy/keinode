@@ -2833,12 +2833,199 @@ async function loadRuntimes() {
   }
 }
 
+// ---------- Database (v0.23.0) ----------
+const databasePollers = {};
+function stopDatabasePoll(id) {
+  if (databasePollers[id]) { clearInterval(databasePollers[id]); delete databasePollers[id]; }
+}
+function startDatabasePoll(id) {
+  stopDatabasePoll(id);
+  databasePollers[id] = setInterval(async () => {
+    if ($('tab-apps').classList.contains('hidden')) { stopDatabasePoll(id); return; }
+    try {
+      const s = await api('/api/databases/job?engine=' + encodeURIComponent(id));
+      const pre = document.querySelector(`[data-database-log="${id}"]`);
+      if (pre) { pre.textContent = (s.logTail || []).join('\n'); pre.scrollTop = pre.scrollHeight; }
+      if (s.state !== 'running') {
+        stopDatabasePoll(id);
+        toast(s.state === 'failed' ? 'Pekerjaan database gagal — lihat log' : 'Database siap', s.state === 'failed' ? 'error' : 'success');
+        loadDatabases();
+      }
+    } catch { /* polling gagal sesaat — coba lagi siklus berikut */ }
+  }, 2000);
+}
+async function loadDatabaseList(engine, box) {
+  try {
+    const d = await api('/api/databases/list?engine=' + encodeURIComponent(engine));
+    const userDbs = (d.databases || []).filter((x) => !x.system);
+    box.innerHTML = userDbs.length ? userDbs.map((x) => `
+      <div class="filerow">
+        <span class="name">${esc(x.name)}</span>
+        <div class="filemeta">
+          <span class="muted">Database pengguna</span>
+          <span class="fileactions"><button class="btn small danger" data-db-drop="${esc(engine)}" data-db-name="${esc(x.name)}">${faIcon('trash', 'ic ic-inline')} Hapus</button></span>
+        </div>
+      </div>`).join('')
+      : '<p class="muted">Belum ada database pengguna. Buat lewat formulir di bawah.</p>';
+    box.querySelectorAll('[data-db-drop]').forEach((b) => b.onclick = async () => {
+      const name = b.dataset.dbName;
+      const confirmName = prompt(`Hapus database "${name}" beserta seluruh isinya? Ketik ulang nama database untuk mengonfirmasi:`);
+      if (confirmName === null) return;
+      const dropUser = confirm('Sekalian hapus pengguna dengan nama yang sama bila ada?');
+      try {
+        await api('/api/databases/drop', { method: 'POST', body: JSON.stringify({ engine: b.dataset.dbDrop, name, confirmName, username: name, dropUser }) });
+        toast('Database dihapus', 'success');
+      } catch (e) { toast(e.message, 'error'); }
+      loadDatabases();
+    });
+  } catch (e) {
+    box.innerHTML = `<p class="error">${esc(e.message)}</p>`;
+  }
+}
+async function loadDatabases() {
+  const box = $('databaseList');
+  if (!box) return;
+  // Jangan render ulang saat pemilik mengetik di formulir buat database
+  // atau sedang membaca password sekali-tampil.
+  const ae = document.activeElement;
+  if (ae && box.contains(ae) && (ae.tagName === 'INPUT')) return;
+  try {
+    const engines = await api('/api/databases');
+    box.innerHTML = engines.filter((e) => e.port).map((e) => {
+      const job = e.job || {};
+      const busy = job.state === 'running';
+      const stateBadge = e.running
+        ? '<span class="badge running">Berjalan</span>'
+        : e.external ? '<span class="badge installing">Port dipakai proses lain</span>'
+        : e.installed ? '<span class="badge stopped">Berhenti</span>'
+        : '<span class="badge not-installed">Belum terpasang</span>';
+      return `<div class="filerow">
+        <span class="name">${esc(e.name)} ${stateBadge}</span>
+        <div class="filemeta">
+          <span class="muted">${e.installed ? 'Versi ' + esc(e.version || '?') : 'Paket Termux: ' + esc(e.pkg)} · port ${e.port} (127.0.0.1 saja) · data ${e.initialized ? 'sudah disiapkan' : 'belum disiapkan'}</span>
+          <span class="fileactions">
+            <button class="btn small ${e.installed ? '' : 'yellow'}" data-db-install="${esc(e.id)}" ${busy ? 'disabled' : ''}>${faIcon('download', 'ic ic-inline')} ${busy && job.kind === 'install' ? 'Memasang…' : e.installed ? 'Perbarui' : 'Pasang'}</button>
+            ${e.installed && !e.initialized ? `<button class="btn small yellow" data-db-init="${esc(e.id)}" ${busy ? 'disabled' : ''}>${busy && job.kind === 'init' ? 'Menyiapkan…' : 'Siapkan Data'}</button>` : ''}
+            ${e.initialized && !e.running ? `<button class="btn small yellow" data-db-start="${esc(e.id)}" ${busy || e.external ? 'disabled' : ''}>${faIcon('play', 'ic ic-inline')} Start</button>` : ''}
+            ${e.running ? `<button class="btn small" data-db-stop="${esc(e.id)}">${faIcon('stop', 'ic ic-inline')} Stop</button>` : ''}
+          </span>
+        </div>
+        ${busy || job.state === 'failed' ? `<pre class="install-log" data-database-log="${esc(e.id)}">${esc((job.logTail || []).join('\n'))}</pre>` : ''}
+        ${job.state === 'failed' && job.error ? `<p class="error">${esc(job.error)}</p>` : ''}
+        ${e.external ? '<p class="muted">Port menjawab tetapi bukan proses KeiNode — panel tidak mengambil alih database itu.</p>' : ''}
+        ${e.running ? `
+        <div data-db-dbs="${esc(e.id)}"><p class="muted">Memuat database…</p></div>
+        <label>Nama database baru <input data-db-newname="${esc(e.id)}" placeholder="Contoh: toko" autocomplete="off"></label>
+        <label>Nama pengguna <input data-db-newuser="${esc(e.id)}" placeholder="Kosongkan untuk sama dengan nama database" autocomplete="off"></label>
+        <div class="row"><button class="btn small yellow" data-db-create="${esc(e.id)}">${faIcon('plus', 'ic ic-inline')} Buat Database</button></div>
+        <div data-db-created="${esc(e.id)}"></div>` : ''}
+      </div>`;
+    }).join('');
+    box.querySelectorAll('[data-db-install]').forEach((b) => b.onclick = async () => {
+      if (!confirm('Pasang/perbarui database ini lewat paket Termux? Unduhannya besar dan dapat berlangsung beberapa menit.')) return;
+      try { await api('/api/databases/install', { method: 'POST', body: JSON.stringify({ engine: b.dataset.dbInstall }) }); toast('Pemasangan database dimulai', 'success'); }
+      catch (err) { toast(err.message, 'error'); }
+      loadDatabases();
+    });
+    box.querySelectorAll('[data-db-init]').forEach((b) => b.onclick = async () => {
+      if (!confirm('Siapkan folder data database ini di data/databases/? Hanya dilakukan sekali.')) return;
+      try { await api('/api/databases/init', { method: 'POST', body: JSON.stringify({ engine: b.dataset.dbInit }) }); toast('Menyiapkan data database', 'success'); }
+      catch (err) { toast(err.message, 'error'); }
+      loadDatabases();
+    });
+    box.querySelectorAll('[data-db-start]').forEach((b) => b.onclick = async () => {
+      b.disabled = true;
+      try { await api('/api/databases/start', { method: 'POST', body: JSON.stringify({ engine: b.dataset.dbStart }) }); toast('Database berjalan', 'success'); }
+      catch (err) { toast(err.message, 'error'); }
+      loadDatabases();
+    });
+    box.querySelectorAll('[data-db-stop]').forEach((b) => b.onclick = async () => {
+      try { await api('/api/databases/stop', { method: 'POST', body: JSON.stringify({ engine: b.dataset.dbStop }) }); toast('Database dihentikan', 'success'); }
+      catch (err) { toast(err.message, 'error'); }
+      loadDatabases();
+    });
+    box.querySelectorAll('[data-db-create]').forEach((b) => b.onclick = async () => {
+      const engine = b.dataset.dbCreate;
+      const name = box.querySelector(`[data-db-newname="${engine}"]`).value.trim();
+      const username = box.querySelector(`[data-db-newuser="${engine}"]`).value.trim();
+      if (!name) { toast('Nama database wajib diisi', 'error'); return; }
+      try {
+        const d = await api('/api/databases/create', { method: 'POST', body: JSON.stringify({ engine, name, username: username || undefined }) });
+        const out = box.querySelector(`[data-db-created="${engine}"]`);
+        // Password hanya tampil di sini, sekali. Tidak disimpan di mana pun.
+        out.innerHTML = `<div class="warnbox">
+          <strong>Database "${esc(d.database)}" dibuat — simpan sekarang, password hanya ditampilkan sekali.</strong>
+          <p>Pengguna: <code>${esc(d.username)}</code><br>Password: <code>${esc(d.password)}</code><br>URL koneksi: <code>${esc(d.connectionUrl)}</code></p>
+          <div class="row"><button class="btn small yellow" data-db-copyurl>${faIcon('copy', 'ic ic-inline')} Salin URL Koneksi</button></div>
+        </div>`;
+        out.querySelector('[data-db-copyurl]').onclick = async () => {
+          try { await navigator.clipboard.writeText(d.connectionUrl); }
+          catch { await copyTextFallback(d.connectionUrl); }
+          toast('URL koneksi tersalin', 'success');
+        };
+        toast('Database dibuat', 'success');
+        const listBox = box.querySelector(`[data-db-dbs="${engine}"]`);
+        if (listBox) loadDatabaseList(engine, listBox);
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    engines.forEach((e) => {
+      if (e.job && e.job.state === 'running') startDatabasePoll(e.id);
+      if (e.running) {
+        const listBox = box.querySelector(`[data-db-dbs="${e.id}"]`);
+        if (listBox) loadDatabaseList(e.id, listBox);
+      }
+    });
+  } catch (e) {
+    box.innerHTML = '<p class="muted">Status database tidak termuat.</p>';
+  }
+  loadSqlite();
+}
+async function loadSqlite() {
+  const box = $('sqliteList');
+  if (!box) return;
+  try {
+    const d = await api('/api/databases/sqlite');
+    box.innerHTML = (d.files || []).length ? d.files.map((f) => `
+      <div class="filerow">
+        <span class="name">${esc(f.path)}</span>
+        <div class="filemeta">
+          <span class="muted">${fmtBytes(f.size)}</span>
+          <span class="fileactions"><button class="btn small" data-sqlite-tables="${esc(f.path)}">${faIcon('list-ul', 'ic ic-inline')} Tabel</button></span>
+        </div>
+        <div data-sqlite-out="${esc(f.path)}"></div>
+      </div>`).join('') + (d.truncated ? '<p class="muted">Daftar dibatasi — sebagian berkas mungkin tidak tampil.</p>' : '')
+      : '<p class="muted">Belum ada berkas SQLite ditemukan.</p>';
+    box.querySelectorAll('[data-sqlite-tables]').forEach((b) => b.onclick = async () => {
+      const out = box.querySelector(`[data-sqlite-out="${CSS.escape(b.dataset.sqliteTables)}"]`);
+      try {
+        const t = await api('/api/databases/sqlite/tables?path=' + encodeURIComponent(b.dataset.sqliteTables));
+        out.innerHTML = t.tables === null
+          ? `<p class="muted">${esc(t.note || 'Tabel tidak dapat dibaca.')}</p>`
+          : t.tables.length ? `<p class="muted">Tabel: ${t.tables.map(esc).join(', ')}</p>` : '<p class="muted">Belum ada tabel.</p>';
+      } catch (err) { out.innerHTML = `<p class="error">${esc(err.message)}</p>`; }
+    });
+  } catch (e) {
+    box.innerHTML = '<p class="muted">Daftar SQLite tidak termuat.</p>';
+  }
+}
+$('sqliteCreate').onclick = async () => {
+  const p = $('sqliteNewPath').value.trim();
+  if (!p) { toast('Lokasi berkas SQLite wajib diisi', 'error'); return; }
+  try {
+    await api('/api/databases/sqlite/create', { method: 'POST', body: JSON.stringify({ path: p }) });
+    $('sqliteNewPath').value = '';
+    toast('Berkas SQLite dibuat', 'success');
+    loadSqlite();
+  } catch (e) { toast(e.message, 'error'); }
+};
+
 async function loadApps() {
   // Jangan render ulang saat pemilik sedang mengetik password di form
   // install — innerHTML baru akan menghapus ketikannya.
   const ae = document.activeElement;
   if (ae && ae.type === 'password' && $('appList').contains(ae)) return;
   loadRuntimes();
+  loadDatabases();
   const apps = await api('/api/apps');
   $('appList').innerHTML = apps.map((a) => {
     const label = APP_STATUS_LABEL[a.status] || 'Tidak diketahui';

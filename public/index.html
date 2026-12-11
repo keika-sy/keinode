@@ -485,6 +485,17 @@
       <p class="muted">Bahasa pemrograman yang tersedia untuk server kamu, dipasang lewat paket Termux. Satu versi per runtime; pemasangan dapat berlangsung beberapa menit dan memakai data.</p>
       <div id="runtimeList"><p class="muted">Memuat…</p></div>
     </div>
+    <div class="card">
+      <h3><i data-fa="hard-drive" class="ic ic-inline"></i> Database</h3>
+      <p class="muted">MariaDB dan PostgreSQL berjalan sebagai proses terkelola yang hanya mendengarkan 127.0.0.1; SQLite berupa berkas di folder utama. Database server berat untuk RAM dan baterai — nyalakan hanya saat dibutuhkan.</p>
+      <div id="databaseList"><p class="muted">Memuat…</p></div>
+      <h4>SQLite</h4>
+      <p class="muted">Berkas .db/.sqlite/.sqlite3 yang ditemukan di folder utama (maksimal 100).</p>
+      <div id="sqliteList"><p class="muted">Memuat…</p></div>
+      <label>Berkas SQLite baru <input id="sqliteNewPath" placeholder="Contoh: data/toko.db" autocomplete="off"></label>
+      <div class="row"><button id="sqliteCreate" class="btn small yellow"><i data-fa="plus" class="ic ic-inline"></i> Buat Berkas SQLite</button></div>
+      <p class="muted">Backup Lengkap memuat dump SQL database yang sedang berjalan; database yang mati dilewati dengan catatan. Pemulihan dump dilakukan manual lewat Terminal.</p>
+    </div>
     <div id="appList" class="grid"></div>
   </section>
 
@@ -738,6 +749,8 @@
         </ul>
         <p><strong>Immich tidak tersedia</strong> karena memerlukan Docker dan ekstensi database khusus. Aplikasi berhenti bersama KeiNode. <em>Hapus aplikasi</em> menghapus folder beserta datanya dan tidak dapat dibatalkan.</p>
         <p><strong>Runtime:</strong> bagian Runtime di atas daftar aplikasi menunjukkan Node.js, PHP, Python, dan Go yang terdeteksi beserta versinya. Tombol <em>Pasang</em>/<em>Perbarui</em> memasangnya lewat paket Termux dengan log langsung; pemasangan dapat berlangsung beberapa menit dan memakai data. Paket Termux menyediakan satu versi per runtime — KeiNode tidak mengganti versi bawaan. Versi Node lain dari nvm (bila kamu memasangnya sendiri) ditampilkan apa adanya; beralih versi tetap lewat Terminal.</p>
+        <p><strong>Database:</strong> MariaDB (port 3306) dan PostgreSQL (port 5432) dipasang lewat paket Termux, datanya disiapkan sekali ke <code>data/databases/</code>, lalu dinyalakan sebagai proses terkelola yang hanya mendengarkan 127.0.0.1 — tidak terbuka ke LAN/internet. Koneksi TCP wajib password; admin panel memakai socket lokal. Buat database dari panel untuk mendapat pengguna + password acak yang <strong>hanya ditampilkan sekali</strong> beserta URL koneksi yang bisa disalin. Menghapus database meminta ketik ulang namanya. Database server berat untuk RAM dan baterai. SQLite tidak punya server: panel mendaftar berkas .db/.sqlite di folder utama, dapat membuat berkas baru, dan menampilkan daftar tabelnya bila paket sqlite terpasang.</p>
+        <p><strong>Backup database:</strong> sebelum Backup Lengkap dibuat, database yang sedang berjalan di-dump ke <code>data/databases/dumps/</code> dan ikut masuk ZIP; yang mati dilewati dengan catatan di <code>dumps/status.json</code>. Data mentah mesin tidak ikut backup. Pemulihan bersifat manual: impor berkas dump lewat Terminal (mis. <code>mariadb</code>/<code>psql</code>), dan pengguna MariaDB dibuat ulang lewat panel.</p>
       </div>
     </details>
 

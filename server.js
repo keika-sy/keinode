@@ -27,6 +27,7 @@ const { createHealth } = require('./lib/health');
 const { createGit } = require('./lib/git');
 const { createRuntimes } = require('./lib/runtime');
 const { createStarter } = require('./lib/starter');
+const { createDatabases } = require('./lib/databases');
 const { createNotifier } = require('./lib/notify');
 const { archiveKind, archiveBaseName, extractArchive, MAX_ARCHIVE_BYTES } = require('./lib/archive');
 const { spawn, execFile } = require('child_process');
@@ -122,6 +123,10 @@ const git = createGit(files);
 // Proyek starter (v0.22.0): clone https + template Node/Python/Go/statis.
 const runtimes = createRuntimes({ dataDir: DATA_DIR, homeDir: process.env.HOME || ROOT_DIR });
 const starter = createStarter(files);
+// Manajer database (v0.23.0): MariaDB/PostgreSQL sebagai proses
+// terkelola loopback + SQLite berkas di jail. Dump SQL disegarkan
+// sebelum Backup Lengkap dibuat (lihat rute backup di bawah).
+const databases = createDatabases({ dataDir: DATA_DIR, files, processes });
 
 // Backup tersimpan per server (Panel Server v0.14.0, lib/serverbackups.js).
 // collectZipEntries adalah deklarasi fungsi (hoisted) yang didefinisikan
@@ -146,7 +151,8 @@ const sites = createSites(DATA_DIR, {
 function healthTargets() {
   const targets = [];
   for (const d of processes.list()) {
-    if (d.name.startsWith('hosting-') || !d.port) continue;
+    // Proses database bukan layanan HTTP — jangan diprobe cek kesehatan.
+    if (d.name.startsWith('hosting-') || d.name.startsWith('db-') || !d.port) continue;
     targets.push({ key: `server:${d.name}`, kind: 'server', name: d.name, port: d.port, running: d.status === 'running' });
   }
   for (const s of sites.list()) {
@@ -174,7 +180,7 @@ health.start();
 // backup dibuat bila belum ada sama sekali atau yang terbaru sudah lebih
 // tua dari intervalnya. File disimpan di data/backups/, retensi 7 terbaru.
 let autoBackupBusy = false;
-function maybeAutoBackup() {
+async function maybeAutoBackup() {
   if (autoBackupBusy) return;
   let sched;
   try { sched = settings.get().backupSchedule; } catch { return; }
@@ -184,6 +190,9 @@ function maybeAutoBackup() {
   if (last && Date.now() - last.getTime() < intervalMs) return;
   autoBackupBusy = true;
   try {
+    // Dump database disegarkan dulu; kegagalan dump dicatat di
+    // dumps/status.json dan tidak membatalkan backup itu sendiri.
+    try { await databases.refreshDumps(); } catch (e) { console.log(`[backup] dump database gagal disegarkan: ${e.message}`); }
     const name = backupSvc.runAutoBackup();
     console.log(`[backup] backup otomatis (${sched}) dibuat: ${name}`);
     notifier.notify('backup-auto-ok', 'Backup otomatis selesai dibuat.');
@@ -501,6 +510,9 @@ const server = http.createServer(async (req, res) => {
       // Unduh: ZIP dirakit ke file temp lalu di-stream (tidak ditahan di
       // memori sebagai respons), file temp dihapus saat koneksi tutup.
       if (p === '/api/backup/download' && req.method === 'GET') {
+        // Segarkan dump database dulu supaya ZIP memuat dump terbaru;
+        // mesin yang mati dilewati dengan catatan di dumps/status.json.
+        try { await databases.refreshDumps(); } catch (e) { console.log(`[backup] dump database gagal disegarkan: ${e.message}`); }
         const tmpFile = path.join(DATA_DIR, `.backup-dl-${process.pid}.zip`);
         backupSvc.writeBackupZip(tmpFile);
         const st = fs.statSync(tmpFile);
@@ -616,6 +628,57 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/projects/template' && req.method === 'POST') {
         const b = await readJson(req);
         try { return sendJson(res, 201, starter.createTemplate(b)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+
+      // --- Manajer database (v0.23.0): MariaDB/PostgreSQL/SQLite ---
+      if (p === '/api/databases' && req.method === 'GET') return sendJson(res, 200, await databases.status());
+      if (p === '/api/databases/install' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 202, databases.startInstall(b.engine)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/databases/init' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 202, databases.startInit(b.engine)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/databases/job' && req.method === 'GET') {
+        try { return sendJson(res, 200, databases.jobStatus(url.searchParams.get('engine') || '')); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/databases/start' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, await databases.start(b.engine)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/databases/stop' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, await databases.stop(b.engine)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/databases/list' && req.method === 'GET') {
+        try { return sendJson(res, 200, { databases: await databases.listDatabases(url.searchParams.get('engine') || '') }); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/databases/create' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 201, await databases.createDatabase(b.engine, b)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/databases/drop' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, await databases.dropDatabase(b.engine, b)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/databases/sqlite' && req.method === 'GET') return sendJson(res, 200, databases.scanSqlite());
+      if (p === '/api/databases/sqlite/create' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 201, await databases.createSqlite(b.path)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/databases/sqlite/tables' && req.method === 'GET') {
+        try { return sendJson(res, 200, await databases.sqliteTables(url.searchParams.get('path') || '')); }
         catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
       }
 

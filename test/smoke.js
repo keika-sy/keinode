@@ -1089,7 +1089,7 @@ async function main() {
       check('pratinjau v0.17.0: sandbox persis allow-scripts, tanpa izin berbahaya', html.includes('sandbox="allow-scripts"') && !html.includes('allow-same-origin') && !appJs.includes('allow-same-origin') && !html.includes('allow-top-navigation') && !appJs.includes('allow-top-navigation') && !html.includes('allow-forms') && !appJs.includes('allow-forms') && html.includes('referrerpolicy="no-referrer"'));
       check('pratinjau v0.17.0: render srcdoc dari isi editor saat ini, bukan innerHTML', appJs.includes("$('editorPreviewFrame').srcdoc = $('editorText').value") && appJs.includes('function renderEditorPreview(') && appJs.includes('function setEditorPreview(') && !appJs.includes("editorPreviewFrame').innerHTML") && !appJs.includes('editorPreviewWrap\').innerHTML'));
       check('pratinjau v0.17.0: hanya HTML, reset saat ganti/tutup berkas, kontrol kode nonaktif', appJs.includes("editorState.lang === 'html'") && appJs.includes('function isEditorHtml(') && appJs.includes('function resetEditorPreview(') && appJs.includes('preview: false') && appJs.includes("$('editorFindToggle').disabled = on") && appJs.includes("$('editorWrapToggle').disabled = on") && appJs.includes("$('editorFontMinus').disabled = on") && appJs.includes("faIcon(on ? 'code' : 'eye'") && appJs.includes("' Kode' : ' Pratinjau'") && appJs.includes('aria-pressed'));
-      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.22.0');
+      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.23.0');
       // --- v0.18.0: pratinjau Markdown + gambar/PDF ---
       check('pratinjau v0.18.0: Markdown ikut tombol Pratinjau, wadah + catatan sendiri', html.includes('id="editorMarkdownPreview"') && html.includes('id="editorPreviewNote"') && appJs.includes('function isEditorMarkdown(') && appJs.includes("editorState.lang === 'markdown'") && appJs.includes('function isEditorPreviewable(') && appJs.includes('tautan atau gambar relatif mungkin tidak termuat') && html.includes('<strong>Pratinjau Markdown:</strong>'));
       check('pratinjau v0.18.0: renderer Markdown escape HTML mentah + saring URL berbahaya', appJs.includes('function renderMarkdown(') && appJs.includes('function renderMarkdownInline(') && appJs.includes('function mdSafeUrl(') && appJs.includes('/^https?:/i') && appJs.includes('/^mailto:/i') && appJs.includes('/^[a-z][a-z0-9+.-]*:/i') && appJs.includes("u.startsWith('//')") && appJs.includes('esc(text.slice(last, m.index))') && appJs.includes("esc(buf.join('\\n'))") && appJs.includes('rel="noopener noreferrer"') && !appJs.includes('renderMarkdown($(\'editorText\').value).replace'));
@@ -1732,7 +1732,7 @@ async function main() {
         && app20.includes('const TERM_MAX_TABS = 5') && app20.includes('Cek sekarang')
         && app20.includes('>Sehat</span>') && app20.includes('>Bermasalah</span>')
         && require('../lib/terminal').MAX_SESSIONS === 5
-        && require('../package.json').version === '0.22.0');
+        && require('../package.json').version === '0.23.0');
 
       // Tab terminal: 5 sesi bersamaan diterima, sesi ke-6 ditolak 429.
       const tabSockets = [];
@@ -1947,7 +1947,7 @@ async function main() {
         && html.includes('tidak ada merge paksa') && html.includes('config/auth.json')
         && appJs.includes('/api/git/status') && appJs.includes('needTotp')
         && appJs.includes('/api/auth/sessions/revoke')
-        && require('../package.json').version === '0.22.0');
+        && require('../package.json').version === '0.23.0');
 
       // TOTP: vektor dikenal RFC 4226 (secret ASCII baku, counter 0/1).
       const totp = require('../lib/totp');
@@ -2155,7 +2155,97 @@ async function main() {
         && html22.includes('id="cloneUrl"') && html22.includes('data-starter="node"')
         && !html22.includes('data-starter="php"')
         && appJs22.includes('loadRuntimes') && appJs22.includes('prefillProjectForm')
-        && require('../package.json').version === '0.22.0');
+        && require('../package.json').version === '0.23.0');
+    }
+
+    // --- v0.23.0: manajer database MariaDB/PostgreSQL/SQLite ---
+    {
+      const dbLib = require('../lib/databases');
+      const rejectsDb = (fn) => { try { fn(); return false; } catch { return true; } };
+      check('database: identifier ketat + nama cadangan ditolak',
+        dbLib.validateIdentifier('toko_2', 'Nama database') === 'toko_2'
+        && rejectsDb(() => dbLib.validateIdentifier('Toko', 'Nama database'))
+        && rejectsDb(() => dbLib.validateIdentifier('2toko', 'Nama database'))
+        && rejectsDb(() => dbLib.validateIdentifier('toko;DROP', 'Nama database'))
+        && rejectsDb(() => dbLib.validateIdentifier('root', 'Nama pengguna'))
+        && rejectsDb(() => dbLib.validateIdentifier('a'.repeat(33), 'Nama database')));
+      const mariaSql = dbLib.buildCreateSql('mariadb', { database: 'toko', username: 'toko_user', password: "a'b\\c" });
+      const pgSql = dbLib.buildCreateSql('postgresql', { database: 'toko', username: 'toko_user', password: 'rahasia' });
+      check('database: SQL buat MariaDB (user 127.0.0.1+localhost, grant, literal ter-escape)',
+        mariaSql.includes("CREATE USER 'toko_user'@'127.0.0.1'")
+        && mariaSql.includes("CREATE USER 'toko_user'@'localhost'")
+        && mariaSql.includes('CREATE DATABASE `toko`')
+        && mariaSql.includes('GRANT ALL PRIVILEGES ON `toko`.*')
+        && mariaSql.includes("'a''b\\\\c'"));
+      check('database: SQL buat PostgreSQL (role login + database owner)',
+        pgSql.includes('CREATE ROLE "toko_user" LOGIN PASSWORD')
+        && pgSql.includes('CREATE DATABASE "toko" OWNER "toko_user"'));
+      check('database: SQL hapus + database sistem dikenali',
+        dbLib.buildDropSql('mariadb', { database: 'toko', username: 'toko_user', dropUser: true }).includes('DROP DATABASE `toko`')
+        && dbLib.buildDropSql('postgresql', { database: 'toko', username: 'toko_user', dropUser: true }).includes('WITH (FORCE)')
+        && dbLib.isSystemDatabase('mariadb', 'mysql') && dbLib.isSystemDatabase('postgresql', 'postgres')
+        && !dbLib.isSystemDatabase('mariadb', 'toko'));
+      check('database: URL koneksi + parse versi tiga mesin',
+        dbLib.connectionUrl('mariadb', { username: 'u', password: 'p@ss', database: 'toko' }) === 'mysql://u:p%40ss@127.0.0.1:3306/toko'
+        && dbLib.connectionUrl('postgresql', { username: 'u', password: 'p', database: 'toko' }) === 'postgresql://u:p@127.0.0.1:5432/toko'
+        && dbLib.parseDbVersion('mariadb', 'mariadbd  Ver 11.4.2-MariaDB for android') === '11.4.2-MariaDB'
+        && dbLib.parseDbVersion('postgresql', 'postgres (PostgreSQL) 16.4') === '16.4'
+        && dbLib.parseDbVersion('sqlite', '3.45.1 2024-01-30') === '3.45.1');
+      r = await req('GET', '/api/databases');
+      check('database: status tiga mesin terdeteksi jujur',
+        r.status === 200 && Array.isArray(r.data) && r.data.length === 3
+        && r.data.every((e) => typeof e.installed === 'boolean' && typeof e.running === 'boolean' && e.job)
+        && r.data.find((e) => e.id === 'mariadb').port === 3306
+        && r.data.find((e) => e.id === 'postgresql').port === 5432,
+        JSON.stringify(r.data).slice(0, 200));
+      r = await req('POST', '/api/databases/create', { engine: 'mariadb', name: 'Toko;DROP', username: 'x' });
+      check('database: buat dengan nama tidak valid ditolak 400', r.status === 400, JSON.stringify(r.data));
+      r = await req('POST', '/api/databases/drop', { engine: 'postgresql', name: 'toko', confirmName: 'lain' });
+      check('database: hapus tanpa ketik ulang nama ditolak 400', r.status === 400, JSON.stringify(r.data));
+      r = await req('POST', '/api/databases/drop', { engine: 'mariadb', name: 'mysql', confirmName: 'mysql' });
+      check('database: database sistem tidak dapat dihapus', r.status === 400, JSON.stringify(r.data));
+      r = await req('POST', '/api/databases/sqlite/create', { path: 'sqlite-tes/toko.db' });
+      check('sqlite: buat berkas baru di jail', r.status === 201 && fs.existsSync(path.join(rootDir, 'sqlite-tes', 'toko.db')), JSON.stringify(r.data));
+      r = await req('POST', '/api/databases/sqlite/create', { path: 'sqlite-tes/toko.db' });
+      check('sqlite: berkas ada ditolak 409 (tidak ditimpa)', r.status === 409, JSON.stringify(r.data));
+      r = await req('POST', '/api/databases/sqlite/create', { path: 'sqlite-tes/bukan.txt' });
+      check('sqlite: ekstensi asing ditolak 400', r.status === 400, JSON.stringify(r.data));
+      r = await req('GET', '/api/databases/sqlite');
+      check('sqlite: daftar menemukan berkas + ukuran',
+        r.status === 200 && (r.data.files || []).some((f) => f.path === 'sqlite-tes/toko.db' && typeof f.size === 'number'),
+        JSON.stringify(r.data).slice(0, 200));
+      r = await req('GET', '/api/databases/sqlite/tables?path=' + encodeURIComponent('sqlite-tes/toko.db'));
+      check('sqlite: tabel berkas kosong terbaca (atau jujur bila CLI absen)',
+        r.status === 200 && (Array.isArray(r.data.tables) || r.data.tables === null), JSON.stringify(r.data));
+      r = await req('GET', '/api/databases/sqlite/tables?path=' + encodeURIComponent('../kabur.db'));
+      check('sqlite: path keluar jail ditolak', r.status === 400, JSON.stringify(r.data));
+      // Backup: dump ikut, data mentah mesin tidak.
+      {
+        const { createBackup } = require('../lib/backup');
+        const { readZip } = require('../lib/zipread');
+        const bDir = fs.mkdtempSync(path.join(tmp, 'db-backup-'));
+        const bCfg = path.join(bDir, 'config'); const bData = path.join(bDir, 'data');
+        fs.mkdirSync(path.join(bData, 'databases', 'mariadb'), { recursive: true });
+        fs.mkdirSync(path.join(bData, 'databases', 'dumps'), { recursive: true });
+        fs.writeFileSync(path.join(bData, 'databases', 'mariadb', 'ibdata1'), 'mentah');
+        fs.writeFileSync(path.join(bData, 'databases', 'mariadb.sock'), '');
+        fs.writeFileSync(path.join(bData, 'databases', 'dumps', 'mariadb.sql'), '-- dump');
+        fs.writeFileSync(path.join(bData, 'databases', 'dumps', 'status.json'), '{}');
+        const names = readZip(createBackup({ configDir: bCfg, dataDir: bData, version: 'tes' }).buildZipBuffer()).map((e) => e.name);
+        check('database: backup memuat dump, mengecualikan data mentah + socket',
+          names.includes('data/databases/dumps/mariadb.sql')
+          && names.includes('data/databases/dumps/status.json')
+          && !names.some((n) => n.includes('ibdata1') || n.endsWith('.sock')),
+          names.join(','));
+      }
+      const html23 = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      const appJs23 = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+      check('v0.23.0: UI database + SQLite + versi',
+        html23.includes('id="databaseList"') && html23.includes('id="sqliteList"')
+        && html23.includes('id="sqliteCreate"') && html23.includes('<strong>Database:</strong>')
+        && appJs23.includes('loadDatabases') && appJs23.includes('data-db-create')
+        && appJs23.includes('hanya ditampilkan sekali')
+        && require('../package.json').version === '0.23.0');
     }
 
     // --- v0.21.1: bug layout Pengaturan (user-agent sesi melebar) ---
@@ -2174,7 +2264,7 @@ async function main() {
         && appJs.includes("'Browser lain'")
         && appJs.includes('esc(friendlyUserAgent(x.userAgent))')
         && !appJs.includes('esc(x.userAgent)')
-        && require('../package.json').version === '0.22.0');
+        && require('../package.json').version === '0.23.0');
     }
 
     // --- v0.7.0: logout semua sesi (paling akhir — memutus sesi tes) ---
