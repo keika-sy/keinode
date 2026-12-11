@@ -276,9 +276,11 @@ pre:last-child{margin-bottom:0}
    lalu aksi Ctrl+C/Salin/Tempel/A−/A+/layar penuh, dipisah garis
    kelompok tipis. Tombol tidak menyusut (flex 0 0 auto, lebar tetap
    nyaman, tinggi 44px), snap per tombol, scrollbar disembunyikan,
-   tepi memudar sebagai petunjuk bisa digeser, dan overscroll tidak
-   merambat ke halaman. Layar terminal dapat dua baris ruang ekstra. */
-.term-keys{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 2px 6px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 16px,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(90deg,transparent,#000 16px,#000 calc(100% - 16px),transparent)}
+   dan overscroll tidak merambat ke halaman. v0.26.9: mask tepi
+   memudar dihapus (terlihat seperti noda putih di screenshot
+   pemilik); padding rel cukup untuk bayangan keras tombol
+   (3px, hover 4px) supaya tidak terpotong wadah geser. */
+.term-keys{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:6px 6px 8px;scroll-padding-inline:6px}
 .term-keys::-webkit-scrollbar{display:none}
 .term-key-sep{flex:0 0 auto;align-self:stretch;width:2px;margin:6px 2px;background:var(--ink);opacity:.25}
 .term-keys .tkey{flex:0 0 auto;scroll-snap-align:start;min-width:56px;min-height:44px;padding:var(--sp-1) var(--sp-2);background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-sm);font-family:'Space Grotesk',monospace;font-weight:700;font-size:var(--fs-btn-small);cursor:pointer;text-align:center;white-space:nowrap;transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease}
