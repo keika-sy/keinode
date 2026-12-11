@@ -13,6 +13,10 @@ async function api(path, opts = {}) {
   return data;
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// URL dari server yang akan jadi href: hanya http/https yang boleh.
+// Skema lain (javascript:, data:, dsb) dari data katalog/rilis/tunnel
+// tidak pernah dirender sebagai tautan yang dapat diklik.
+const safeHttpUrl = (u) => { const v = String(u || '').trim(); return /^https?:\/\//i.test(v) ? v : null; };
 const fmtBytes = (n) => { if (n == null) return '—'; const u = ['B','KB','MB','GB','TB']; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return n.toFixed(1) + ' ' + u[i]; };
 
 // ---------- Toast (pengganti alert) ----------
@@ -40,8 +44,25 @@ function emptyState(icon, text) {
 
 // ---------- Auth ----------
 let currentUsername = '';
+let authBusy = false;
 async function checkAuth() {
-  const s = await api('/api/setup/status');
+  let s;
+  try {
+    s = await api('/api/setup/status');
+  } catch (e) {
+    // Server tidak terjangkau: jangan tinggalkan halaman kosong —
+    // tampilkan pesan + tombol Coba Lagi di kartu masuk.
+    $('appView').classList.add('hidden');
+    $('helpBtn').classList.add('hidden'); $('menuBtn').classList.add('hidden');
+    $('authView').classList.remove('hidden');
+    $('authTitle').textContent = 'KeiNode Tidak Terjangkau';
+    $('authHint').textContent = 'Panel gagal menghubungi server KeiNode. Periksa Termux masih berjalan, lalu coba lagi.';
+    $('authError').textContent = e.message;
+    $('authBtn').textContent = 'Coba Lagi';
+    $('authBtn').disabled = false;
+    $('authBtn').onclick = () => checkAuth();
+    return;
+  }
   if (!s.authenticated) {
     $('appView').classList.add('hidden');
     $('helpBtn').classList.add('hidden'); $('menuBtn').classList.add('hidden');
@@ -49,7 +70,10 @@ async function checkAuth() {
     $('authTitle').textContent = s.setup ? 'Masuk KeiNode' : 'Buat Akun KeiNode';
     $('authHint').textContent = s.setup ? 'Masuk dengan akun yang sudah dibuat.' : 'Buat nama pengguna dan password (minimal 8 karakter). Password hanya disimpan sebagai hash.';
     $('authBtn').textContent = s.setup ? 'Masuk' : 'Buat akun dan masuk';
+    $('authBtn').disabled = false;
     $('authBtn').onclick = async () => {
+      if (authBusy) return;
+      authBusy = true; $('authBtn').disabled = true;
       try {
         const body = { username: $('authUser').value, password: $('authPass').value };
         const code = $('authTotp').value.trim();
@@ -63,8 +87,9 @@ async function checkAuth() {
           $('authTotp').focus();
           return;
         }
-        checkAuth();
+        await checkAuth();
       } catch (e) { $('authError').textContent = e.message; }
+      finally { authBusy = false; $('authBtn').disabled = false; }
     };
     return;
   }
@@ -79,6 +104,11 @@ async function checkAuth() {
   // Riwayat cukup diambil tiap 30 detik (sesuai irama sampler di server).
   clearInterval(historyTimer); historyTimer = setInterval(loadHistory, 30000);
 }
+['authUser', 'authPass', 'authTotp'].forEach((id) => {
+  $(id).addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); $('authBtn').click(); }
+  });
+});
 // ---------- Tema terang/gelap ----------
 // Tema awal sudah diterapkan script kecil di <head> (dari localStorage
 // 'keinode-theme'); tombol ini tinggal membaliknya + menyimpan pilihan.
@@ -591,10 +621,17 @@ $('guideDialog').addEventListener('close', () => {
 });
 $('guideHelpBtn').onclick = () => {
   closeGuide();
+  // Bersihkan filter Bantuan dulu: bagian tujuan bisa sedang
+  // disembunyikan kata kunci pencarian, lompatan akan mendarat
+  // di elemen hidden dan terlihat tidak terjadi apa-apa.
+  if ($('helpSearch').value) {
+    $('helpSearch').value = '';
+    $('helpSearch').dispatchEvent(new Event('input'));
+  }
   showView('bantuan');
   const sec = [...document.querySelectorAll('#tab-bantuan [data-help]')]
     .find((x) => x.querySelector('summary') && x.querySelector('summary').textContent.includes(guideHelpKeyword));
-  if (sec) { sec.open = true; setTimeout(() => sec.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }
+  if (sec) { sec.classList.remove('hidden'); sec.open = true; setTimeout(() => sec.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }
 };
 
 // ---------- Dashboard ----------
@@ -804,13 +841,16 @@ async function loadNotes() {
   } catch { /* abaikan */ }
 }
 $('noteAdd').onclick = async () => {
+  if ($('noteAdd').disabled) return;
   const text = $('noteText').value;
   if (!text.trim()) { $('noteMsg').textContent = 'Teks masih kosong.'; $('noteMsg').className = 'error'; return; }
+  $('noteAdd').disabled = true;
   try {
     await api('/api/notes', { method: 'POST', body: JSON.stringify({ text }) });
     $('noteText').value = ''; $('noteMsg').textContent = 'Tersimpan.'; $('noteMsg').className = '';
     loadNotes();
   } catch (e) { $('noteMsg').textContent = e.message; $('noteMsg').className = 'error'; }
+  finally { $('noteAdd').disabled = false; }
 };
 
 // ---------- Berkas ----------
@@ -881,7 +921,7 @@ function fileRowHtml(e) {
   const isArchive = e.type === 'file' && (lowerPath.endsWith('.zip') || lowerPath.endsWith('.tar.gz') || lowerPath.endsWith('.tgz'));
   return `
     <div class="filerow">
-      <span class="name" data-path="${esc(e.path)}" data-type="${e.type}" data-size="${e.size == null ? '' : e.size}">${e.type === 'dir' ? faIcon('folder', 'ic ic-folder') : faIcon('file', 'ic ic-file')} ${esc(label)}</span>
+      <button type="button" class="name" data-path="${esc(e.path)}" data-type="${e.type}" data-size="${e.size == null ? '' : e.size}">${e.type === 'dir' ? faIcon('folder', 'ic ic-folder') : faIcon('file', 'ic ic-file')} ${esc(label)}</button>
       <div class="filemeta">
       <span class="muted">${e.type === 'file' ? fmtBytes(e.size) : ''}</span>
       <span class="fileactions">
@@ -931,14 +971,19 @@ function bindFileRows() {
     }
   });
 }
+let filesSeq = 0;
 async function loadFiles(p) {
+  const seq = ++filesSeq;
   clearSearch();
-  const data = await api('/api/files?path=' + encodeURIComponent(p));
-  currentPath = data.path;
-  $('filePath').textContent = '/' + data.path;
-  $('fileList').innerHTML = data.entries.map(fileRowHtml).join('') || emptyState('folder', 'Folder ini kosong. Unggah berkas atau buat folder baru untuk mulai.');
-  bindFileRows();
-  loadGit(currentPath);
+  try {
+    const data = await api('/api/files?path=' + encodeURIComponent(p));
+    if (seq !== filesSeq) return; // navigasi lebih baru sudah menang
+    currentPath = data.path;
+    $('filePath').textContent = '/' + data.path;
+    $('fileList').innerHTML = data.entries.map(fileRowHtml).join('') || emptyState('folder', 'Folder ini kosong. Unggah berkas atau buat folder baru untuk mulai.');
+    bindFileRows();
+    loadGit(currentPath);
+  } catch (e) { if (seq === filesSeq) toast(e.message, 'error'); }
 }
 // ---------- Git mini (v0.21.0): status + Fetch + Pull fast-forward ----------
 let gitSeq = 0;
@@ -1062,7 +1107,7 @@ async function runSearch() {
       $('searchClear').classList.remove('hidden');
       $('fileList').innerHTML = data.matches.map((m) => `
         <div class="filerow">
-          <span class="name" data-grep-path="${esc(m.path)}" data-grep-line="${m.line}">${faIcon('file-lines', 'ic ic-file')} ${esc(m.path)}:${m.line}</span>
+          <button type="button" class="name" data-grep-path="${esc(m.path)}" data-grep-line="${m.line}">${faIcon('file-lines', 'ic ic-file')} ${esc(m.path)}:${m.line}</button>
           <div class="filemeta"><span class="muted">${esc(m.snippet)}</span></div>
         </div>`).join('') || emptyState('magnifying-glass', 'Tidak ada isi berkas yang cocok dengan pencarian itu. Coba kata kunci lain.');
       $('fileList').querySelectorAll('[data-grep-path]').forEach((el) => el.onclick = () => {
@@ -1133,6 +1178,8 @@ function openSharePanel(p) {
 }
 $('shareClose').onclick = () => $('sharePanel').classList.add('hidden');
 $('shareCreate').onclick = async () => {
+  if ($('shareCreate').disabled) return;
+  $('shareCreate').disabled = true;
   try {
     const ttlVal = $('shareTtl').value;
     const maxVal = $('shareMaxDl').value.trim();
@@ -1149,6 +1196,7 @@ $('shareCreate').onclick = async () => {
     toast('Link berbagi dibuat', 'success');
     loadShares();
   } catch (e) { toast(e.message, 'error'); }
+  finally { $('shareCreate').disabled = false; }
 };
 $('shareCopy').onclick = async (e) => {
   const url = $('shareUrl').value;
@@ -1191,7 +1239,7 @@ $('zipCurrentBtn').onclick = () => { location.href = '/api/files/zip?path=' + en
 const editorState = {
   open: false, path: '', lang: 'text', langLabel: 'Teks biasa',
   savedContent: '', mtimeMs: null, size: 0, dirty: false,
-  wrap: true, fontSize: 13, fullscreen: false, plainLarge: false, preview: false,
+  wrap: true, fontSize: 13, fullscreen: false, plainLarge: false, preview: false, saving: false,
   findMatches: [], findIndex: -1, findCase: false,
 };
 let editorRenderTimer = null;
@@ -1443,7 +1491,10 @@ function isEditorPreviewable() { return isEditorHtml() || isEditorMarkdown(); }
 // vbscript:, file:, dsb) dan URL protocol-relative // ditolak.
 function mdSafeUrl(url, isImage) {
   const u = String(url || '').trim();
-  if (!u || u.startsWith('//')) return null;
+  // Protocol-relative semua varian garis miring/backslash (//, /\, \/,
+  // \\) ditolak: browser memperlakukan backslash seperti garis miring
+  // di URL, jadi /\host jahat sama saja dengan //host jahat.
+  if (!u || /^[/\\][/\\]/.test(u)) return null;
   if (u.startsWith('#')) return isImage ? null : u;
   if (/^https?:/i.test(u)) return u;
   if (!isImage && /^mailto:/i.test(u)) return u;
@@ -1679,16 +1730,27 @@ async function openEditorAtLine(p, line) {
 }
 
 async function saveEditor() {
-  if (!editorState.open) return;
+  // Penjaga in-flight: Ctrl+S beruntun / ketuk Simpan dua kali tidak
+  // boleh mengirim dua penulisan (yang kedua akan konflik mtime).
+  if (!editorState.open || editorState.saving) return;
   const btn = $('editorSave');
+  // Tangkap isi + path SEBELUM await: ketikan selama simpan berjalan
+  // belum ikut tersimpan, jadi status kotor harus membandingkannya
+  // dengan tangkapan ini, bukan menganggap semuanya tersimpan.
+  const content = $('editorText').value;
+  const path = editorState.path;
+  editorState.saving = true;
   btn.disabled = true;
   try {
     const d = await api('/api/files/write', {
       method: 'POST',
-      body: JSON.stringify({ path: editorState.path, content: $('editorText').value, expectedMtimeMs: editorState.mtimeMs }),
+      body: JSON.stringify({ path, content, expectedMtimeMs: editorState.mtimeMs }),
     });
-    editorState.savedContent = $('editorText').value;
-    editorState.mtimeMs = d.mtimeMs; editorState.size = d.size; editorState.dirty = false;
+    if (editorState.path === path) {
+      editorState.savedContent = content;
+      editorState.mtimeMs = d.mtimeMs; editorState.size = d.size;
+      editorState.dirty = $('editorText').value !== content;
+    }
     editorNotice('');
     updateEditorStatus();
     toast('Berkas tersimpan', 'success');
@@ -1699,7 +1761,7 @@ async function saveEditor() {
       editorNotice('Berkas berubah sejak dibuka, jadi simpan ditolak agar perubahan lain tidak tertimpa. Salin isi editor bila perlu, lalu buka ulang berkasnya.');
       toast('Berkas berubah sejak dibuka — salin isinya bila perlu, tutup editor, lalu buka ulang berkasnya', 'error');
     } else toast(e.message, 'error');
-  } finally { btn.disabled = false; }
+  } finally { editorState.saving = false; btn.disabled = false; }
 }
 $('editorSave').onclick = saveEditor;
 
@@ -1987,12 +2049,12 @@ $('mkdirBtn').onclick = async () => { const n = prompt('Nama folder baru (tanpa 
 // Endpoint server tetap raw-body (?name=) — XHR dipakai supaya dapat
 // event progress per berkas. Berkas diunggah SATU PER SATU (antre) agar
 // progres jelas dan koneksi HP tidak jebol.
-function uploadOne(file, row) {
+function uploadOne(file, row, uploadPath) {
   return new Promise((resolve) => {
     const bar = row.querySelector('.meter-fill');
     const label = row.querySelector('.upload-status');
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/files/upload?path=' + encodeURIComponent(currentPath) + '&name=' + encodeURIComponent(file.name));
+    xhr.open('POST', '/api/files/upload?path=' + encodeURIComponent(uploadPath) + '&name=' + encodeURIComponent(file.name));
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) { const pct = Math.round((e.loaded / e.total) * 100); bar.style.width = pct + '%'; label.textContent = pct + '%'; }
     };
@@ -2005,23 +2067,33 @@ function uploadOne(file, row) {
     xhr.send(file);
   });
 }
+let uploadInFlight = false;
 $('uploadInput').onchange = async (ev) => {
   const files = [...(ev.target.files || [])];
   ev.target.value = '';
   if (!files.length) return;
+  if (uploadInFlight) { toast('Unggahan sebelumnya masih berjalan — tunggu antreannya selesai', 'error'); return; }
+  // Folder tujuan ditangkap sekali: berpindah folder di tengah antrean
+  // tidak boleh memindahkan sisa berkas ke folder yang baru dibuka.
+  const uploadPath = currentPath;
+  uploadInFlight = true;
   const list = $('uploadList');
+  try {
   for (const f of files) {
     const row = document.createElement('div');
     row.className = 'upload-row';
     row.innerHTML = `<div class="row" style="margin-bottom:0"><span>${faIcon('upload', 'ic ic-inline')} ${esc(f.name)}</span><span class="muted">${fmtBytes(f.size)}</span><span class="upload-status muted">Antre…</span></div><div class="meter"><div class="meter-fill" style="width:0%"></div></div>`;
     list.appendChild(row);
-    await uploadOne(f, row);
+    await uploadOne(f, row, uploadPath);
   }
-  loadFiles(currentPath);
+  } finally { uploadInFlight = false; }
+  if (currentPath === uploadPath) loadFiles(uploadPath);
 };
 
 // ---------- Galeri foto (di dalam tab Berkas) ----------
 let galleryRootSel = null; // null = pilihan server (root pertama yang ada)
+let galleryLoading = false;
+let galleryOpener = null;
 let galleryOffset = 0;
 let galleryTotal = 0;
 const GALLERY_PAGE = 60;
@@ -2029,6 +2101,11 @@ function galleryViewUrl(it) {
   return '/api/gallery/view?root=' + it.root + '&path=' + encodeURIComponent(it.path);
 }
 async function loadGallery(reset) {
+  // Ketuk Muat Lagi dua kali tidak boleh mengambil halaman yang sama
+  // dua kali (duplikat) atau melompat offset (foto terlewat).
+  if (galleryLoading) return;
+  galleryLoading = true;
+  $('galleryMore').disabled = true;
   if (reset) { galleryOffset = 0; $('galleryGrid').innerHTML = ''; }
   try {
     const qs = `?limit=${GALLERY_PAGE}&offset=${galleryOffset}` + (galleryRootSel != null ? '&root=' + galleryRootSel : '');
@@ -2040,23 +2117,36 @@ async function loadGallery(reset) {
       if (Number(b.dataset.root) === d.root) b.classList.add('active');
       b.onclick = () => { galleryRootSel = Number(b.dataset.root); loadGallery(true); };
     });
-    $('galleryInfo').textContent = d.total ? `${d.total} foto di ${esc(d.roots[d.root] ? d.roots[d.root].name : '')} — menampilkan ${Math.min(galleryOffset + GALLERY_PAGE, d.total)}` : 'Tidak ada foto di folder ini.';
+    $('galleryInfo').textContent = d.total ? `${d.total} foto di ${d.roots[d.root] ? d.roots[d.root].name : ''} — menampilkan ${Math.min(galleryOffset + GALLERY_PAGE, d.total)}` : 'Tidak ada foto di folder ini.';
     if (reset && d.total === 0) $('galleryGrid').innerHTML = emptyState('image', 'Tidak ada foto di folder ini. Pilih folder galeri lain di atas.');
     $('galleryGrid').innerHTML += d.items.map((it) => `
       <button class="gal-item" data-gpath="${esc(it.path)}" data-groot="${it.root}" data-gname="${esc(it.name)}" aria-label="${esc(it.name)}"><img loading="lazy" src="${galleryViewUrl(it)}" alt="${esc(it.name)}"></button>`).join('');
     $('galleryGrid').querySelectorAll('.gal-item').forEach((el) => el.onclick = () => {
       const it = { root: Number(el.dataset.groot), path: el.dataset.gpath, name: el.dataset.gname };
+      galleryOpener = el;
       $('galleryFull').src = galleryViewUrl(it);
+      $('galleryFull').alt = it.name;
       $('galleryName').textContent = it.name;
       $('galleryDownload').href = galleryViewUrl(it) + '&dl=1';
       $('galleryOverlay').classList.remove('hidden');
+      $('galleryClose').focus();
     });
     galleryOffset += d.items.length;
     $('galleryMore').classList.toggle('hidden', galleryOffset >= galleryTotal);
   } catch (e) { $('galleryInfo').textContent = 'Gagal memuat galeri: ' + e.message; }
+  finally { galleryLoading = false; $('galleryMore').disabled = false; }
 }
 $('galleryMore').onclick = () => loadGallery(false);
-$('galleryClose').onclick = () => { $('galleryOverlay').classList.add('hidden'); $('galleryFull').src = ''; };
+function closeGallery() {
+  if ($('galleryOverlay').classList.contains('hidden')) return;
+  $('galleryOverlay').classList.add('hidden');
+  $('galleryFull').src = '';
+  if (galleryOpener && document.contains(galleryOpener)) galleryOpener.focus();
+  galleryOpener = null;
+}
+$('galleryClose').onclick = closeGallery;
+$('galleryOverlay').addEventListener('click', (e) => { if (e.target === $('galleryOverlay')) closeGallery(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeGallery(); });
 $('viewListBtn').onclick = () => {
   $('viewListBtn').classList.add('active'); $('viewGalleryBtn').classList.remove('active');
   $('galleryView').classList.add('hidden'); $('fileList').classList.remove('hidden');
@@ -2215,11 +2305,11 @@ function procStatsHtml(pr) {
   let memBar = '';
   if (st.memMB != null && pr.memLimitMB > 0) {
     const pct = Math.min(100, Math.round((st.memMB / pr.memLimitMB) * 100));
-    memBar = `<div class="meter"><div class="meter-fill ${meterTone(pct)}" style="width:${pct}%"></div></div>`;
+    memBar = `<div class="meter"><div class="meter-fill ${meterTone(pct)}" data-meter="mem" style="width:${pct}%"></div></div>`;
   }
   return `<div class="proc-stats" data-stats-for="${esc(pr.name)}">
     <div class="muted">${faIcon('microchip', 'ic ic-inline')} CPU <strong data-stat="cpu">${cpuTxt}</strong> · ${faIcon('memory', 'ic ic-inline')} RAM <strong data-stat="mem">${memTxt}</strong>${pr.memLimitMB > 0 ? ` / batas lunak ${pr.memLimitMB} MB` : ''} · ${faIcon('clock', 'ic ic-inline')} waktu aktif <strong data-stat="up">${fmtUptime(st.uptimeSec)}</strong></div>
-    <div class="meter"><div class="meter-fill ${st.cpuPercent == null ? '' : meterTone(cpuW)}" style="width:${cpuW}%"></div></div>${memBar}</div>`;
+    <div class="meter"><div class="meter-fill ${st.cpuPercent == null ? '' : meterTone(cpuW)}" data-meter="cpu" style="width:${cpuW}%"></div></div>${memBar}</div>`;
 }
 // Segarkan HANYA baris statistik kartu yang sudah ada (tanpa render
 // ulang seluruh kartu) — polling live Panel Server tiap 3 detik.
@@ -2228,12 +2318,27 @@ async function refreshProcStats() {
   if ($('tab-processes').classList.contains('hidden')) return;
   try {
     const list = await api('/api/processes');
+    const prev = lastProcList;
     lastProcList = list;
     // Status instal berubah (mulai/selesai) -> render ulang kartu penuh
     // supaya badge 'menginstal…' dan tombol Start/Instal ikut berubah;
     // polling biasa hanya menyentuh baris statistik.
     const anyInst = list.some((pr) => pr.installing);
     if (anyInst !== anyInstallingRendered) { anyInstallingRendered = anyInst; loadProcesses(); return; }
+    // Status/pid/kesehatan berubah (crash, restart, badge sehat) juga
+    // butuh render penuh — polling statistik saja akan membiarkan badge
+    // dan tombol basi. Meter yang baru harus muncul pun sama.
+    const structuralChange = prev.length !== list.length || list.some((pr) => {
+      const old = prev.find((x) => x.name === pr.name);
+      if (!old) return true;
+      if (old.status !== pr.status || (old.pid || null) !== (pr.pid || null)) return true;
+      if (JSON.stringify(old.health || null) !== JSON.stringify(pr.health || null)) return true;
+      const el = document.querySelector(`[data-stats-for="${CSS.escape(pr.name)}"]`);
+      if (pr.status === 'running' && !el) return true;
+      if (el && pr.memLimitMB > 0 && pr.stats && pr.stats.memMB != null && !el.querySelector('[data-meter="mem"]')) return true;
+      return false;
+    });
+    if (structuralChange) { loadProcesses(); return; }
     for (const pr of list) {
       const el = document.querySelector(`[data-stats-for="${CSS.escape(pr.name)}"]`);
       if (el && pr.stats) {
@@ -2243,6 +2348,19 @@ async function refreshProcStats() {
         if (cpu) cpu.textContent = pr.stats.cpuPercent == null ? '—' : pr.stats.cpuPercent + '%';
         if (mem) mem.textContent = pr.stats.memMB == null ? '—' : pr.stats.memMB + ' MB';
         if (up) up.textContent = fmtUptime(pr.stats.uptimeSec);
+        // Lebar + nada meter ikut segar, bukan hanya angka teksnya.
+        const cpuFill = el.querySelector('[data-meter="cpu"]');
+        if (cpuFill) {
+          const w = pr.stats.cpuPercent == null ? 0 : Math.min(100, pr.stats.cpuPercent);
+          cpuFill.style.width = w + '%';
+          cpuFill.className = 'meter-fill' + (pr.stats.cpuPercent == null ? '' : ' ' + meterTone(w));
+        }
+        const memFill = el.querySelector('[data-meter="mem"]');
+        if (memFill && pr.memLimitMB > 0 && pr.stats.memMB != null) {
+          const pct = Math.min(100, Math.round((pr.stats.memMB / pr.memLimitMB) * 100));
+          memFill.style.width = pct + '%';
+          memFill.className = 'meter-fill ' + meterTone(pct);
+        }
       }
     }
   } catch { /* abaikan */ }
@@ -2250,9 +2368,15 @@ async function refreshProcStats() {
 setInterval(refreshProcStats, 3000);
 
 let lastProcList = [];
+let procSeq = 0;
 const PROCESS_STATUS_LABEL = { running: 'Berjalan', stopped: 'Berhenti', crashed: 'Gagal' };
 async function loadProcesses() {
-  const list = await api('/api/processes');
+  const seq = ++procSeq;
+  let list;
+  try {
+    list = await api('/api/processes');
+  } catch (e) { if (seq === procSeq) toast(e.message, 'error'); return; }
+  if (seq !== procSeq) return; // muatan lebih baru sudah menang
   lastProcList = list;
   anyInstallingRendered = list.some((pr) => pr.installing);
   $('procList').innerHTML = list.map((pr) => `
@@ -2288,7 +2412,11 @@ async function loadProcesses() {
         await api('/api/processes/' + encodeURIComponent(name) + '/install', { method: 'POST', body: '{}' });
         toast(`Perintah Pasang "${name}" dijalankan — lihat hasilnya di Konsol`, 'success');
       }
-      else if (b.dataset.act === 'del') { await api('/api/processes', { method: 'DELETE', body: JSON.stringify({ name }) }); }
+      else if (b.dataset.act === 'del') {
+        if (!confirm(`Hapus server "${name}"? Server akan dihentikan dan definisinya dihapus, tetapi folder dan isinya tetap ada.`)) return;
+        await api('/api/processes', { method: 'DELETE', body: JSON.stringify({ name }) });
+        toast(`Server "${name}" dihapus (foldernya tetap utuh)`, 'success');
+      }
       else if (b.dataset.act === 'autostart') { await api('/api/processes', { method: 'PUT', body: JSON.stringify({ name, autostart: !b.dataset.on }) }); }
       else if (b.dataset.act === 'watchdog') { await api('/api/processes', { method: 'PUT', body: JSON.stringify({ name, watchdog: !b.dataset.on }) }); }
       else if (b.dataset.act === 'health') { await checkHealthNow('server:' + name, loadProcesses); return; }
@@ -2423,12 +2551,15 @@ $('cloneGo').onclick = async () => {
   } finally { $('cloneGo').disabled = false; }
 };
 $('starterGo').onclick = async () => {
+  if ($('starterGo').disabled) return;
   const folder = $('starterFolder').value.trim();
   if (!folder) { toast('Nama folder template wajib diisi', 'error'); return; }
+  $('starterGo').disabled = true;
   try {
     const r = await api('/api/projects/template', { method: 'POST', body: JSON.stringify({ kind: starterKind, folder }) });
     prefillProjectForm(r);
   } catch (e) { toast(e.message, 'error'); }
+  finally { $('starterGo').disabled = false; }
 };
 
 // ---------- Builder perintah wizard (v0.14.0) ----------
@@ -2697,6 +2828,7 @@ $('schedMode').onchange = () => {
   $('schedIntervalRow').classList.toggle('hidden', daily);
 };
 $('schedAdd').onclick = async () => {
+  if ($('schedAdd').disabled) return;
   const mode = $('schedMode').value;
   const body = {
     name: $('schedName').value.trim() || undefined,
@@ -2705,11 +2837,13 @@ $('schedAdd').onclick = async () => {
     time: mode === 'daily' ? $('schedTime').value : undefined,
     intervalMinutes: mode === 'interval' ? Number($('schedInterval').value) : undefined,
   };
+  $('schedAdd').disabled = true;
   try {
     await api('/api/schedules', { method: 'POST', body: JSON.stringify(body) });
     $('schedMsg').textContent = 'Jadwal tersimpan.'; $('schedMsg').className = '';
     loadSchedules();
   } catch (e) { $('schedMsg').textContent = e.message; $('schedMsg').className = 'error'; }
+  finally { $('schedAdd').disabled = false; }
 };
 
 // ---------- Aksi Cepat: Restart Server ----------
@@ -3053,8 +3187,9 @@ function renderTunnel(s) {
   badge.textContent = TUNNEL_STATUS_LABEL[s.status] || 'Tidak diketahui';
   badge.className = 'badge ' + s.status;
   badge.style.background = '';
-  if (s.url) {
-    $('tunUrl').textContent = s.url; $('tunUrl').href = s.url;
+  const safeTunUrl = safeHttpUrl(s.url);
+  if (safeTunUrl) {
+    $('tunUrl').textContent = s.url; $('tunUrl').href = safeTunUrl;
     $('tunUrl').classList.remove('hidden'); $('tunCopy').classList.remove('hidden'); $('tunNoUrl').classList.add('hidden');
   } else {
     $('tunUrl').classList.add('hidden'); $('tunCopy').classList.add('hidden'); $('tunNoUrl').classList.remove('hidden');
@@ -3069,8 +3204,10 @@ function renderTunnel(s) {
   $('tunModeState').textContent = busy
     ? (s.mode === 'token' ? 'Mode token (hostname sendiri)' : 'Quick Tunnel (URL acak)')
     : 'Tidak berjalan';
-  $('tunLogs').textContent = (s.logs && s.logs.length) ? s.logs.join('\n') : 'Belum ada log.';
-  $('tunLogs').scrollTop = $('tunLogs').scrollHeight;
+  const tunPre = $('tunLogs');
+  const tunNearBottom = tunPre.scrollTop + tunPre.clientHeight >= tunPre.scrollHeight - 40;
+  tunPre.textContent = (s.logs && s.logs.length) ? s.logs.join('\n') : 'Belum ada log.';
+  if (tunNearBottom) tunPre.scrollTop = tunPre.scrollHeight;
 }
 async function loadTunnel() {
   try {
@@ -3093,6 +3230,12 @@ async function startTunnelMode(mode) {
 $('tunStart').onclick = () => startTunnelMode('quick');
 $('tunStartToken').onclick = () => startTunnelMode('token');
 $('tunTokenSave').onclick = async () => {
+  // Simpan dengan kolom kosong TIDAK boleh menghapus token tersimpan —
+  // penghapusan hanya lewat tombol Hapus Token yang eksplisit.
+  if (!$('tunConnectorToken').value.trim()) {
+    toast('Token konektor masih kosong — token tersimpan tidak diubah. Pakai Hapus Token untuk menghapusnya.', 'error');
+    return;
+  }
   try {
     const s = await api('/api/tunnel/token', { method: 'POST', body: JSON.stringify({ connectorToken: $('tunConnectorToken').value }) });
     $('tunConnectorToken').value = '';
@@ -3181,6 +3324,10 @@ async function loadCfRoutes() {
   }
 }
 $('cfTokenSave').onclick = async () => {
+  if (!$('cfApiToken').value.trim()) {
+    toast('Token API masih kosong — token tersimpan tidak diubah. Pakai Hapus Token API untuk menghapusnya.', 'error');
+    return;
+  }
   try {
     const s = await api('/api/tunnel/api-token', {
       method: 'POST',
@@ -3256,6 +3403,7 @@ function proxyMsg(text, isError) {
   $('proxyMsg').textContent = text;
   $('proxyMsg').className = isError ? 'error' : '';
 }
+let proxySettingsDirty = false;
 function renderProxy(s) {
   const badge = $('proxyStatus');
   badge.textContent = s.running ? 'Berjalan' : 'Berhenti';
@@ -3263,8 +3411,12 @@ function renderProxy(s) {
   $('proxyBound').textContent = s.running
     ? `mendengarkan ${s.boundHost}:${s.boundPort}`
     : (s.lastError || '');
-  if (document.activeElement !== $('proxyPort')) $('proxyPort').value = s.port;
-  $('proxyLan').checked = !!s.lan;
+  // Pengaturan yang belum disimpan tidak ditimpa render ulang
+  // (muat ulang daftar pemetaan dsb. tidak boleh membuang ketikan).
+  if (!proxySettingsDirty) {
+    $('proxyPort').value = s.port;
+    $('proxyLan').checked = !!s.lan;
+  }
   $('proxyStart').disabled = !!s.running;
   $('proxyStop').disabled = !s.running;
   const isLocalhostName = (h) => h === 'localhost' || String(h).endsWith('.localhost');
@@ -3300,17 +3452,29 @@ function renderProxy(s) {
 async function loadProxy() {
   try { renderProxy(await api('/api/proxy')); } catch { /* sesi habis dsb */ }
 }
+async function saveProxySettings() {
+  const s = await api('/api/proxy/settings', {
+    method: 'POST',
+    body: JSON.stringify({ port: Number($('proxyPort').value), lan: $('proxyLan').checked }),
+  });
+  proxySettingsDirty = false;
+  renderProxy(s);
+  return s;
+}
+$('proxyPort').addEventListener('input', () => { proxySettingsDirty = true; });
+$('proxyLan').addEventListener('change', () => { proxySettingsDirty = true; });
 $('proxySettingsSave').onclick = async () => {
   try {
-    renderProxy(await api('/api/proxy/settings', {
-      method: 'POST',
-      body: JSON.stringify({ port: Number($('proxyPort').value), lan: $('proxyLan').checked }),
-    }));
+    await saveProxySettings();
     proxyMsg('Pengaturan proxy tersimpan. Berlaku saat proxy dinyalakan ulang.');
   } catch (e) { proxyMsg(e.message, true); }
 };
 $('proxyStart').onclick = async () => {
   try {
+    // Nyalakan dengan pengaturan yang terlihat di formulir: simpan
+    // dulu bila ada perubahan belum tersimpan, jangan diam-diam
+    // memakai port/LAN lama dari server.
+    if (proxySettingsDirty) await saveProxySettings();
     renderProxy(await api('/api/proxy/start', { method: 'POST', body: '{}' }));
     proxyMsg('Reverse proxy berjalan.');
   } catch (e) { proxyMsg(e.message, true); }
@@ -3324,7 +3488,11 @@ $('proxyStop').onclick = async () => {
 $('proxyAdd').onclick = async () => {
   try {
     const target = $('proxyTarget');
-    const label = target.value ? target.options[target.selectedIndex].textContent.replace(/\s*\(port \d+\)$/, '') : '';
+    // Label tujuan hanya bila port yang dikirim benar-benar port
+    // tujuan terpilih — port manual yang diubah sesudah memilih
+    // tidak boleh memakai nama layanan lain.
+    const label = (target.value && Number($('proxyTargetPort').value) === Number(target.value))
+      ? target.options[target.selectedIndex].textContent.replace(/\s*\(port \d+\)$/, '') : '';
     renderProxy(await api('/api/proxy/mappings', {
       method: 'POST',
       body: JSON.stringify({ hostname: $('proxyHost').value, port: Number($('proxyTargetPort').value), label }),
@@ -3555,9 +3723,15 @@ async function loadDatabaseList(engine, box) {
     box.innerHTML = `<p class="error">${esc(e.message)}</p>`;
   }
 }
+let dbPasswordShown = false;
 async function loadDatabases() {
   const box = $('databaseList');
   if (!box) return;
+  // Password sekali-tampil sedang dibaca: render ulang apa pun
+  // (Muat Ulang Status, polling selesai, buka tab) tidak boleh
+  // menghapusnya. Hanya tombol tutup di kotak password yang
+  // mengakhiri keadaan ini.
+  if (dbPasswordShown) { loadSqlite(); return; }
   // Jangan render ulang saat pemilik mengetik di formulir buat database
   // atau sedang membaca password sekali-tampil.
   const ae = document.activeElement;
@@ -3626,11 +3800,17 @@ async function loadDatabases() {
         const d = await api('/api/databases/create', { method: 'POST', body: JSON.stringify({ engine, name, username: username || undefined }) });
         const out = box.querySelector(`[data-db-created="${engine}"]`);
         // Password hanya tampil di sini, sekali. Tidak disimpan di mana pun.
+        dbPasswordShown = true;
         out.innerHTML = `<div class="warnbox">
           <strong>Database "${esc(d.database)}" dibuat — simpan sekarang, password hanya ditampilkan sekali.</strong>
           <p>Pengguna: <code>${esc(d.username)}</code><br>Password: <code>${esc(d.password)}</code><br>URL koneksi: <code>${esc(d.connectionUrl)}</code></p>
-          <div class="row"><button class="btn small yellow" data-db-copyurl>${faIcon('copy', 'ic ic-inline')} Salin URL Koneksi</button></div>
+          <div class="row"><button class="btn small yellow" data-db-copyurl>${faIcon('copy', 'ic ic-inline')} Salin URL Koneksi</button><button class="btn small" data-db-dismiss>Sudah kusimpan — tutup</button></div>
         </div>`;
+        out.querySelector('[data-db-dismiss]').onclick = () => {
+          dbPasswordShown = false;
+          out.innerHTML = '';
+          loadDatabases();
+        };
         out.querySelector('[data-db-copyurl]').onclick = async () => {
           try { await navigator.clipboard.writeText(d.connectionUrl); }
           catch { await copyTextFallback(d.connectionUrl); }
@@ -3692,28 +3872,36 @@ $('sqliteCreate').onclick = async () => {
   } catch (e) { toast(e.message, 'error'); }
 };
 
+let appsSeq = 0;
 async function loadApps() {
   // Jangan render ulang saat pemilik sedang mengetik password di form
   // install — innerHTML baru akan menghapus ketikannya.
   const ae = document.activeElement;
   if (ae && ae.type === 'password' && $('appList').contains(ae)) return;
+  const seq = ++appsSeq;
   loadRuntimes();
   loadDatabases();
-  const apps = await api('/api/apps');
+  let apps;
+  try {
+    apps = await api('/api/apps');
+  } catch (e) { if (seq === appsSeq) toast(e.message, 'error'); return; }
+  if (seq !== appsSeq) return; // muatan lebih baru sudah menang
   $('appList').innerHTML = apps.map((a) => {
     const label = APP_STATUS_LABEL[a.status] || 'Tidak diketahui';
     const controllable = a.kind === 'managed' || (a.kind === 'installable' && a.install && a.install.installed);
-    const canOpen = !!a.url && ((a.kind === 'detected' && a.status === 'online') || (controllable && a.status === 'running'));
+    const safeAppUrl = safeHttpUrl(a.url);
+    const safeHomepage = safeHttpUrl(a.homepage);
+    const canOpen = !!safeAppUrl && ((a.kind === 'detected' && a.status === 'online') || (controllable && a.status === 'running'));
     return `
     <div class="card"><h3>${esc(a.name)}</h3><p>${esc(a.description)}</p>
     <span class="badge ${esc(a.status)}">${esc(label)}</span> <span class="muted">${esc(APP_KIND_LABEL[a.kind] || 'Aplikasi')} · port ${a.port}</span>
-    ${canOpen ? `<div class="act-full"><a class="btn small yellow" href="${esc(a.url)}" target="_blank" rel="noopener">Buka</a></div>` : ''}
+    ${canOpen ? `<div class="act-full"><a class="btn small yellow" href="${esc(safeAppUrl)}" target="_blank" rel="noopener">Buka</a></div>` : ''}
     ${a.kind === 'managed' ? `<div class="act-main">
       <button class="btn small yellow" data-appact="start" data-id="${esc(a.id)}" ${a.status === 'running' ? 'disabled' : ''}>${faIcon('play', 'ic ic-inline')} Start</button>
       <button class="btn small" data-appact="stop" data-id="${esc(a.id)}" ${a.status === 'running' ? '' : 'disabled'}>${faIcon('stop', 'ic ic-inline')} Stop</button>
     </div>` : ''}
     ${a.kind === 'installable' ? installableHtml(a) : ''}
-    ${a.homepage ? `<p><a class="app-homepage" href="${esc(a.homepage)}" target="_blank" rel="noopener">${faIcon('globe', 'ic ic-inline')} Situs resmi</a></p>` : ''}</div>`;
+    ${safeHomepage ? `<p><a class="app-homepage" href="${esc(safeHomepage)}" target="_blank" rel="noopener">${faIcon('globe', 'ic ic-inline')} Situs resmi</a></p>` : ''}</div>`;
   }).join('') || '<div class="card">' + emptyState('table-cells-large', 'Belum ada aplikasi di katalog. Coba muat ulang lewat tombol Muat Ulang Status di atas.') + '</div>';
   $('appList').querySelectorAll('[data-appact]').forEach((b) => b.onclick = async () => {
     try { await api(`/api/apps/${encodeURIComponent(b.dataset.id)}/${b.dataset.appact}`, { method: 'POST' }); }
@@ -3760,6 +3948,7 @@ $('appsRefresh').onclick = () => loadApps();
 // patah), lalu grid 2 kolom [Buka] [Salin] tepat di bawahnya — struktur
 // yang sama persis untuk Lokal & LAN, tidak ada tombol yatim lagi.
 function siteUrlBlock(label, url) {
+  url = safeHttpUrl(url);
   if (!url) return '';
   return `<div class="site-urlblock">
     <div class="site-url-line"><span class="muted">${esc(label)}:</span> <code>${esc(url)}</code></div>
@@ -3843,6 +4032,7 @@ async function loadSiteFolderHints() {
   } catch { /* abaikan */ }
 }
 $('siteAdd').onclick = async () => {
+  if ($('siteAdd').disabled) return;
   const name = $('siteName').value.trim();
   const path = $('sitePath').value.trim();
   if (!name) { toast('Nama situs wajib diisi', 'error'); return; }
@@ -3854,32 +4044,42 @@ $('siteAdd').onclick = async () => {
     if (!Number.isInteger(port) || port < 1024 || port > 65535) { toast('Port harus bilangan bulat 1024–65535 — atau kosongkan untuk otomatis', 'error'); return; }
     payload.port = port;
   }
+  $('siteAdd').disabled = true;
   try {
     const s = await api('/api/sites', { method: 'POST', body: JSON.stringify(payload) });
     toast(`Situs "${s.name}" dibuat di port ${s.port}. Ketuk Start untuk menyalakannya.`, 'success');
     $('siteName').value = ''; $('sitePath').value = ''; $('sitePort').value = '';
     loadSites();
   } catch (e) { toast(e.message, 'error'); }
+  finally { $('siteAdd').disabled = false; }
 };
 
 // ---------- Log (view dari sheet/drawer) ----------
 let logSource = 'server';
 const LOG_SOURCE_LABEL = { server: 'Server', tunnel: 'Tunnel', incidents: 'Insiden' };
 let logTimer = null;
+let logsSeq = 0;
 async function loadLogs() {
+  const seq = ++logsSeq;
+  const source = logSource;
   try {
-    const d = await api(`/api/logs?source=${logSource}&lines=${encodeURIComponent($('logLinesSel').value)}`);
+    const d = await api(`/api/logs?source=${source}&lines=${encodeURIComponent($('logLinesSel').value)}`);
+    if (seq !== logsSeq) return; // sumber/muatan lebih baru sudah menang
     const hasLines = !!(d.lines && d.lines.length);
-    $('logViewPre').textContent = hasLines ? d.lines.join('\n') : '';
-    $('logViewPre').classList.toggle('hidden', !hasLines);
+    const pre = $('logViewPre');
+    const nearBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
+    pre.textContent = hasLines ? d.lines.join('\n') : '';
+    pre.classList.toggle('hidden', !hasLines);
     $('logEmpty').classList.toggle('hidden', hasLines);
-    $('logViewPre').scrollTop = $('logViewPre').scrollHeight;
+    if (nearBottom) pre.scrollTop = pre.scrollHeight;
     if (d.note) { $('logNote').textContent = d.note; $('logNote').classList.remove('hidden'); }
     else $('logNote').classList.add('hidden');
     // Hanya log server yang bisa dibersihkan.
-    $('logClear').disabled = logSource !== 'server';
-    $('logMsg').textContent = `${(d.lines || []).length} baris · sumber: ${LOG_SOURCE_LABEL[logSource] || logSource}`;
-  } catch (e) { $('logMsg').textContent = e.message; }
+    $('logClear').disabled = source !== 'server';
+    $('logMsg').textContent = `${(d.lines || []).length} baris · sumber: ${LOG_SOURCE_LABEL[source] || source}`;
+  } catch (e) {
+    if (seq === logsSeq) { $('logMsg').textContent = e.message; toast(e.message, 'error'); }
+  }
 }
 document.querySelectorAll('.logsrc').forEach((b) => b.onclick = () => {
   document.querySelectorAll('.logsrc').forEach((x) => x.classList.remove('active'));
@@ -4011,9 +4211,13 @@ $('totpDisableBtn').onclick = async () => {
 };
 // Cek kesehatan + notifikasi Termux (v0.20.0) di Pengaturan.
 let notifyEnabled = true;
+let notifyLoaded = false;
+let notifyBusy = false;
 function renderHealthSettings(d) {
   $('healthIntervalSel').value = String(d.intervalSec);
   notifyEnabled = !!(d.notifications && d.notifications.enabled);
+  notifyLoaded = true;
+  $('notifyToggle').disabled = notifyBusy;
   $('notifyToggle').textContent = 'Notifikasi: ' + (notifyEnabled ? 'Aktif' : 'Mati');
   $('notifyToggle').classList.toggle('active', notifyEnabled);
   $('notifyState').textContent = d.notifications && d.notifications.available
@@ -4031,11 +4235,17 @@ $('healthIntervalSel').onchange = async () => {
   } catch (e) { toast(e.message, 'error'); loadHealthSettings(); }
 };
 $('notifyToggle').onclick = async () => {
+  // Sebelum status pertama termuat, nilai bawaan notifyEnabled bisa
+  // berlawanan dengan keadaan server — toggle saat itu membalik ke
+  // arah yang salah. Nonaktif sampai render pertama + selama kirim.
+  if (!notifyLoaded || notifyBusy) return;
+  notifyBusy = true; $('notifyToggle').disabled = true;
   try {
     const d = await api('/api/health/settings', { method: 'POST', body: JSON.stringify({ notificationsEnabled: !notifyEnabled }) });
     renderHealthSettings(d);
     toast('Notifikasi Termux: ' + (d.notifications.enabled ? 'Aktif' : 'Mati'), 'success');
   } catch (e) { toast(e.message, 'error'); }
+  finally { notifyBusy = false; $('notifyToggle').disabled = !notifyLoaded; }
 };
 // SSH server, pembaruan, rotasi log (v0.25.0) di Pengaturan.
 async function loadSsh() {
@@ -4113,8 +4323,9 @@ $('updateCheckBtn').onclick = async () => {
   $('updateState').textContent = 'Memeriksa GitHub Releases…';
   try {
     const d = await api('/api/updates/check', { method: 'POST', body: '{}' });
+    const safeReleaseUrl = safeHttpUrl(d.url);
     $('updateState').innerHTML = esc(d.message)
-      + (d.available && d.url ? ` <a class="text-link" href="${esc(d.url)}" target="_blank" rel="noopener">Buka halaman rilis</a>` : '');
+      + (d.available && safeReleaseUrl ? ` <a class="text-link" href="${esc(safeReleaseUrl)}" target="_blank" rel="noopener">Buka halaman rilis</a>` : '');
     if (d.available && d.notes) toast(d.updateAvailable ? 'Pembaruan tersedia: v' + d.latestVersion : 'Sudah versi terbaru', 'success');
   } catch (e) { $('updateState').textContent = e.message; }
 };

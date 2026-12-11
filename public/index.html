@@ -298,7 +298,7 @@
       <div id="shareList"><p class="muted">Memuat…</p></div>
       <p class="muted"><strong>Link bersifat publik.</strong> Siapa pun yang memegangnya dapat mengunduh berkas sampai link dicabut, kedaluwarsa, atau kuotanya habis. Link hanya terbuka bila pembuka dapat menjangkau KeiNode (WiFi yang sama dengan Mode LAN, atau Tunnel aktif).</p>
     </div>
-    <div id="galleryOverlay" class="gal-overlay hidden">
+    <div id="galleryOverlay" class="gal-overlay hidden" role="dialog" aria-modal="true" aria-label="Foto ukuran penuh">
       <img id="galleryFull" alt="Foto ukuran penuh">
       <div class="row">
         <strong id="galleryName" style="color:#fff"></strong>
@@ -684,7 +684,7 @@
       <p class="muted">Badge Bermasalah berarti layanan tidak menjawab sehat. Detailnya di Panduan.</p>
       <h4>Notifikasi Termux <button type="button" class="btn small guide-btn" data-guide="notifikasi" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h4>
       <div class="row">
-        <button id="notifyToggle" class="btn small">Notifikasi: Memuat…</button>
+        <button id="notifyToggle" class="btn small" disabled>Notifikasi: Memuat…</button>
         <span id="notifyState" class="muted">Memuat…</span>
       </div>
       <p class="muted">Butuh Termux:API dan izin notifikasinya diberikan. Detailnya di Panduan.</p>

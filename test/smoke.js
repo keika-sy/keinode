@@ -252,11 +252,11 @@ async function main() {
       const { createProcesses } = require('../lib/processes');
       const recDir = fs.mkdtempSync(path.join(tmp, 'reconcile-'));
       const code = 'setTimeout(()=>{},30000)';
-      const sleeper = spawn(process.execPath, ['-e', code], { detached: true, stdio: 'ignore' });
+      const sleeper = spawn(process.execPath, ['-e', code], { detached: true, stdio: 'ignore', cwd: recDir });
       sleeper.unref();
       const deadChild = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' });
       await new Promise((res) => deadChild.on('exit', res));
-      const foreign = spawn(process.execPath, ['-e', 'setTimeout(()=>{},31000)'], { detached: true, stdio: 'ignore' });
+      const foreign = spawn(process.execPath, ['-e', 'setTimeout(()=>{},31000)'], { detached: true, stdio: 'ignore', cwd: recDir });
       foreign.unref();
       fs.writeFileSync(path.join(recDir, 'processes.json'), JSON.stringify([
         { name: 'warisan', command: [process.execPath, '-e', code], cwd: recDir, autostart: false, watchdog: false, lastPid: sleeper.pid },
@@ -1106,10 +1106,10 @@ async function main() {
       check('pratinjau v0.17.0: sandbox persis allow-scripts, tanpa izin berbahaya', html.includes('sandbox="allow-scripts"') && !html.includes('allow-same-origin') && !appJs.includes('allow-same-origin') && !html.includes('allow-top-navigation') && !appJs.includes('allow-top-navigation') && !html.includes('allow-forms') && !appJs.includes('allow-forms') && html.includes('referrerpolicy="no-referrer"'));
       check('pratinjau v0.17.0: render srcdoc dari isi editor saat ini, bukan innerHTML', appJs.includes("$('editorPreviewFrame').srcdoc = $('editorText').value") && appJs.includes('function renderEditorPreview(') && appJs.includes('function setEditorPreview(') && !appJs.includes("editorPreviewFrame').innerHTML") && !appJs.includes('editorPreviewWrap\').innerHTML'));
       check('pratinjau v0.17.0: hanya HTML, reset saat ganti/tutup berkas, kontrol kode nonaktif', appJs.includes("editorState.lang === 'html'") && appJs.includes('function isEditorHtml(') && appJs.includes('function resetEditorPreview(') && appJs.includes('preview: false') && appJs.includes("$('editorFindToggle').disabled = on") && appJs.includes("$('editorWrapToggle').disabled = on") && appJs.includes("$('editorFontMinus').disabled = on") && appJs.includes("faIcon(on ? 'code' : 'eye'") && appJs.includes("' Kode' : ' Pratinjau'") && appJs.includes('aria-pressed'));
-      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.26.4');
+      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.26.5');
       // --- v0.18.0: pratinjau Markdown + gambar/PDF ---
       check('pratinjau v0.18.0: Markdown ikut tombol Pratinjau, wadah + catatan sendiri', html.includes('id="editorMarkdownPreview"') && html.includes('id="editorPreviewNote"') && appJs.includes('function isEditorMarkdown(') && appJs.includes("editorState.lang === 'markdown'") && appJs.includes('function isEditorPreviewable(') && appJs.includes('tautan atau gambar relatif mungkin tidak termuat') && html.includes('<strong>Pratinjau Markdown:</strong>'));
-      check('pratinjau v0.18.0: renderer Markdown escape HTML mentah + saring URL berbahaya', appJs.includes('function renderMarkdown(') && appJs.includes('function renderMarkdownInline(') && appJs.includes('function mdSafeUrl(') && appJs.includes('/^https?:/i') && appJs.includes('/^mailto:/i') && appJs.includes('/^[a-z][a-z0-9+.-]*:/i') && appJs.includes("u.startsWith('//')") && appJs.includes('esc(text.slice(last, m.index))') && appJs.includes("esc(buf.join('\\n'))") && appJs.includes('rel="noopener noreferrer"') && !appJs.includes('renderMarkdown($(\'editorText\').value).replace'));
+      check('pratinjau v0.18.0: renderer Markdown escape HTML mentah + saring URL berbahaya', appJs.includes('function renderMarkdown(') && appJs.includes('function renderMarkdownInline(') && appJs.includes('function mdSafeUrl(') && appJs.includes('/^https?:/i') && appJs.includes('/^mailto:/i') && appJs.includes('/^[a-z][a-z0-9+.-]*:/i') && appJs.includes('/^[/\\\\][/\\\\]/.test(u)') && appJs.includes('esc(text.slice(last, m.index))') && appJs.includes("esc(buf.join('\\n'))") && appJs.includes('rel="noopener noreferrer"') && !appJs.includes('renderMarkdown($(\'editorText\').value).replace'));
       check('pratinjau v0.18.0: renderer Markdown judul/daftar/tabel/kutipan/pagar kode', appJs.includes('function renderMarkdownList(') && appJs.includes('function mdSplitTableRow(') && appJs.includes("'<blockquote>'") && appJs.includes("'<hr>'") && appJs.includes("'<pre><code>'") && appJs.includes("'<table><thead><tr>'") && css.includes('.editor-markdown-preview{flex:1 1 auto;min-height:0;overflow:auto'));
       check('pratinjau v0.18.0: panel gambar/PDF + aksi baris + Edit khusus SVG/teks', ['filePreviewCard', 'filePreviewName', 'filePreviewMeta', 'filePreviewDownload', 'filePreviewClose', 'filePreviewImage', 'filePreviewPdf', 'filePreviewNote'].every((id) => html.includes('id="' + id + '"')) && appJs.includes('function filePreviewKind(') && appJs.includes('function openFilePreview(') && appJs.includes('function closeFilePreview(') && appJs.includes("data-act=\"preview\"") && appJs.includes("ext === 'svg'") && appJs.includes('naturalWidth') && html.includes('<strong>Pratinjau gambar dan PDF:</strong>') && css.includes('.file-preview-pdf{width:100%;height:70dvh'));
       {
@@ -1749,7 +1749,7 @@ async function main() {
         && app20.includes('const TERM_MAX_TABS = 5') && app20.includes('Cek sekarang')
         && app20.includes('>Sehat</span>') && app20.includes('>Bermasalah</span>')
         && require('../lib/terminal').MAX_SESSIONS === 5
-        && require('../package.json').version === '0.26.4');
+        && require('../package.json').version === '0.26.5');
 
       // Tab terminal: 5 sesi bersamaan diterima, sesi ke-6 ditolak 429.
       const tabSockets = [];
@@ -1981,7 +1981,7 @@ async function main() {
         && html.includes('tidak ada merge paksa') && html.includes('config/auth.json')
         && appJs.includes('/api/git/status') && appJs.includes('needTotp')
         && appJs.includes('/api/auth/sessions/revoke')
-        && require('../package.json').version === '0.26.4');
+        && require('../package.json').version === '0.26.5');
 
       // TOTP: vektor dikenal RFC 4226 (secret ASCII baku, counter 0/1).
       const totp = require('../lib/totp');
@@ -2189,7 +2189,7 @@ async function main() {
         && html22.includes('id="cloneUrl"') && html22.includes('data-starter="node"')
         && !html22.includes('data-starter="php"')
         && appJs22.includes('loadRuntimes') && appJs22.includes('prefillProjectForm')
-        && require('../package.json').version === '0.26.4');
+        && require('../package.json').version === '0.26.5');
     }
 
     // --- v0.23.0: manajer database MariaDB/PostgreSQL/SQLite ---
@@ -2279,7 +2279,7 @@ async function main() {
         && html23.includes('id="sqliteCreate"') && html23.includes('<strong>Database:</strong>')
         && appJs23.includes('loadDatabases') && appJs23.includes('data-db-create')
         && appJs23.includes('hanya ditampilkan sekali')
-        && require('../package.json').version === '0.26.4');
+        && require('../package.json').version === '0.26.5');
     }
 
     // --- v0.24.0: rute Cloudflare Tunnel + reverse proxy hostname lokal ---
@@ -2431,10 +2431,10 @@ async function main() {
       // Proxy lewat API server tes.
       r = await req('POST', '/api/proxy/settings', { port: 18101, lan: false });
       check('proxy API: pengaturan port/LAN tersimpan', r.status === 200 && r.data.port === 18101 && r.data.lan === false);
-      r = await req('POST', '/api/proxy/mappings', { hostname: 'panel.local', port: PORT, label: 'Panel' });
+      r = await req('POST', '/api/proxy/mappings', { hostname: 'lokal.local', port: 18102, label: 'Lokal' });
       const mappingId = r.data.mapping && r.data.mapping.id;
       check('proxy API: tambah pemetaan', r.status === 201 && !!mappingId && r.data.mappings.length === 1, JSON.stringify(r.data).slice(0, 200));
-      r = await req('POST', '/api/proxy/mappings', { hostname: 'panel.local', port: PORT });
+      r = await req('POST', '/api/proxy/mappings', { hostname: 'lokal.local', port: 18102 });
       check('proxy API: hostname ganda ditolak 409', r.status === 409, JSON.stringify(r.data));
       r = await req('POST', '/api/proxy/start', {});
       check('proxy API: nyala bind loopback', r.status === 200 && r.data.running === true && r.data.boundHost === '127.0.0.1' && r.data.boundPort === 18101);
@@ -2450,7 +2450,7 @@ async function main() {
         && html24.includes('id="proxyList"') && html24.includes('<strong>Rute hostname publik</strong>')
         && appJs24.includes('loadCfRoutes') && appJs24.includes('renderProxy')
         && appJs24.includes('startTunnelMode')
-        && require('../package.json').version === '0.26.4');
+        && require('../package.json').version === '0.26.5');
     }
 
     // --- v0.21.1: bug layout Pengaturan (user-agent sesi melebar) ---
@@ -2469,7 +2469,7 @@ async function main() {
         && appJs.includes("'Browser lain'")
         && appJs.includes('esc(friendlyUserAgent(x.userAgent))')
         && !appJs.includes('esc(x.userAgent)')
-        && require('../package.json').version === '0.26.4');
+        && require('../package.json').version === '0.26.5');
     }
 
     // --- v0.25.0: SSH server + pembaruan + diagnostik + rotasi log ---
@@ -2567,8 +2567,8 @@ async function main() {
 
       r = await req('GET', '/api/updates');
       check('v0.25.0: changelog terbundel tersedia tanpa jaringan',
-        r.status === 200 && r.data.currentVersion === '0.26.4'
-        && Array.isArray(r.data.changelog) && r.data.changelog[0].version === '0.26.4'
+        r.status === 200 && r.data.currentVersion === '0.26.5'
+        && Array.isArray(r.data.changelog) && r.data.changelog[0].version === '0.26.5'
         && r.data.changelog.length >= 8);
 
       // Tanam token palsu di config + log server: unduhan diagnostik
@@ -2598,7 +2598,7 @@ async function main() {
         && html25.includes('Periksa Pembaruan') && html25.includes('Unduh Diagnostik')
         && html25.includes('Rotasi Log') && html25.includes('Catatan Versi')
         && appJs25.includes("api('/api/ssh')") && appJs25.includes("api('/api/updates/check'")
-        && require('../package.json').version === '0.26.4');
+        && require('../package.json').version === '0.26.5');
     }
 
     // --- v0.25.1: panduan hostname reverse proxy + tombol Tes ---
@@ -2613,8 +2613,10 @@ async function main() {
         && proxyLib251.isLocalhostHostname('blogku.local') === false
         && proxyLib251.isLocalhostHostname('notlocalhost') === false);
 
-      r = await req('POST', '/api/proxy/mappings', { hostname: 'panel.localhost', port: PORT, label: 'Panel' });
-      const healthyId = r.data.mappings && r.data.mappings.find((m) => m.hostname === 'panel.localhost')?.id;
+      const healthyUpstream = http.createServer((req2, res2) => { res2.writeHead(200); res2.end('sehat'); });
+      await new Promise((resolve) => healthyUpstream.listen(0, '127.0.0.1', resolve));
+      r = await req('POST', '/api/proxy/mappings', { hostname: 'sehat.localhost', port: healthyUpstream.address().port, label: 'Sehat' });
+      const healthyId = r.data.mappings && r.data.mappings.find((m) => m.hostname === 'sehat.localhost')?.id;
       check('v0.25.1: tambah pemetaan .localhost lewat API', r.status === 201 && !!healthyId, JSON.stringify(r.data).slice(0, 200));
       r = await req('POST', '/api/proxy/mappings/test', { id: healthyId });
       check('v0.25.1: Tes pemetaan tujuan sehat -> Sehat + kode/ms + catatan DNS jujur',
@@ -2631,6 +2633,7 @@ async function main() {
       check('v0.25.1: Tes pemetaan tak dikenal 404', r.status === 404);
       await req('DELETE', '/api/proxy/mappings', { id: healthyId });
       await req('DELETE', '/api/proxy/mappings', { id: deadId });
+      healthyUpstream.close();
 
       const html251 = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
       const appJs251 = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
@@ -2639,7 +2642,7 @@ async function main() {
         && html251.includes('menjawab 502') && html251.includes('placeholder="Contoh: blogku.localhost"')
         && appJs251.includes('langsung bisa dibuka di HP ini') && appJs251.includes('butuh DNS/hosts')
         && appJs251.includes('data-proxytest') && appJs251.includes("api('/api/proxy/mappings/test'")
-        && require('../package.json').version === '0.26.4');
+        && require('../package.json').version === '0.26.5');
     }
 
     // --- v0.25.2: konsistensi + microcopy panduan/Bantuan ---
@@ -2674,7 +2677,7 @@ async function main() {
       check('v0.25.2: glosarium maksimal/Folder kerja + versi',
         !libText252.includes('(maks 512') && !libText252.includes('(maks 40') && !libText252.includes('Folder Kerja harus')
         && libText252.includes('maksimal 512 KB')
-        && require('../package.json').version === '0.26.4');
+        && require('../package.json').version === '0.26.5');
     }
 
 
@@ -2702,9 +2705,9 @@ async function main() {
         (html260.match(/data-guide=/g) || []).length >= 33
         && !html260.includes('Panduan</button>')
         && html260.includes('data-fa="circle-question"')
-        && require('../package.json').version === '0.26.4');
+        && require('../package.json').version === '0.26.5');
       check('v0.26.1: posisi Panduan satu aturan pojok kanan, tidak turun baris',
-        css260.includes('.card h3,.card h4{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:nowrap}')
+        css260.includes('.card h3:has(> .guide-btn),.card h4:has(> .guide-btn){display:flex;align-items:center;gap:var(--sp-2);flex-wrap:nowrap;overflow-wrap:anywhere;min-width:0}')
         && css260.includes('.guide-btn{margin-left:auto;flex:0 0 auto;width:44px;height:44px')
         && css260.includes('.guide-row{display:flex;gap:var(--sp-2);flex-wrap:nowrap;justify-content:flex-end')
         && html260.includes('Pengelola Berkas <button') && html260.includes('Katalog Aplikasi <button')
@@ -2740,6 +2743,441 @@ async function main() {
         !html260.includes('data-guide="terminal"')
         && !topics260.includes('terminal')
         && html260.includes('data-fa="terminal" class="ic ic-inline"></i> Terminal</summary>'));
+    }
+
+    // --- backend-core hardening: penjaga regresi audit ---
+    {
+      const { createAuth } = require('../lib/auth');
+      const totpLib = require('../lib/totp');
+      const { createFiles } = require('../lib/files');
+      const { createShares } = require('../lib/shares');
+      const { createTrash } = require('../lib/trash');
+      const { createBackup } = require('../lib/backup');
+      const { createZip, crc32 } = require('../lib/zip');
+      const { readZip, extractZip } = require('../lib/zipread');
+      const { extractArchive } = require('../lib/archive');
+      const { redactText } = require('../lib/diagnostics');
+      const zlib = require('zlib');
+      const rejectsWith = async (fn, re) => {
+        try { await fn(); return false; } catch (e) { return !re || re.test(e.message || ''); }
+      };
+
+      // Auth: lockout paralel, korup fail-closed, plafon panjang, cookie rusak.
+      {
+        const dir = fs.mkdtempSync(path.join(tmp, 'auth-hard-'));
+        const a = createAuth(dir);
+        a.setup('tester', 'password-tes-kuat');
+        const results = await Promise.allSettled(
+          Array.from({ length: 30 }, () => a.login('tester', 'salah-terus', '10.9.9.9')));
+        const lockedAfter = await rejectsWith(() => a.login('tester', 'password-tes-kuat', '10.9.9.9'));
+        let lockStatus = 0;
+        try { await a.login('tester', 'password-tes-kuat', '10.9.9.9'); } catch (e) { lockStatus = e.statusCode; }
+        check('hardening auth: 30 login salah paralel mengunci bucket (password benar sesudahnya 429)',
+          results.some((x) => x.status === 'rejected' && x.reason.statusCode === 429) && lockedAfter && lockStatus === 429,
+          JSON.stringify(results.map((x) => x.status)));
+        check('hardening auth: auth.json atomik mode 0600 tanpa sisa tmp',
+          (fs.statSync(path.join(dir, 'auth.json')).mode & 0o777) === 0o600
+          && !fs.readdirSync(dir).some((n) => n.includes('.tmp')));
+        check('hardening auth: username/password raksasa ditolak generik + plafon setup',
+          await rejectsWith(() => a.login('x'.repeat(10000), 'password-tes-kuat', '10.9.9.8'), /salah/)
+          && await rejectsWith(() => a.login('tester', 'x'.repeat(5000), '10.9.9.8'), /salah/)
+          && await rejectsWith(() => createAuth(fs.mkdtempSync(path.join(tmp, 'auth-cap-'))).setup('u'.repeat(129), 'password-tes-kuat'), /maksimal 128/)
+          && await rejectsWith(() => createAuth(fs.mkdtempSync(path.join(tmp, 'auth-cap2-'))).setup('tester', 'x'.repeat(1025)), /maksimal 1024/));
+        check('hardening auth: cookie rusak persen tidak melempar (sesi null)',
+          a.getSession({ headers: { cookie: 'keinode_session=%E0%A4%A' } }) === null);
+
+        const corruptDir = fs.mkdtempSync(path.join(tmp, 'auth-corrupt-'));
+        fs.writeFileSync(path.join(corruptDir, 'auth.json'), '{rusak');
+        const ca = createAuth(corruptDir);
+        check('hardening auth: auth.json korup fail-closed (setup tertutup + error jelas)',
+          ca.isSetup() === true
+          && await rejectsWith(() => ca.setup('penyerang', 'password-penyerang'), /rusak/)
+          && await rejectsWith(() => ca.login('penyerang', 'password-penyerang', '10.0.0.1'), /rusak/)
+          && fs.readFileSync(path.join(corruptDir, 'auth.json'), 'utf8') === '{rusak');
+        const freshDir = fs.mkdtempSync(path.join(tmp, 'auth-fresh-'));
+        const fa = createAuth(freshDir);
+        check('hardening auth: auth.json belum ada = setup terbuka',
+          fa.isSetup() === false && !!fa.setup('tester', 'password-tes-kuat'));
+      }
+
+      // TOTP: replay bersamaan hanya satu yang lolos.
+      {
+        const dir = fs.mkdtempSync(path.join(tmp, 'totp-hard-'));
+        const a = createAuth(dir);
+        a.setup('tester', 'password-tes-kuat');
+        const tok = await a.login('tester', 'password-tes-kuat', '10.1.1.1');
+        const setup2fa = await a.beginTotpSetup(tok, 'password-tes-kuat');
+        const counter = Math.floor(Date.now() / 30000);
+        await a.enableTotp(tok, 'password-tes-kuat', totpLib.codeForCounter(setup2fa.secret, counter));
+        const nextCode = totpLib.codeForCounter(setup2fa.secret, counter + 1);
+        const both = await Promise.allSettled([
+          a.login('tester', 'password-tes-kuat', '10.1.1.2', { totpCode: nextCode }),
+          a.login('tester', 'password-tes-kuat', '10.1.1.2', { totpCode: nextCode }),
+        ]);
+        check('hardening totp: dua login bersamaan kode sama — tepat satu lolos',
+          both.filter((x) => x.status === 'fulfilled').length === 1
+          && both.filter((x) => x.status === 'rejected').length === 1,
+          JSON.stringify(both.map((x) => x.status)));
+      }
+
+      // Berkas rahasia: satu helper di semua jalur (config/data di dalam jail).
+      const root2 = fs.mkdtempSync(path.join(tmp, 'files-hard-'));
+      const cfg2 = path.join(root2, 'app', 'config');
+      const data2 = path.join(root2, 'app', 'data');
+      fs.mkdirSync(cfg2, { recursive: true });
+      fs.mkdirSync(data2, { recursive: true });
+      fs.writeFileSync(path.join(cfg2, 'auth.json'), JSON.stringify({ username: 'x', salt: 's', hash: 'needle-rahasia-xyz' }));
+      fs.writeFileSync(path.join(cfg2, 'tunnel.json'), JSON.stringify({ connectorToken: 'needle-rahasia-xyz' }));
+      fs.writeFileSync(path.join(data2, 'shares.json'), '[]');
+      fs.writeFileSync(path.join(root2, 'app', 'ok.txt'), 'needle-rahasia-xyz di berkas biasa');
+      const files2 = createFiles(root2, { configDir: cfg2, dataDir: data2 });
+      check('hardening secret: isSecretPath berkas/folder pemuat/subpohon config-data',
+        files2.isSecretPath(path.join(cfg2, 'auth.json'))
+        && files2.isSecretPath(path.join(root2, 'app'))
+        && files2.isSecretPath(path.join(data2, 'shares.json'))
+        && !files2.isSecretPath(path.join(root2, 'app', 'ok.txt')));
+      check('hardening secret: baca/tulis/buat/mkdir/rename/upload/hapus ke config-data ditolak',
+        await rejectsWith(() => files2.readText('app/config/auth.json'))
+        && await rejectsWith(() => files2.writeText('app/config/evil.txt', 'x'))
+        && await rejectsWith(() => files2.createText('app/config/evil.txt'))
+        && await rejectsWith(() => files2.mkdir('app/data/evil'))
+        && await rejectsWith(() => files2.rename('app/ok.txt', 'app/config/ok.txt'))
+        && await rejectsWith(() => files2.rename('app', 'app2'))
+        && await rejectsWith(() => files2.saveUpload('app/config', 'evil.txt', Buffer.from('x')))
+        && await rejectsWith(() => files2.remove('app/config'))
+        && !fs.existsSync(path.join(cfg2, 'evil.txt')));
+      {
+        const found = await files2.searchContent('needle-rahasia-xyz', '');
+        check('hardening secret: pencarian isi tidak membocorkan cuplikan auth.json/tunnel.json',
+          found.matches.length === 1 && found.matches[0].path === 'app/ok.txt',
+          JSON.stringify(found.matches));
+        const shares2 = createShares(data2, files2);
+        const okShare = shares2.create({ path: 'app/ok.txt' });
+        check('hardening secret: share auth.json + subpohon data ditolak, berkas biasa bisa',
+          !!okShare.token
+          && await rejectsWith(() => shares2.create({ path: 'app/config/auth.json' }))
+          && await rejectsWith(() => shares2.create({ path: 'app/data/shares.json' })));
+        fs.unlinkSync(path.join(root2, 'app', 'ok.txt'));
+        fs.symlinkSync(path.join(cfg2, 'auth.json'), path.join(root2, 'app', 'ok.txt'));
+        check('hardening secret: share lama yang berkasnya diganti symlink ke auth.json tidak dilayani',
+          shares2.tryServe(okShare.token) === null);
+        fs.unlinkSync(path.join(root2, 'app', 'ok.txt'));
+        fs.writeFileSync(path.join(root2, 'app', 'ok.txt'), 'biasa lagi');
+        const trash2 = createTrash({ dataDir: data2, files: files2, protectedPaths: [path.join(cfg2, 'auth.json')] });
+        check('hardening secret: tong sampah menolak folder pemuat rahasia + auth.json',
+          await rejectsWith(() => trash2.move('app'))
+          && await rejectsWith(() => trash2.move('app/config/auth.json'))
+          && fs.existsSync(path.join(cfg2, 'auth.json')));
+        // Meta tong sampah rusak: originalPath kosong/titik/absolut.
+        const badId = 'jahat12345';
+        const badDir = path.join(data2, 'trash', badId);
+        fs.mkdirSync(badDir, { recursive: true });
+        fs.writeFileSync(path.join(badDir, 'payload'), 'payload');
+        let trashMetaOk = true;
+        for (const badPath of ['', '.', './', '/etc/passwd', 'app/config/auth.json']) {
+          fs.writeFileSync(path.join(badDir, 'meta.json'), JSON.stringify({
+            id: badId, originalPath: badPath, name: 'payload', deletedAt: new Date().toISOString(), size: 7, isDir: false,
+          }));
+          if (!await rejectsWith(() => trash2.restore(badId))) trashMetaOk = false;
+        }
+        check('hardening trash: meta originalPath kosong/./absolut/rahasia ditolak, payload utuh',
+          trashMetaOk && fs.existsSync(path.join(badDir, 'payload'))
+          && fs.existsSync(path.join(cfg2, 'auth.json')));
+      }
+
+      // Jail symlink menggantung + editor + rename + siklus pencarian.
+      {
+        const outsideTarget = path.join(tmp, 'luar-jail-target.txt');
+        fs.symlinkSync(outsideTarget, path.join(root2, 'dangling.txt'));
+        fs.symlinkSync(path.join(tmp, 'luar-jail-2.txt'), path.join(root2, 'dangling2.txt'));
+        check('hardening jail: tulis/upload lewat symlink menggantung ke luar ditolak',
+          await rejectsWith(() => files2.writeText('dangling.txt', 'kabur'))
+          && await rejectsWith(() => files2.saveUpload('', 'dangling2.txt', Buffer.from('kabur')))
+          && !fs.existsSync(outsideTarget) && !fs.existsSync(path.join(tmp, 'luar-jail-2.txt')));
+        fs.writeFileSync(path.join(root2, 'editor.txt'), 'isi awal');
+        const before = await files2.readText('editor.txt');
+        const both = await Promise.allSettled([
+          files2.writeText('editor.txt', 'penulis satu', before.mtimeMs),
+          files2.writeText('editor.txt', 'penulis dua', before.mtimeMs),
+        ]);
+        check('hardening editor: content non-string ditolak + simpan bersamaan mtime sama tepat satu lolos',
+          await rejectsWith(() => files2.writeText('editor.txt', undefined))
+          && await rejectsWith(() => files2.writeText('editor.txt', { x: 1 }))
+          && both.filter((x) => x.status === 'fulfilled').length === 1
+          && both.filter((x) => x.status === 'rejected' && x.reason.statusCode === 409).length === 1,
+          JSON.stringify(both.map((x) => x.status)));
+        fs.writeFileSync(path.join(root2, 'sumber.txt'), 'sumber');
+        fs.writeFileSync(path.join(root2, 'tujuan.txt'), 'tujuan asli');
+        check('hardening editor: rename menimpa tujuan yang ada ditolak 409',
+          await rejectsWith(() => files2.rename('sumber.txt', 'tujuan.txt'))
+          && fs.readFileSync(path.join(root2, 'tujuan.txt'), 'utf8') === 'tujuan asli');
+        const cycleBase = path.join(root2, 'cycle', 'a');
+        fs.mkdirSync(cycleBase, { recursive: true });
+        fs.writeFileSync(path.join(cycleBase, 'target-xyz.txt'), 'x');
+        fs.symlinkSync(path.join(root2, 'cycle'), path.join(cycleBase, 'loop'));
+        fs.symlinkSync(cycleBase, path.join(root2, 'cycle', 'b1'));
+        fs.symlinkSync(cycleBase, path.join(root2, 'cycle', 'b2'));
+        const cyc = await files2.search('target-xyz', 'cycle');
+        check('hardening search: siklus symlink selesai cepat, hasil tidak meledak, truncated jujur',
+          cyc.results.length >= 1 && cyc.results.length <= 3 && typeof cyc.truncated === 'boolean',
+          JSON.stringify(cyc));
+      }
+
+      // ZIP: plafon, CRC, plafon per berkas header bohong, ekstraksi symlink.
+      {
+        check('hardening zip: createZip >65535 entri + total byte melewati plafon ditolak jelas',
+          await rejectsWith(() => createZip(Array.from({ length: 65536 }, (_, i) => ({ name: 'f' + i + '.txt', data: Buffer.alloc(0) }))), /Terlalu banyak/)
+          && await rejectsWith(() => createZip([{ name: 'a.bin', data: Buffer.alloc(4096) }], { maxTotalBytes: 1024 }), /terlalu besar/));
+        const goodZip = Buffer.from(createZip([{ name: 'a.txt', data: Buffer.from('isi-crc-xyz') }]));
+        const at = goodZip.indexOf('isi-crc-xyz');
+        goodZip[at] = goodZip[at] ^ 0xff;
+        check('hardening zip: CRC tidak cocok ditolak',
+          await rejectsWith(() => readZip(goodZip), /CRC/));
+        // ZIP deflate tulisan tangan: header deklarasi 10 byte, isi asli 10000.
+        const bigData = Buffer.alloc(10000, 65);
+        const comp = zlib.deflateRawSync(bigData);
+        const nameBuf = Buffer.from('besar.bin');
+        const local = Buffer.alloc(30);
+        local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4);
+        local.writeUInt16LE(8, 8); local.writeUInt32LE(crc32(bigData), 14);
+        local.writeUInt32LE(comp.length, 18); local.writeUInt32LE(10, 22);
+        local.writeUInt16LE(nameBuf.length, 26);
+        const central = Buffer.alloc(46);
+        central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6);
+        central.writeUInt16LE(8, 10); central.writeUInt32LE(crc32(bigData), 16);
+        central.writeUInt32LE(comp.length, 20); central.writeUInt32LE(10, 24);
+        central.writeUInt16LE(nameBuf.length, 28);
+        const cdSize = central.length + nameBuf.length;
+        const eocd = Buffer.alloc(22);
+        eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(1, 8); eocd.writeUInt16LE(1, 10);
+        eocd.writeUInt32LE(cdSize, 12);
+        eocd.writeUInt32LE(local.length + nameBuf.length + comp.length, 16);
+        const lieZip = Buffer.concat([local, nameBuf, comp, central, nameBuf, eocd]);
+        check('hardening zip: plafon per berkas ditegakkan pada ukuran aktual (header bohong)',
+          await rejectsWith(() => extractZip(lieZip, path.join(tmp, 'lie-dest'), { maxPerFile: 100, maxTotalUncompressed: 1024 * 1024 }), /terlalu besar/));
+        const destDir = fs.mkdtempSync(path.join(tmp, 'extract-hard-'));
+        const outsideDir = fs.mkdtempSync(path.join(tmp, 'extract-outside-'));
+        fs.symlinkSync(outsideDir, path.join(destDir, 'tautan'));
+        const stats = { skipped: 0 };
+        const written = extractZip(createZip([
+          { name: 'tautan/jahat.txt', data: Buffer.from('jahat') },
+          { name: 'aman.txt', data: Buffer.from('aman') },
+        ]), destDir, { stats });
+        check('hardening extract: symlink folder yang sudah ada di dest tidak diikuti (ZIP)',
+          written === 1 && stats.skipped === 1
+          && !fs.existsSync(path.join(outsideDir, 'jahat.txt'))
+          && fs.existsSync(path.join(destDir, 'aman.txt')));
+        const tarEntry = (name, data) => {
+          const buf = Buffer.alloc(512 + Math.ceil(data.length / 512) * 512);
+          buf.write(name, 0, 100, 'utf8');
+          buf.write('0000644\0', 100, 8, 'ascii');
+          buf.write(data.length.toString(8).padStart(11, '0') + '\0', 124, 12, 'ascii');
+          buf[156] = '0'.charCodeAt(0);
+          buf.write('ustar\0', 257, 6, 'ascii');
+          data.copy(buf, 512);
+          return buf;
+        };
+        const tarDest = fs.mkdtempSync(path.join(tmp, 'extract-tar-hard-'));
+        fs.symlinkSync(outsideDir, path.join(tarDest, 'tautan'));
+        const tarRes = extractArchive(zlib.gzipSync(Buffer.concat([
+          tarEntry('tautan/jahat2.txt', Buffer.from('jahat')),
+          tarEntry('aman2.txt', Buffer.from('aman')),
+          Buffer.alloc(1024),
+        ])), 'tar.gz', tarDest);
+        check('hardening extract: symlink folder yang sudah ada di dest tidak diikuti (TAR.GZ)',
+          tarRes.extracted === 1 && tarRes.skipped === 1
+          && !fs.existsSync(path.join(outsideDir, 'jahat2.txt'))
+          && fs.existsSync(path.join(tarDest, 'aman2.txt')));
+      }
+
+      // Backup restore: config kosong ditolak, pengecualian ditegakkan.
+      {
+        const bkRoot = fs.mkdtempSync(path.join(tmp, 'backup-hard-'));
+        const bkCfg = path.join(bkRoot, 'config');
+        const bkData = path.join(bkRoot, 'data');
+        fs.mkdirSync(path.join(bkData, 'backups'), { recursive: true });
+        fs.mkdirSync(path.join(bkData, 'trash'), { recursive: true });
+        fs.mkdirSync(path.join(bkData, 'databases', 'mariadb'), { recursive: true });
+        fs.mkdirSync(path.join(bkData, 'databases', 'dumps'), { recursive: true });
+        fs.mkdirSync(bkCfg, { recursive: true });
+        const authV1 = JSON.stringify({ username: 'pemilik', salt: 's1', hash: 'h1' });
+        fs.writeFileSync(path.join(bkCfg, 'auth.json'), authV1);
+        fs.writeFileSync(path.join(bkData, 'notes.json'), 'catatan lama');
+        fs.writeFileSync(path.join(bkData, 'backups', 'keinode-backup-keep.zip'), 'tetap');
+        fs.writeFileSync(path.join(bkData, 'databases', 'mariadb', 'raw.ibd'), 'mentah lama');
+        const bk = createBackup({ configDir: bkCfg, dataDir: bkData, version: 'tes' });
+        const manifest = Buffer.from(JSON.stringify({ app: 'KeiNode', version: 'tes', createdAt: new Date().toISOString(), contents: [] }));
+        const emptyCfgZip = createZip([
+          { name: 'keinode-backup.json', data: manifest },
+          { name: 'config/', data: Buffer.alloc(0) },
+          { name: 'data/notes.json', data: Buffer.from('catatan jahat') },
+        ]);
+        check('hardening backup: restore config kosong ditolak, akun + data utuh',
+          await rejectsWith(() => bk.restore(emptyCfgZip), /tidak berisi akun/)
+          && fs.readFileSync(path.join(bkCfg, 'auth.json'), 'utf8') === authV1
+          && fs.readFileSync(path.join(bkData, 'notes.json'), 'utf8') === 'catatan lama');
+        const authV2 = JSON.stringify({ username: 'pemilik2', salt: 's2', hash: 'h2' });
+        const hostileZip = createZip([
+          { name: 'keinode-backup.json', data: manifest },
+          { name: 'config/auth.json', data: Buffer.from(authV2) },
+          { name: 'data/notes.json', data: Buffer.from('catatan baru') },
+          { name: 'data/backups/keinode-backup-evil.zip', data: Buffer.from('jahat') },
+          { name: 'data/trash/evil.txt', data: Buffer.from('jahat') },
+          { name: 'data/databases/mariadb/evil.ibd', data: Buffer.from('jahat') },
+          { name: 'data/databases/mariadb/raw.ibd', data: Buffer.from('mentah jahat') },
+          { name: 'data/databases/dumps/baru.sql', data: Buffer.from('dump baru') },
+          { name: 'data/pre-restore-jahat/evil.txt', data: Buffer.from('jahat') },
+        ]);
+        const restored = bk.restore(hostileZip);
+        check('hardening backup: restore valid jalan, backups/trash/DB mentah/pre-restore tidak ditimpa, dump digabung',
+          restored.ok === true
+          && fs.readFileSync(path.join(bkCfg, 'auth.json'), 'utf8') === authV2
+          && fs.readFileSync(path.join(bkData, 'notes.json'), 'utf8') === 'catatan baru'
+          && fs.readFileSync(path.join(bkData, 'backups', 'keinode-backup-keep.zip'), 'utf8') === 'tetap'
+          && !fs.existsSync(path.join(bkData, 'backups', 'keinode-backup-evil.zip'))
+          && !fs.existsSync(path.join(bkData, 'trash', 'evil.txt'))
+          && fs.readFileSync(path.join(bkData, 'databases', 'mariadb', 'raw.ibd'), 'utf8') === 'mentah lama'
+          && !fs.existsSync(path.join(bkData, 'databases', 'mariadb', 'evil.ibd'))
+          && fs.readFileSync(path.join(bkData, 'databases', 'dumps', 'baru.sql'), 'utf8') === 'dump baru'
+          && !fs.existsSync(path.join(bkData, 'pre-restore-jahat')));
+      }
+
+      // Diagnostik: semua pola kebocoran yang diketahui tersensor.
+      {
+        const secrets = ['abc123secret', 'hunter2secret', 'xyzsecret', 'wJalrXUtnFEMIK7MDENG',
+          'dXNlcjpwYXNz', 'deadbeefcafe', '0123456789abcdef0123456789abcdef', 'p4ssw0rd'];
+        const text = [
+          'API_KEY=abc123secret', 'DB_PASSWORD=hunter2secret', 'client_secret: xyzsecret',
+          'aws_secret_access_key=wJalrXUtnFEMIK7MDENG',
+          'Authorization: Basic dXNlcjpwYXNz',
+          'Cookie: keinode_session=deadbeefcafe; lain=1',
+          'cookie session=abc123secret',
+          'tautan https://x.example/s/0123456789abcdef0123456789abcdef selesai',
+          'https://pengguna:p4ssw0rd@host.example/path',
+          'jalan --token abc123secret --port 8080',
+          'https://x.example/?api_key=abc123secret&ok=1',
+          'cmd --api-key abc123secret',
+        ].join('\n');
+        const redacted = redactText(text);
+        check('hardening diagnostik: API_KEY/DB_PASSWORD/client_secret/aws/Authorization/Cookie/share-URL/userinfo/--token/?api_key/--api-key tersensor',
+          secrets.every((sec) => !redacted.includes(sec)), redacted);
+      }
+
+      // API: URL rusak, cookie rusak, JSON non-objek, body raksasa.
+      {
+        const rawStatus = await new Promise((resolve) => {
+          const rq = http.request({ host: '127.0.0.1', port: PORT, path: '//', method: 'GET' }, (res) => {
+            let body = '';
+            res.on('data', (d) => { body += d; });
+            res.on('end', () => resolve({ status: res.statusCode, body }));
+          });
+          rq.on('error', () => resolve({ status: 0, body: '' }));
+          rq.end();
+        });
+        const alive = await req('GET', '/api/setup/status');
+        check('hardening api: GET // -> 400 bersih, server tetap hidup',
+          rawStatus.status === 400 && alive.status === 200, JSON.stringify(rawStatus));
+        const badCookie = await fetch(BASE + '/api/status', { headers: { Cookie: 'keinode_session=%E0%A4%A' } });
+        await badCookie.text();
+        check('hardening api: cookie rusak -> 401 (bukan 400 URI malformed)', badCookie.status === 401, 'status=' + badCookie.status);
+        const nullBody = await fetch(BASE + '/api/notes', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: 'null',
+        });
+        const nullData = await nullBody.json().catch(() => ({}));
+        check('hardening api: body JSON null dinormalisasi (tanpa bocor TypeError)',
+          nullBody.status === 400 && !/Cannot read|TypeError/.test(nullData.error || ''), JSON.stringify(nullData));
+        const bigBody = await fetch(BASE + '/api/login', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: 'keika', password: 'x'.repeat(3 * 1024 * 1024) }),
+        });
+        const bigData = await bigBody.json().catch(() => ({}));
+        check('hardening api: body terlalu besar -> 413 JSON bersih (bukan koneksi reset)',
+          bigBody.status === 413 && !!bigData.error, 'status=' + bigBody.status);
+      }
+
+      // API: nama non-Latin1 + kuota share + ZIP symlink ke config.
+      {
+        const unicodeName = 'laporan-日本語-✓.txt';
+        fs.writeFileSync(path.join(rootDir, unicodeName), 'isi unicode');
+        const dl = await fetch(BASE + '/api/files/download?path=' + encodeURIComponent(unicodeName), { headers: { Cookie: cookie } });
+        const dlText = await dl.text();
+        check('hardening api: unduh nama non-Latin1 -> 200 + filename* RFC5987',
+          dl.status === 200 && dlText === 'isi unicode'
+          && (dl.headers.get('content-disposition') || '').includes("filename*=UTF-8''"),
+          dl.headers.get('content-disposition') || '');
+        fs.writeFileSync(path.join(rootDir, 'gambar-日本.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+        const pv = await fetch(BASE + '/api/files/preview?path=' + encodeURIComponent('gambar-日本.png'), { headers: { Cookie: cookie } });
+        await pv.arrayBuffer();
+        check('hardening api: pratinjau nama non-Latin1 -> 200 + filename*',
+          pv.status === 200 && (pv.headers.get('content-disposition') || '').includes("filename*=UTF-8''"));
+        r = await req('POST', '/api/shares', { path: unicodeName, maxDownloads: 1 });
+        const uniToken = r.data.token;
+        const s1 = await fetch(BASE + '/s/' + uniToken);
+        const s1Text = await s1.text();
+        const s2 = await fetch(BASE + '/s/' + uniToken);
+        await s2.text();
+        check('hardening api: share nama non-Latin1 -> 200 filename*, kuota 1 ditegakkan',
+          s1.status === 200 && s1Text === 'isi unicode'
+          && (s1.headers.get('content-disposition') || '').includes("filename*=UTF-8''")
+          && s2.status === 404, `s1=${s1.status} s2=${s2.status}`);
+        // Kuota tidak terbakar saat berkas hilang (stream tidak pernah mulai).
+        fs.writeFileSync(path.join(rootDir, 'kuota.txt'), 'kuota');
+        r = await req('POST', '/api/shares', { path: 'kuota.txt', maxDownloads: 1 });
+        const quotaToken = r.data.token;
+        fs.unlinkSync(path.join(rootDir, 'kuota.txt'));
+        const q1 = await fetch(BASE + '/s/' + quotaToken); await q1.text();
+        const listAfterFail = await req('GET', '/api/shares');
+        const quotaShare = (listAfterFail.data || []).find((x) => x.token === quotaToken);
+        fs.writeFileSync(path.join(rootDir, 'kuota.txt'), 'kuota lagi');
+        const q2 = await fetch(BASE + '/s/' + quotaToken); await q2.text();
+        check('hardening api: kuota share tidak dikonsumsi kegagalan, unduhan berikutnya tetap bisa',
+          q1.status === 404 && quotaShare && quotaShare.downloads === 0 && q2.status === 200,
+          JSON.stringify(quotaShare || {}));
+        // ZIP folder berisi symlink ke config: rahasia tidak ikut.
+        fs.mkdirSync(path.join(rootDir, 'zipku'), { recursive: true });
+        fs.writeFileSync(path.join(rootDir, 'zipku', 'aman.txt'), 'aman');
+        try { fs.symlinkSync(configDir, path.join(rootDir, 'zipku', 'tautan-config')); } catch { /* sudah ada */ }
+        const zipRes = await fetch(BASE + '/api/files/zip?path=zipku', { headers: { Cookie: cookie } });
+        const zipBuf = Buffer.from(await zipRes.arrayBuffer());
+        const zipNames = readZip(zipBuf).map((e) => e.name);
+        check('hardening api: ZIP folder via symlink ke config tidak memuat auth.json',
+          zipRes.status === 200 && zipNames.some((n) => n.endsWith('aman.txt'))
+          && !zipNames.some((n) => n.includes('auth.json') || n.includes('tunnel.json')),
+          JSON.stringify(zipNames));
+        const serverJsHard = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+        check('hardening api: semua stream berkas lewat streamFile berpenanganan error',
+          (serverJsHard.match(/createReadStream/g) || []).length === 1
+          && serverJsHard.includes('function streamFile'));
+      }
+
+      // API: kunci lockout XFF entri terakhir + CF-Connecting-IP.
+      {
+        const loginH = async (headers, password) => {
+          const res = await fetch(BASE + '/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...headers },
+            body: JSON.stringify({ username: 'keika', password }),
+          });
+          const setCookie = res.headers.get('set-cookie');
+          if (setCookie && setCookie.includes('keinode_session=')) cookie = setCookie.split(';')[0];
+          await res.text();
+          return res.status;
+        };
+        let last = 0;
+        for (let i = 0; i < 5; i++) last = await loginH({ 'X-Forwarded-For': '198.51.100.1, 203.0.113.50' }, 'salah-xff-' + i);
+        const spoofFirst = await loginH({ 'X-Forwarded-For': '198.51.100.99, 203.0.113.50' }, 'password-baru-kuat');
+        const otherEdge = await loginH({ 'X-Forwarded-For': '198.51.100.1, 203.0.113.51' }, 'password-baru-kuat');
+        check('hardening xff: entri TERAKHIR yang jadi kunci (spoof entri pertama tidak lolos lockout)',
+          last === 429 && spoofFirst === 429 && otherEdge === 200,
+          `last=${last} spoof=${spoofFirst} other=${otherEdge}`);
+        let cfLast = 0;
+        for (let i = 0; i < 5; i++) cfLast = await loginH({ 'CF-Connecting-IP': '203.0.113.60', 'X-Forwarded-For': '203.0.113.61' }, 'salah-cf-' + i);
+        const cfLocked = await loginH({ 'CF-Connecting-IP': '203.0.113.60', 'X-Forwarded-For': '203.0.113.62' }, 'password-baru-kuat');
+        const cfOther = await loginH({ 'CF-Connecting-IP': '203.0.113.63', 'X-Forwarded-For': '203.0.113.61' }, 'password-baru-kuat');
+        check('hardening xff: CF-Connecting-IP valid didahulukan sebagai kunci lockout',
+          cfLast === 429 && cfLocked === 429 && cfOther === 200,
+          `cfLast=${cfLast} locked=${cfLocked} other=${cfOther}`);
+      }
     }
 
     // --- v0.7.0: logout semua sesi (paling akhir — memutus sesi tes) ---
@@ -2815,6 +3253,608 @@ async function main() {
       check('xff: password BENAR dari XFF A tetap 429 (bucket A terkunci)', lockedA.status === 429, 'status=' + lockedA.status);
       const freshB = await loginH('203.0.113.9', 'password-baru-kuat');
       check('xff: XFF B berbeda TIDAK ikut terkunci — login benar 200', freshB.status === 200, 'status=' + freshB.status);
+    }
+
+    // --- Audit manager/processes: guard regresi tergrup ---
+    {
+      const throwsAsync = async (fn) => { try { await fn(); return false; } catch { return true; } };
+      const throwsSync = (fn) => { try { fn(); return false; } catch { return true; } };
+
+      // 1+11: situs root sensitif + port cadangan.
+      fs.mkdirSync(path.join(rootDir, '.ssh'), { recursive: true });
+      fs.writeFileSync(path.join(rootDir, '.ssh', 'index.html'), 'rahasia');
+      fs.mkdirSync(path.join(rootDir, 'situs-port'), { recursive: true });
+      const siteRootDot = await req('POST', '/api/sites', { name: 'Root Situs', path: '.' });
+      const siteSsh = await req('POST', '/api/sites', { name: 'Ssh Situs', path: '.ssh' });
+      check('manager: situs root folder utama Berkas dan .ssh ditolak 400',
+        siteRootDot.status === 400 && siteSsh.status === 400,
+        JSON.stringify([siteRootDot.data, siteSsh.data]).slice(0, 220));
+      let sitePortsOk = true;
+      for (const p of [3306, 5432, 8090, 8022, 8081, 8384, 20128, PORT]) {
+        const rr = await req('POST', '/api/sites', { name: 'Port Situs ' + p, path: 'situs-port', port: p });
+        if (rr.status !== 400) sitePortsOk = false;
+      }
+      check('manager: port situs cadangan (db/proxy/ssh/app/panel dinamis) ditolak', sitePortsOk);
+      {
+        const { createSites } = require('../lib/sites');
+        const uRoot = fs.mkdtempSync(path.join(tmp, 'sites-unit-'));
+        fs.mkdirSync(path.join(uRoot, 'app', 'config'), { recursive: true });
+        fs.mkdirSync(path.join(uRoot, 'biasa'), { recursive: true });
+        const fakeFiles = { root: uRoot, resolveSafe: (p) => path.join(uRoot, p) };
+        const fakeProcs = { list: () => [{ name: 'envsrv', command: ['node', 'app.js'], port: 8100 }] };
+        const unit = createSites(path.join(uRoot, 'data'), {
+          files: fakeFiles, processes: fakeProcs, getLanMode: () => false,
+          configDir: path.join(uRoot, 'app', 'config'), homeDir: uRoot, panelPort: 18099,
+        });
+        const biasa = unit.create({ name: 'Biasa', path: 'biasa' });
+        check('manager: situs di dalam/memuat config ditolak; alokasi port menghindari env PORT proses lain',
+          throwsSync(() => unit.create({ name: 'Cfg', path: 'app/config' }))
+          && throwsSync(() => unit.create({ name: 'Induk', path: 'app' }))
+          && biasa.port === 8101, JSON.stringify(biasa));
+      }
+
+      // 2: backup cwd root / tumpang tindih data.
+      r = await req('POST', '/api/processes', { name: 'rootcwd', command: ['node', '-e', 'setTimeout(()=>{},1000)'], cwd: rootDir });
+      const rootBackup = await req('POST', '/api/processes/rootcwd/backup');
+      check('manager: backup server cwd folder utama Berkas ditolak 400',
+        r.status === 201 && rootBackup.status === 400, JSON.stringify(rootBackup.data).slice(0, 200));
+      await req('DELETE', '/api/processes', { name: 'rootcwd' });
+      {
+        const { createServerBackups } = require('../lib/serverbackups');
+        const uRoot = fs.mkdtempSync(path.join(tmp, 'srvbkp-unit-'));
+        fs.mkdirSync(path.join(uRoot, 'sub', 'data'), { recursive: true });
+        const svc = createServerBackups({
+          dataDir: path.join(uRoot, 'sub', 'data'),
+          configDir: path.join(uRoot, 'config'),
+          filesRoot: uRoot,
+          processes: { list: () => [{ name: 'induk', cwd: path.join(uRoot, 'sub'), status: 'stopped' }] },
+          collectZipEntries: async () => ({ entries: [], skipped: 0 }),
+        });
+        check('manager: backup cwd memuat folder data KeiNode ditolak',
+          await throwsAsync(() => svc.create('induk')));
+      }
+
+      // 3+4+12+13: identitas, stop grup, mode registry, nama cadangan.
+      {
+        const { processIdentity } = require('../lib/processes');
+        const idm = processIdentity.identityMatches;
+        check('manager: identitas adopsi argv persis (superset/subset/basename absolut ditolak)',
+          idm(['/usr/bin/node', 'app.js'], ['/usr/bin/node', 'app.js']) === true
+          && idm(['/usr/bin/node', 'app.js'], ['/usr/bin/node', 'app.js', '--lain']) === false
+          && idm(['/usr/bin/node', 'app.js', '--x'], ['/usr/bin/node', 'app.js']) === false
+          && idm(['/usr/bin/node', 'app.js'], ['/tmp/node', 'app.js']) === false
+          && idm(['node', 'app.js'], ['/usr/bin/node', 'app.js']) === true);
+      }
+      {
+        const { createProcesses } = require('../lib/processes');
+        const dirA = fs.mkdtempSync(path.join(tmp, 'cwd-a-'));
+        const dirB = fs.mkdtempSync(path.join(tmp, 'cwd-b-'));
+        const code = 'setTimeout(()=>{},30000)';
+        const foreign = spawn(process.execPath, ['-e', code], { detached: true, stdio: 'ignore', cwd: dirA });
+        foreign.unref();
+        fs.writeFileSync(path.join(dirB, 'processes.json'), JSON.stringify([
+          { name: 'salah-cwd', command: [process.execPath, '-e', code], cwd: dirB, autostart: false, watchdog: false, lastPid: foreign.pid },
+        ]));
+        const rp = createProcesses(dirB, dirB);
+        const entry = rp.list().find((x) => x.name === 'salah-cwd');
+        let alive = false;
+        try { process.kill(foreign.pid, 0); alive = true; } catch { /* mati */ }
+        check('manager: adopsi ditolak bila cwd /proc berbeda walau argv sama',
+          !!entry && entry.status === 'stopped' && alive);
+        try { process.kill(foreign.pid, 'SIGKILL'); } catch { /* abaikan */ }
+      }
+      {
+        const { createProcesses } = require('../lib/processes');
+        const gDir = fs.mkdtempSync(path.join(tmp, 'group-stop-'));
+        const gp = createProcesses(gDir, gDir);
+        const leaderCode = 'const {spawn}=require("child_process");'
+          + 'const g=spawn(process.execPath,["-e","setTimeout(()=>{},30000)"],{stdio:"ignore"});'
+          + 'console.log("gpid="+g.pid);setTimeout(()=>{},30000);';
+        gp.register({ name: 'induk', command: [process.execPath, '-e', leaderCode], cwd: gDir });
+        gp.start('induk');
+        let gpid = null;
+        for (let i = 0; i < 20 && !gpid; i++) {
+          await sleep(150);
+          const m = gp.logs('induk').join('\n').match(/gpid=(\d+)/);
+          if (m) gpid = Number(m[1]);
+        }
+        await gp.stop('induk');
+        let gAlive = false;
+        if (gpid) { try { process.kill(gpid, 0); gAlive = true; } catch { /* mati */ } }
+        check('manager: stop() SIGTERM seluruh grup — cucu proses ikut mati', !!gpid && !gAlive,
+          'gpid=' + gpid + ' alive=' + gAlive);
+        check('manager: processes.json mode 0600 tanpa sisa tmp',
+          (fs.statSync(path.join(gDir, 'processes.json')).mode & 0o777) === 0o600
+          && !fs.readdirSync(gDir).some((n) => n.includes('.tmp')));
+        const internalOk = (() => {
+          try {
+            gp.register({ name: 'hosting-unit', command: ['node', 'app.js'], cwd: gDir }, { internal: true });
+            gp.unregister('hosting-unit', { internal: true });
+            return true;
+          } catch { return false; }
+        })();
+        check('manager: nama cadangan ditolak jalur umum, jalur internal manajer tetap bisa',
+          throwsSync(() => gp.register({ name: 'db-bajak', command: ['node', '-e', ''], cwd: gDir }))
+          && throwsSync(() => gp.update({ name: 'app-bajak', autostart: true }))
+          && throwsSync(() => gp.unregister('ssh-server'))
+          && internalOk);
+      }
+      {
+        let reservedApiOk = true;
+        for (const name of ['hosting-bajak', 'app-bajak', 'db-bajak', 'ssh-server']) {
+          const rr = await req('POST', '/api/processes', { name, command: ['node', '-e', ''] });
+          if (rr.status !== 403) reservedApiOk = false;
+        }
+        const delReserved = await req('DELETE', '/api/processes', { name: 'db-bajak' });
+        check('manager: API panel menolak register/unregister nama cadangan 403',
+          reservedApiOk && delReserved.status === 403, 'del=' + delReserved.status);
+      }
+
+      // 5+13+16: database EPIPE/WriteStream/start mismatch/job timeout.
+      {
+        const { createDatabases } = require('../lib/databases');
+        const dbRoot = fs.mkdtempSync(path.join(tmp, 'db-unit-'));
+        const stubBin = path.join(dbRoot, 'bin');
+        fs.mkdirSync(stubBin, { recursive: true });
+        const writeStub = (name, body) => {
+          fs.writeFileSync(path.join(stubBin, name), body);
+          fs.chmodSync(path.join(stubBin, name), 0o755);
+        };
+        writeStub('mariadb', '#!/bin/sh\ncat >/dev/null\necho appdb\n');
+        writeStub('mariadbd', '#!/bin/sh\necho "mysqld Ver 11.4.2-MariaDB"\n');
+        writeStub('mariadb-dump', '#!/bin/sh\necho "-- dump"\n');
+        writeStub('pkg', '#!/bin/sh\nexec sleep 30\n');
+        const dataUnit = path.join(dbRoot, 'data');
+        fs.mkdirSync(path.join(dataUnit, 'databases', 'mariadb', 'mysql'), { recursive: true });
+        fs.mkdirSync(path.join(dataUnit, 'databases', 'dumps', 'mariadb.sql.tmp'), { recursive: true });
+        const fakeFiles = { root: dbRoot, resolveSafe: (p) => path.join(dbRoot, p) };
+        const runningFake = {
+          list: () => [{ name: 'db-mariadb', status: 'running', command: ['node', 'jahat.js'], cwd: path.join(dataUnit, 'databases') }],
+          logs: () => [],
+        };
+        const dbs = createDatabases({ dataDir: dataUnit, files: fakeFiles, processes: runningFake, jobTimeoutMs: 200 });
+        const oldPath = process.env.PATH;
+        process.env.PATH = stubBin + path.delimiter + oldPath;
+        try {
+          const mismatch = await throwsAsync(() => dbs.start('mariadb'));
+          const report = await dbs.refreshDumps();
+          check('manager: databases.start menolak definisi db-* yang tidak cocok (bukan alreadyRunning)',
+            mismatch === true);
+          check('manager: dump WriteStream error jadi laporan gagal, server tidak crash',
+            report.engines.mariadb.state === 'failed', JSON.stringify(report.engines.mariadb));
+          dbs.startInstall('sqlite');
+          let job = null;
+          for (let i = 0; i < 30; i++) {
+            await sleep(150);
+            job = dbs.jobStatus('sqlite');
+            if (job.state !== 'running') break;
+          }
+          check('manager: job database melewati batas waktu dihentikan paksa',
+            !!job && job.state === 'failed' && /batas waktu/.test(job.error || ''), JSON.stringify(job));
+        } finally {
+          process.env.PATH = oldPath;
+        }
+      }
+
+      // 6+11: proxy state rusak + validator port.
+      {
+        const proxyLib = require('../lib/proxy');
+        const { createSsh } = require('../lib/ssh');
+        const { validateRoutePort } = require('../lib/cfroutes');
+        const pDir = fs.mkdtempSync(path.join(tmp, 'proxy-badstate-'));
+        fs.writeFileSync(path.join(pDir, 'proxy.json'), JSON.stringify({
+          port: 3306, lan: false, enabled: false,
+          mappings: [
+            { id: 'a', hostname: 'ok.local', port: 99999 },
+            { id: 'b', hostname: 'panel.local', port: 8080 },
+            { id: 'c', hostname: 'bagus.local', port: 8100 },
+          ],
+        }));
+        const px = proxyLib.createProxy({ dataDir: pDir, panelPort: 8080 });
+        const st = px.status();
+        let sshSaved = null;
+        const sshUnit = createSsh({
+          homeDir: pDir, processes: { list: () => [] },
+          getPort: () => 8022, setPort: (p) => { sshSaved = p; }, panelPort: 8080,
+        });
+        check('manager: state proxy rusak direvalidasi (listen bawaan, pemetaan sah saja)',
+          st.port === 8090 && st.mappings.length === 1 && st.mappings[0].hostname === 'bagus.local',
+          JSON.stringify(st));
+        check('manager: validator proxy/ssh/rute — panel/db/ssh ditolak, port sendiri sah',
+          throwsSync(() => proxyLib.validateTargetPort(8080, 8090))
+          && throwsSync(() => proxyLib.validateTargetPort(8022, 8090))
+          && proxyLib.validateTargetPort(8081, 8090) === 8081
+          && throwsSync(() => proxyLib.validateProxyPort(3306, { panelPort: 8080 }))
+          && throwsSync(() => proxyLib.validateProxyPort(8022, { panelPort: 8080 }))
+          && proxyLib.validateProxyPort(8090, { panelPort: 8080 }) === 8090
+          && throwsSync(() => sshUnit.setPortChecked(8080))
+          && throwsSync(() => sshUnit.setPortChecked(3306))
+          && throwsSync(() => sshUnit.setPortChecked(8090))
+          && sshUnit.setPortChecked(8022).port === 8022 && sshSaved === 8022
+          && throwsSync(() => validateRoutePort(8022, { panelPort: 8080, proxyPort: 8090 })));
+      }
+
+      // 7: terminal WS unmasked + fragmentasi plafon.
+      {
+        const { WsConnection } = require('../lib/terminal');
+        const { EventEmitter } = require('events');
+        const fakeSocket = () => {
+          const s = new EventEmitter();
+          s.written = [];
+          s.destroyed = false;
+          s.write = (b) => { s.written.push(Buffer.from(b)); return true; };
+          s.end = () => { s.destroyed = true; };
+          return s;
+        };
+        const maskedFrame = (fin, opcode, payload) => {
+          const mask = crypto.randomBytes(4);
+          let header;
+          if (payload.length < 126) header = Buffer.from([(fin ? 0x80 : 0) | opcode, 0x80 | payload.length]);
+          else if (payload.length < 65536) {
+            header = Buffer.alloc(4);
+            header[0] = (fin ? 0x80 : 0) | opcode; header[1] = 0x80 | 126;
+            header.writeUInt16BE(payload.length, 2);
+          } else {
+            header = Buffer.alloc(10);
+            header[0] = (fin ? 0x80 : 0) | opcode; header[1] = 0x80 | 127;
+            header.writeBigUInt64BE(BigInt(payload.length), 2);
+          }
+          const masked = Buffer.from(payload);
+          for (let i = 0; i < masked.length; i++) masked[i] ^= mask[i % 4];
+          return Buffer.concat([header, mask, masked]);
+        };
+        const closeCode = (sock) => {
+          const frame = sock.written[sock.written.length - 1];
+          return frame && frame.length >= 4 ? frame.readUInt16BE(2) : null;
+        };
+        const s1 = fakeSocket();
+        const ws1 = new WsConnection(s1);
+        let got1 = null;
+        ws1.onMessage = (t) => { got1 = t; };
+        ws1.feed(Buffer.from([0x81, 0x02, 0x68, 0x69])); // "hi" tanpa mask
+        const s2 = fakeSocket();
+        const ws2 = new WsConnection(s2);
+        let got2 = null;
+        ws2.onMessage = (t) => { got2 = t; };
+        ws2.feed(maskedFrame(false, 0x1, Buffer.alloc(600 * 1024, 0x61)));
+        ws2.feed(maskedFrame(true, 0x0, Buffer.alloc(600 * 1024, 0x62)));
+        check('manager: WS frame unmasked ditutup 1002, fragmentasi >1MB ditutup 1009',
+          closeCode(s1) === 1002 && got1 === null && closeCode(s2) === 1009 && got2 === null,
+          `c1=${closeCode(s1)} c2=${closeCode(s2)}`);
+      }
+
+      // 8+10: cfroutes mutex + deadline body; updates/health deadline.
+      {
+        const cf = require('../lib/cfroutes');
+        let ingressState = [{ service: 'http_status:404' }];
+        const fakeFetch = async (url, opts = {}) => {
+          const json = (result) => ({ ok: true, status: 200, json: async () => ({ success: true, result }) });
+          if (url.includes('/configurations') && (opts.method || 'GET') === 'GET') {
+            await sleep(30);
+            return json({ config: { ingress: ingressState } });
+          }
+          if (url.includes('/configurations') && opts.method === 'PUT') {
+            ingressState = JSON.parse(opts.body).config.ingress;
+            return json({ config: { ingress: ingressState } });
+          }
+          if (url.includes('/zones?')) return json([{ id: 'zone1', name: 'contoh.com' }]);
+          if (url.includes('/dns_records?')) return json([]);
+          if (url.includes('/dns_records')) return json({ id: 'rec' });
+          return json([]);
+        };
+        const stubTunnel = {
+          readSecrets: () => ({ connectorToken: '', apiToken: 'token-tes', accountId: 'a'.repeat(32), tunnelId: 'b'.repeat(36) }),
+        };
+        const client = cf.createCfRoutes({ tunnel: stubTunnel, panelPort: 8080, getProxyPort: () => 8090, fetchImpl: fakeFetch });
+        await Promise.all([
+          client.addRoute({ hostname: 'satu.contoh.com', port: 8100 }),
+          client.addRoute({ hostname: 'dua.contoh.com', port: 8101 }),
+        ]);
+        const hosts = ingressState.filter((x) => x.hostname).map((x) => x.hostname).sort();
+        check('manager: tambah rute bersamaan tidak lost-update (mutex)',
+          JSON.stringify(hosts) === JSON.stringify(['dua.contoh.com', 'satu.contoh.com']),
+          JSON.stringify(hosts));
+        const hangClient = cf.createCfRoutes({
+          tunnel: stubTunnel, panelPort: 8080, getProxyPort: () => 8090, timeoutMs: 120,
+          fetchImpl: async () => ({ ok: true, status: 200, json: () => new Promise(() => {}) }),
+        });
+        check('manager: deadline API Cloudflare mencakup body yang menggantung',
+          await throwsAsync(() => hangClient.listRoutes()));
+      }
+      {
+        const { checkUpdates } = require('../lib/updates');
+        const hung = await checkUpdates({
+          currentVersion: '0.26.4', timeoutMs: 120,
+          fetchImpl: async () => ({ ok: true, status: 200, json: () => new Promise(() => {}) }),
+        });
+        const { probePort } = require('../lib/health');
+        const partial = http.createServer((req2, res2) => {
+          res2.writeHead(200, { 'Content-Type': 'text/plain' });
+          res2.write('sebagian'); // body tidak pernah selesai
+        });
+        await new Promise((resolve) => partial.listen(0, '127.0.0.1', resolve));
+        const t0 = Date.now();
+        const probe = await probePort(partial.address().port, 2000);
+        const probeMs = Date.now() - t0;
+        partial.close();
+        const silent = http.createServer(() => { /* tidak pernah menjawab */ });
+        await new Promise((resolve) => silent.listen(0, '127.0.0.1', resolve));
+        const probeTimeout = await probePort(silent.address().port, 200);
+        silent.close();
+        check('manager: updates body menggantung timeout; health nilai dari header + deadline absolut',
+          hung.reason === 'network' && probe.status === 'up' && probeMs < 1000
+          && probeTimeout.status === 'down' && probeTimeout.error === 'timeout',
+          JSON.stringify({ hung: hung.reason, probe, probeMs, probeTimeout }));
+      }
+
+      // 9+17: tunnel stopping + deteksi negatif TTL.
+      {
+        const { createTunnel } = require('../lib/tunnel');
+        const { EventEmitter } = require('events');
+        let detectCalls = 0;
+        let spawnCalls = 0;
+        let fakeChild = null;
+        const t = createTunnel(8080, {
+          configDir: fs.mkdtempSync(path.join(tmp, 'tunnel-guard-')),
+          detectNegativeTtlMs: 60,
+          detectImpl: () => (++detectCalls === 1
+            ? { installed: false, version: null }
+            : { installed: true, version: 'cloudflared tes' }),
+          spawnImpl: () => {
+            spawnCalls++;
+            fakeChild = new EventEmitter();
+            fakeChild.stdout = new EventEmitter();
+            fakeChild.stderr = new EventEmitter();
+            fakeChild.kill = () => true;
+            return fakeChild;
+          },
+        });
+        const beforeInstall = t.getStatus().installed;
+        await sleep(90);
+        const afterInstall = t.getStatus().installed;
+        const started = t.start('quick');
+        const stopping = t.stop();
+        const startWhileStopping = t.start('quick');
+        const spawnsWhileStopping = spawnCalls;
+        fakeChild.emit('exit', 0, 'SIGTERM');
+        const restarted = t.start('quick');
+        t.stop();
+        fakeChild.emit('exit', 0, 'SIGTERM');
+        check('manager: deteksi cloudflared negatif kedaluwarsa (TTL), bukan selamanya',
+          beforeInstall === false && afterInstall === true);
+        check('manager: tunnel stop->start tidak menjalankan dua cloudflared',
+          started.ok === true && stopping.status === 'stopping'
+          && startWhileStopping.ok === false && startWhileStopping.error === 'tunnel-stopping'
+          && spawnsWhileStopping === 1 && restarted.ok === true && spawnCalls === 2,
+          JSON.stringify({ stopping: stopping.status, startWhileStopping: startWhileStopping.error, spawnCalls }));
+      }
+
+      // 14: scheduler/history timer pertama.
+      {
+        const { createScheduler } = require('../lib/scheduler');
+        const { createHistory } = require('../lib/history');
+        let tickStarts = 0;
+        const schedDir = fs.mkdtempSync(path.join(tmp, 'sched-guard-'));
+        const sched = createScheduler(schedDir, {
+          list: () => [{ name: 'srv', status: 'stopped' }],
+          start: () => { tickStarts++; },
+        }, { firstTickMs: 30 });
+        sched.create({ processName: 'srv', mode: 'interval', intervalMinutes: 5 });
+        // Paksa due: lastRunAt lama, tick pertama pasti menjalankan
+        // bila timer-nya tidak dibatalkan stop().
+        const schedJobs = JSON.parse(fs.readFileSync(path.join(schedDir, 'schedules.json'), 'utf8'));
+        schedJobs[0].lastRunAt = new Date(Date.now() - 3600 * 1000).toISOString();
+        fs.writeFileSync(path.join(schedDir, 'schedules.json'), JSON.stringify(schedJobs));
+        sched.start();
+        sched.stop();
+        let samples = 0;
+        const hist = createHistory(fs.mkdtempSync(path.join(tmp, 'hist-guard-')),
+          async () => { samples++; return {}; }, { firstSampleMs: 30 });
+        hist.start();
+        hist.stop();
+        await sleep(90);
+        check('manager: stop() scheduler/history membatalkan timer pertama',
+          tickStarts === 0 && samples === 0, `tick=${tickStarts} samples=${samples}`);
+      }
+
+      // 15+16: installer stdin/prompt, download cap/timeout, job timeout.
+      {
+        const installerLib = require('../lib/installer');
+        const promptScript = 'const rl=require("readline").createInterface({input:process.stdin});'
+          + 'process.stdout.write("Admin password: ");'
+          + 'rl.once("line",(a)=>{process.stdout.write("Database password: ");'
+          + 'rl.once("line",(b)=>{console.log("admin="+a.length+" db="+b.length);rl.close();});});';
+        const lines = [];
+        await installerLib.runCommand([process.execPath, '-e', promptScript], {
+          promptAnswers: [
+            { pattern: /database[^\n]*password/i, value: 'dbpass-rahasia' },
+            { pattern: /admin[^\n]*password/i, value: 'adminpass-rahasia' },
+          ],
+          onLine: (l) => lines.push(l),
+        });
+        const inputLines = [];
+        await installerLib.runCommand(
+          [process.execPath, '-e', 'let d="";process.stdin.on("data",(c)=>d+=c);process.stdin.on("end",()=>console.log("stdin="+d.trim()+" argv="+process.argv.slice(1).join(" ")));'],
+          { input: 'sql-rahasia\n', onLine: (l) => inputLines.push(l) });
+        const installerSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'installer.js'), 'utf8');
+        check('manager: password occ dijawab prompt stdin, SQL psql stdin (bukan argv)',
+          lines.some((l) => l.includes('admin=17 db=14'))
+          && inputLines.some((l) => l.includes('stdin=sql-rahasia') && !l.includes('argv=sql-rahasia'))
+          && !installerSrc.includes("'--database-pass', dbpass")
+          && !installerSrc.includes("'--admin-pass', adminPassword")
+          && installerSrc.includes('input: sql'),
+          JSON.stringify({ lines, inputLines }));
+      }
+      {
+        const installerLib = require('../lib/installer');
+        const big = http.createServer((req2, res2) => {
+          res2.writeHead(200, { 'Content-Length': String(200 * 1024) });
+          res2.end(Buffer.alloc(200 * 1024, 0x61));
+        });
+        await new Promise((resolve) => big.listen(0, '127.0.0.1', resolve));
+        const dest = path.join(tmp, 'unduh-besar.bin');
+        const capRejected = await throwsAsync(() => installerLib.downloadToFile(
+          `http://127.0.0.1:${big.address().port}/x`, dest, { maxBytes: 1024, timeoutMs: 5000 }));
+        big.close();
+        const slow = http.createServer((req2, res2) => { res2.writeHead(200); res2.write('x'); });
+        await new Promise((resolve) => slow.listen(0, '127.0.0.1', resolve));
+        const timeoutRejected = await throwsAsync(() => installerLib.downloadToFile(
+          `http://127.0.0.1:${slow.address().port}/x`, dest, { maxBytes: 1024 * 1024, timeoutMs: 150 }));
+        slow.close();
+        check('manager: unduhan installer berplafon byte + deadline, parsial dihapus',
+          capRejected && timeoutRejected && !fs.existsSync(dest));
+      }
+      {
+        // Runtime + installer job timeout lewat stub pkg yang tidur.
+        const stubRoot = fs.mkdtempSync(path.join(tmp, 'job-timeout-'));
+        const stubBin = path.join(stubRoot, 'bin');
+        fs.mkdirSync(stubBin, { recursive: true });
+        fs.writeFileSync(path.join(stubBin, 'pkg'), '#!/bin/sh\nexec sleep 30\n');
+        fs.chmodSync(path.join(stubBin, 'pkg'), 0o755);
+        const oldPath = process.env.PATH;
+        process.env.PATH = stubBin + path.delimiter + oldPath;
+        try {
+          const { createRuntimes } = require('../lib/runtime');
+          const runtimes = createRuntimes({
+            dataDir: path.join(stubRoot, 'data'), homeDir: stubRoot, jobTimeoutMs: 200,
+          });
+          runtimes.startInstall('node');
+          let rtJob = null;
+          for (let i = 0; i < 30; i++) {
+            await sleep(150);
+            rtJob = runtimes.installStatus('node');
+            if (rtJob.state !== 'running') break;
+          }
+          const catalogFile = path.join(stubRoot, 'catalog.json');
+          fs.writeFileSync(catalogFile, JSON.stringify([
+            { id: 'syncthing', name: 'Syncthing', kind: 'installable', install: { kind: 'pkg' } },
+          ]));
+          const { createInstaller } = require('../lib/installer');
+          const installer = createInstaller({
+            dataDir: path.join(stubRoot, 'idata'), catalogFile,
+            processes: { list: () => [], register: () => {}, update: () => {} },
+            filesRoot: stubRoot, commandTimeoutMs: 200, jobTimeoutMs: 5000,
+          });
+          installer.startInstall('syncthing');
+          let instJob = null;
+          for (let i = 0; i < 30; i++) {
+            await sleep(150);
+            instJob = installer.getStatus('syncthing');
+            if (instJob.state !== 'running') break;
+          }
+          check('manager: job runtime/installer melewati batas waktu dihentikan paksa',
+            !!rtJob && rtJob.state === 'failed' && /batas waktu/.test(rtJob.error || '')
+            && !!instJob && instJob.state === 'failed' && /batas/.test(instJob.error || ''),
+            JSON.stringify({ rtJob, instJob }).slice(0, 300));
+        } finally {
+          process.env.PATH = oldPath;
+        }
+      }
+    }
+
+
+    // --- v0.26.5: perbaikan bug frontend terkonfirmasi (penjaga string/CSS) ---
+    {
+      const appJs265 = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+      const html265 = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      const css265 = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8');
+      check('v0.26.5: Simpan token kosong ditolak, Hapus tetap penghapusan eksplisit',
+        appJs265.includes("if (!$('tunConnectorToken').value.trim())")
+        && appJs265.includes("if (!$('cfApiToken').value.trim())")
+        && appJs265.includes('token tersimpan tidak diubah. Pakai Hapus Token')
+        && appJs265.includes('token tersimpan tidak diubah. Pakai Hapus Token API')
+        && appJs265.includes("body: JSON.stringify({ connectorToken: '' })")
+        && appJs265.includes("body: JSON.stringify({ apiToken: '' })")
+        && require('../package.json').version === '0.26.5');
+      check('v0.26.5: editor tangkap isi sebelum simpan + penjaga in-flight Ctrl+S',
+        appJs265.includes('editorState.saving')
+        && appJs265.includes('if (!editorState.open || editorState.saving) return;')
+        && appJs265.includes('const content = $(\'editorText\').value;')
+        && appJs265.includes("editorState.dirty = $('editorText').value !== content;")
+        && appJs265.includes('editorState.savedContent = content;'));
+      check('v0.26.5: password database sekali-tampil tidak terhapus render ulang',
+        appJs265.includes('let dbPasswordShown = false;')
+        && appJs265.includes('if (dbPasswordShown) { loadSqlite(); return; }')
+        && appJs265.includes('dbPasswordShown = true;')
+        && appJs265.includes('data-db-dismiss')
+        && appJs265.includes('Sudah kusimpan — tutup')
+        && appJs265.includes('dbPasswordShown = false;'));
+      check('v0.26.5: CSS pratinjau Markdown terbaca + tab-size editor + judul Panduan ter-scope',
+        css265.includes('.editor-markdown-preview pre{overflow:auto;border:2px solid var(--ink);background:var(--input-bg);color:var(--ink);')
+        && css265.includes('tab-size:2;')
+        && css265.includes('.card h3:has(> .guide-btn),.card h4:has(> .guide-btn){display:flex;')
+        && !css265.includes('.card h3,.card h4{display:flex'));
+      check('v0.26.5: unggah menangkap folder tujuan + antrean in-flight tunggal',
+        appJs265.includes('let uploadInFlight = false;')
+        && appJs265.includes('const uploadPath = currentPath;')
+        && appJs265.includes('await uploadOne(f, row, uploadPath);')
+        && appJs265.includes("encodeURIComponent(uploadPath)"));
+      check('v0.26.5: Hapus Server minta konfirmasi seperti Hapus Situs',
+        appJs265.includes('Hapus server "${name}"? Server akan dihentikan dan definisinya dihapus, tetapi folder dan isinya tetap ada.'));
+      check('v0.26.5: checkAuth gagal tampil pesan+Coba Lagi, Enter memicu masuk',
+        appJs265.includes('KeiNode Tidak Terjangkau')
+        && appJs265.includes("$('authBtn').textContent = 'Coba Lagi';")
+        && appJs265.includes("['authUser', 'authPass', 'authTotp']")
+        && appJs265.includes("if (e.key === 'Enter') { e.preventDefault(); $('authBtn').click(); }"));
+      check('v0.26.5: Buka di Bantuan membersihkan filter pencarian dulu',
+        appJs265.includes("$('helpSearch').value = '';")
+        && appJs265.includes("dispatchEvent(new Event('input'))")
+        && appJs265.includes("sec.classList.remove('hidden'); sec.open = true;"));
+      check('v0.26.5: loader utama catch+toast+token urutan anti-balapan',
+        ['filesSeq', 'procSeq', 'appsSeq', 'logsSeq'].every((v) => appJs265.includes('let ' + v + ' = 0;'))
+        && appJs265.includes('if (seq !== filesSeq) return;')
+        && appJs265.includes('if (seq !== procSeq) return;')
+        && appJs265.includes('if (seq !== appsSeq) return;')
+        && appJs265.includes('if (seq !== logsSeq) return;'));
+      check('v0.26.5: proxy pengaturan kotor tidak ditimpa, Start simpan dulu, label sesuai port',
+        appJs265.includes('let proxySettingsDirty = false;')
+        && appJs265.includes('if (!proxySettingsDirty) {')
+        && appJs265.includes('if (proxySettingsDirty) await saveProxySettings();')
+        && appJs265.includes("Number($('proxyTargetPort').value) === Number(target.value)"));
+      check('v0.26.5: polling statistik proses segarkan meter + render ulang perubahan struktur',
+        appJs265.includes('data-meter="cpu"') && appJs265.includes('data-meter="mem"')
+        && appJs265.includes("el.querySelector('[data-meter=\"cpu\"]')")
+        && appJs265.includes('cpuFill.style.width = w')
+        && appJs265.includes('memFill.style.width = pct')
+        && appJs265.includes('const structuralChange =')
+        && appJs265.includes('if (structuralChange) { loadProcesses(); return; }'));
+      check('v0.26.5: penjaga kirim-ganda enam formulir',
+        ['noteAdd', 'shareCreate', 'schedAdd', 'siteAdd', 'starterGo'].every((id) =>
+          appJs265.includes("$('" + id + "').disabled = true;")
+          && appJs265.includes("$('" + id + "').disabled = false;"))
+        && appJs265.includes('let authBusy = false;')
+        && appJs265.includes('if (authBusy) return;'));
+      check('v0.26.5: galeri anti ketuk-ganda, overlay aksesibel, nama berkas tombol, tanpa escape ganda',
+        appJs265.includes('let galleryLoading = false;')
+        && appJs265.includes('if (galleryLoading) return;')
+        && html265.includes('role="dialog" aria-modal="true" aria-label="Foto ukuran penuh"')
+        && appJs265.includes('function closeGallery()')
+        && appJs265.includes("if (e.target === $('galleryOverlay')) closeGallery();")
+        && appJs265.includes("if (e.key === 'Escape') closeGallery();")
+        && appJs265.includes('galleryOpener.focus()')
+        && appJs265.includes('<button type="button" class="name" data-path=')
+        && css265.includes('.filerow button.name{')
+        && css265.includes('cursor:pointer}')
+        && !css265.includes('min-height:44px;cursor:pointer')
+        && !appJs265.includes('foto di ${esc(d.roots[d.root]'));
+      check('v0.26.5: log tunnel + penampil log tidak menarik posisi baca',
+        appJs265.includes('const tunNearBottom =')
+        && appJs265.includes('if (tunNearBottom) tunPre.scrollTop = tunPre.scrollHeight;')
+        && appJs265.includes('const nearBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;')
+        && appJs265.includes('if (nearBottom) pre.scrollTop = pre.scrollHeight;'));
+      check('v0.26.5: toggle notifikasi nonaktif sampai status pertama termuat',
+        html265.includes('<button id="notifyToggle" class="btn small" disabled>')
+        && appJs265.includes('let notifyLoaded = false;')
+        && appJs265.includes('let notifyBusy = false;')
+        && appJs265.includes('if (!notifyLoaded || notifyBusy) return;'));
+      check('v0.26.5: href server hanya http/https + Markdown tolak protocol-relative backslash',
+        appJs265.includes('const safeHttpUrl =')
+        && appJs265.includes('const safeTunUrl = safeHttpUrl(s.url);')
+        && appJs265.includes('const safeAppUrl = safeHttpUrl(a.url);')
+        && appJs265.includes('const safeHomepage = safeHttpUrl(a.homepage);')
+        && appJs265.includes('const safeReleaseUrl = safeHttpUrl(d.url);')
+        && appJs265.includes('url = safeHttpUrl(url);')
+        && appJs265.includes('/^[/\\\\][/\\\\]/.test(u)'));
     }
 
     // --- v0.26.4: smoke test tidak pernah mengirim notifikasi asli ---

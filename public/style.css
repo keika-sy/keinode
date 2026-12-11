@@ -158,7 +158,10 @@ textarea{font-family:ui-monospace,monospace;font-size:var(--fs-field-mono);line-
 .row{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-bottom:var(--sp-3)}
 .row:last-child{margin-bottom:0}
 .filerow{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-3) var(--sp-1);border-bottom:2px dashed var(--dashed)}
-.filerow .name{display:flex;align-items:center;gap:var(--sp-1);min-height:44px;cursor:pointer;font-weight:700;overflow-wrap:anywhere;line-height:1.35}
+.filerow .name{display:flex;align-items:center;gap:var(--sp-1);min-height:44px;font-weight:700;overflow-wrap:anywhere;line-height:1.35}
+/* Nama yang dapat diklik adalah <button> (dapat difokus keyboard);
+   nama statis lain tidak berpura-pura dapat diklik. */
+.filerow button.name{background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:700;text-align:left;cursor:pointer}
 .filerow .filemeta{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);flex-wrap:wrap}
 /* flex-shrink 1 + min-width:0: meta panjang (cuplikan grep, path tong
    sampah, sesi) boleh menyusut & membungkus; meta pendek (ukuran berkas)
@@ -532,7 +535,7 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
   position:relative;overflow:auto;height:60dvh;min-height:340px;max-height:720px;
   background:var(--input-bg);border:2px solid var(--ink);box-shadow:var(--sh-sm);
   font-family:ui-monospace,Menlo,Consolas,'Liberation Mono',monospace;
-  font-size:var(--editor-font-size);line-height:var(--editor-line-height);
+  font-size:var(--editor-font-size);line-height:var(--editor-line-height);tab-size:2;
 }
 .editor-surface:focus-within{outline:3px solid var(--focus);outline-offset:2px}
 .editor-lines{position:relative;min-width:100%;padding:var(--sp-3) 0}
@@ -572,7 +575,7 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
 .editor-markdown-preview p,.editor-markdown-preview ul,.editor-markdown-preview ol,.editor-markdown-preview blockquote,.editor-markdown-preview pre,.editor-markdown-preview table{margin:.6em 0}
 .editor-markdown-preview ul,.editor-markdown-preview ol{padding-left:1.4em}
 .editor-markdown-preview code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em;background:var(--input-bg);border:1px solid var(--dashed);padding:0 .3em}
-.editor-markdown-preview pre{overflow:auto;border:2px solid var(--ink);background:var(--input-bg);padding:var(--sp-3)}
+.editor-markdown-preview pre{overflow:auto;border:2px solid var(--ink);background:var(--input-bg);color:var(--ink);padding:var(--sp-3)}
 .editor-markdown-preview pre code{background:none;border:0;padding:0}
 .editor-markdown-preview blockquote{border-left:4px solid var(--ink);padding-left:var(--sp-3);color:var(--faded)}
 .editor-markdown-preview hr{border:0;border-top:2px dashed var(--dashed);margin:1em 0}
@@ -726,7 +729,7 @@ body.editor-fullscreen-open{overflow:hidden}
    turun baris — judul panjang yang membungkus, tombol tetap di kanan.
    Tombol ikon ? saja (kotak 44x44, target sentuh penuh, tanpa teks);
    nama topik di aria-label + title. Bobot sekunder, bayangan kecil. */
-.card h3,.card h4{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:nowrap}
+.card h3:has(> .guide-btn),.card h4:has(> .guide-btn){display:flex;align-items:center;gap:var(--sp-2);flex-wrap:nowrap;overflow-wrap:anywhere;min-width:0}
 .guide-btn{margin-left:auto;flex:0 0 auto;width:44px;height:44px;min-height:44px;padding:0;box-shadow:var(--sh-sm)}
 .guide-btn .ic{width:20px;height:20px}
 .guide-row{display:flex;gap:var(--sp-2);flex-wrap:nowrap;justify-content:flex-end;margin-bottom:var(--sp-3)}

@@ -2,6 +2,7 @@
 // KeiNode server — zero dependency, cuma Node builtins.
 // Default bind 127.0.0.1 (localhost saja). Jangan ubah ke 0.0.0.0 tanpa sadar risikonya.
 const http = require('http');
+const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const { createAuth } = require('./lib/auth');
@@ -81,7 +82,12 @@ const getLogMaxBytes = () => settings.get().logMaxMB * 1024 * 1024;
 const HOST = process.env.KEINODE_HOST || (settings.get().lanMode ? '0.0.0.0' : '127.0.0.1');
 
 const auth = createAuth(CONFIG_DIR);
-const files = createFiles(ROOT_DIR);
+// Berkas rahasia config tidak pernah ikut ZIP unduhan/kompres dan tidak
+// boleh ditimpa ekstraksi arsip: hash password + secret 2FA (auth.json)
+// dan token tunnel/API Cloudflare (tunnel.json, v0.24.0). Satu helper
+// files.isSecretPath (realpath) menegakkannya di semua jalur.
+const SECRET_CONFIG_FILES = [path.join(CONFIG_DIR, 'auth.json'), path.join(CONFIG_DIR, 'tunnel.json')];
+const files = createFiles(ROOT_DIR, { configDir: CONFIG_DIR, dataDir: DATA_DIR, secretPaths: SECRET_CONFIG_FILES });
 // Notifikasi Termux (v0.20.0): bawaan aktif, diam bila termux-notification
 // tidak ada. Kegagalan kirim dicatat ke log insiden (processes dibuat
 // sesudahnya — closure membaca variabelnya saat kejadian benar-benar ada).
@@ -108,12 +114,12 @@ const tunnel = createTunnel(PORT, { configDir: CONFIG_DIR });
 // tunnel/API tersimpan config/tunnel.json 0600 dan tidak pernah
 // dikembalikan API; proxy hanya bind loopback kecuali pemilik
 // mengaktifkan LAN-nya sendiri.
-const proxy = createProxy({ dataDir: DATA_DIR, panelPort: PORT });
-const cfRoutes = createCfRoutes({ tunnel, panelPort: PORT, getProxyPort: () => proxy.status().port });
+const proxy = createProxy({ dataDir: DATA_DIR, panelPort: PORT, getSshPort: () => settings.get().sshPort });
+const cfRoutes = createCfRoutes({ tunnel, panelPort: PORT, getProxyPort: () => proxy.status().port, getSshPort: () => settings.get().sshPort });
 const installer = createInstaller({ dataDir: DATA_DIR, catalogFile: path.join(__dirname, 'apps', 'catalog.json'), processes, filesRoot: files.root, getLogMaxBytes });
 const apps = createApps(path.join(__dirname, 'apps', 'catalog.json'), processes, installer);
 const notes = createNotes(DATA_DIR);
-const gallery = createGallery(files.root);
+const gallery = createGallery(files.root, { isSecretPath: files.isSecretPath });
 const scheduler = createScheduler(DATA_DIR, processes);
 const history = createHistory(DATA_DIR, async () => {
   const s = await getStatus(files.root);
@@ -152,6 +158,8 @@ const ssh = createSsh({
   processes,
   getPort: () => settings.get().sshPort,
   setPort: (port) => settings.setSshPort(port),
+  panelPort: PORT,
+  getProxyPort: () => proxy.status().port,
 });
 // Rotasi log berkas (v0.25.0): putar yang sudah kegedean saat boot,
 // lalu periksa berkala tiap jam. Penulis log per baris juga memutar
@@ -167,7 +175,7 @@ if (logRotateTimer.unref) logRotateTimer.unref();
 // collectZipEntries adalah deklarasi fungsi (hoisted) yang didefinisikan
 // di bawah — referensinya aman diteruskan sekarang, baru DIPANGGIL saat
 // ada permintaan backup (semua state sudah terinisialisasi).
-const serverBackups = createServerBackups({ dataDir: DATA_DIR, processes, filesRoot: files.root, collectZipEntries });
+const serverBackups = createServerBackups({ dataDir: DATA_DIR, processes, filesRoot: files.root, collectZipEntries, configDir: CONFIG_DIR });
 
 // Hosting — cPanel mini situs statis (v0.12.0, lib/sites.js). Host
 // listen per situs mengikuti pengaturan Mode LAN; URL LAN per situs
@@ -176,6 +184,11 @@ const sites = createSites(DATA_DIR, {
   files, processes,
   getLanMode: () => settings.get().lanMode,
   getLanIp: computeLanIp,
+  configDir: CONFIG_DIR,
+  homeDir: process.env.KEINODE_HOME_DIR || process.env.HOME || ROOT_DIR,
+  panelPort: PORT,
+  getProxyPort: () => proxy.status().port,
+  getSshPort: () => settings.get().sshPort,
 });
 
 // Cek kesehatan layanan (v0.20.0, lib/health.js): probe HTTP loopback
@@ -285,42 +298,123 @@ function originAllowed(req) {
 }
 // Kunci klien untuk rate-limit login (N2): lewat Cloudflare Tunnel,
 // cloudflared selalu menyambung dari loopback dan meneruskan IP asli
-// klien di X-Forwarded-For — tanpa ini SEMUA percobaan login (penyerang
-// maupun pemilik) berbagi satu bucket 127.0.0.1 dan penyerang bisa
-// mengunci pemilik dari akunnya sendiri. Jadi: peer loopback + XFF ada
-// -> kunci = entri PERTAMA XFF. Peer NON-loopback mengabaikan XFF
-// sepenuhnya (dari LAN, header itu bisa dipalsukan siapa pun), dan
-// loopback tanpa XFF tetap memakai IP socket apa adanya.
+// klien di header — tanpa ini SEMUA percobaan login (penyerang maupun
+// pemilik) berbagi satu bucket 127.0.0.1 dan penyerang bisa mengunci
+// pemilik dari akunnya sendiri. Urutan kepercayaan (peer loopback saja):
+// CF-Connecting-IP (diisi edge Cloudflare) bila format IP valid, selain
+// itu entri TERAKHIR X-Forwarded-For (ditambahkan hop terdekat/edge —
+// entri pertama bisa dipalsukan klien dengan mengirim XFF sendiri).
+// Peer NON-loopback mengabaikan kedua header sepenuhnya (dari LAN,
+// header itu bisa dipalsukan siapa pun).
 function clientKey(req) {
   const ip = req.socket.remoteAddress || '';
   const loopback = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
   if (loopback) {
+    const cfIp = String(req.headers['cf-connecting-ip'] || '').trim();
+    if (cfIp && net.isIP(cfIp)) return cfIp;
     const xff = req.headers['x-forwarded-for'];
     if (xff) {
-      const first = String(xff).split(',')[0].trim();
-      if (first) return first;
+      const parts = String(xff).split(',').map((x) => x.trim()).filter(Boolean);
+      const last = parts[parts.length - 1] || '';
+      if (last && net.isIP(last)) return last;
     }
   }
   return ip;
 }
 
 function sendJson(res, code, obj, headers = {}) {
+  if (res.headersSent || res.writableEnded) { try { res.end(); } catch { /* abaikan */ } return; }
   const body = JSON.stringify(obj);
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', ...headers });
   res.end(body);
 }
 function readBody(req, limit = 2 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
-    const chunks = []; let size = 0;
-    req.on('data', (c) => { size += c.length; if (size > limit) { reject(new Error('Data yang dikirim terlalu besar')); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => resolve(Buffer.concat(chunks)));
-    req.on('error', reject);
+    const declared = Number(req.headers['content-length']);
+    if (Number.isFinite(declared) && declared > limit) {
+      const err = new Error('Data yang dikirim terlalu besar');
+      err.statusCode = 413;
+      // Jangan destroy socket: klien harus menerima respons 413 yang
+      // bersih, bukan koneksi reset. Sisa body dibuang (drain).
+      req.resume();
+      reject(err);
+      return;
+    }
+    const chunks = []; let size = 0; let settled = false;
+    req.on('data', (c) => {
+      if (settled) return; // drain sisa body sesudah penolakan
+      size += c.length;
+      if (size > limit) {
+        settled = true;
+        chunks.length = 0;
+        const err = new Error('Data yang dikirim terlalu besar');
+        err.statusCode = 413;
+        reject(err);
+      } else chunks.push(c);
+    });
+    req.on('end', () => { if (!settled) { settled = true; resolve(Buffer.concat(chunks)); } });
+    req.on('error', (e) => { if (!settled) { settled = true; reject(e); } });
   });
 }
 async function readJson(req) {
   const buf = await readBody(req);
   if (!buf.length) return {};
-  return JSON.parse(buf.toString('utf8'));
+  let parsed;
+  try { parsed = JSON.parse(buf.toString('utf8')); }
+  catch {
+    const err = new Error('Data JSON tidak valid');
+    err.statusCode = 400;
+    throw err;
+  }
+  // Body JSON non-objek (null/array/string/angka) dinormalisasi jadi {}
+  // supaya handler tidak meledak TypeError yang bocor ke klien.
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+  return parsed;
+}
+
+// Content-Disposition aman untuk nama non-Latin1: fallback ASCII +
+// filename* RFC 5987 (UTF-8). Tanpa ini writeHead melempar
+// ERR_INVALID_CHAR dan unduhan nama Unicode gagal 400.
+function contentDisposition(type, filename) {
+  const name = String(filename || 'berkas');
+  const fallback = name.replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_') || 'berkas';
+  const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+  return `${type}; filename="${fallback}"; filename*=UTF-8''${encoded}`;
+}
+
+// Stream berkas dengan penanganan error: header baru dikirim sesudah
+// berkas berhasil dibuka, error stream tidak pernah jadi uncaught /
+// respons separuh tanpa penjelasan. opts.beforeStart() dipanggil
+// sesudah open, sebelum header — kembalikan false untuk membatalkan
+// dengan 404 generik (dipakai konsumsi kuota link berbagi).
+function streamFile(req, res, abs, headers, opts = {}) {
+  const stream = fs.createReadStream(abs);
+  let started = false;
+  stream.once('open', () => {
+    if (opts.beforeStart && !opts.beforeStart()) {
+      stream.destroy();
+      if (opts.onAbort) opts.onAbort();
+      else sendJson(res, 404, { error: 'Tidak ditemukan' });
+      return;
+    }
+    started = true;
+    try { res.writeHead(opts.status || 200, headers); }
+    catch { stream.destroy(); try { res.destroy(); } catch { /* abaikan */ } return; }
+    stream.pipe(res);
+  });
+  stream.once('error', (err) => {
+    if (opts.onError) { try { opts.onError(err); } catch { /* abaikan */ } }
+    if (!started && !res.headersSent) {
+      sendJson(res, err && err.code === 'ENOENT' ? 404 : 500, { error: 'Berkas tidak dapat dibaca' });
+    } else {
+      try { res.destroy(err); } catch { /* abaikan */ }
+    }
+  });
+  res.once('close', () => {
+    stream.destroy();
+    if (opts.onClose) { try { opts.onClose(); } catch { /* abaikan */ } }
+  });
+  return stream;
 }
 
 const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
@@ -348,21 +442,29 @@ function serveStatic(req, res, urlPath) {
 // dari jail dan file yang tidak bisa dibaca dilewati & dihitung (skipped).
 const ZIP_MAX_FILES = 1000;
 const ZIP_MAX_TOTAL = 200 * 1024 * 1024;
-// Berkas rahasia config tidak pernah ikut ZIP unduhan/kompres dan tidak
-// boleh ditimpa ekstraksi arsip: hash password + secret 2FA (auth.json)
-// dan token tunnel/API Cloudflare (tunnel.json, v0.24.0).
-const SECRET_CONFIG_FILES = [path.join(CONFIG_DIR, 'auth.json'), path.join(CONFIG_DIR, 'tunnel.json')];
 async function collectZipEntries(userPath) {
   const abs = files.resolveSafe(userPath || '');
   const st = await fs.promises.stat(abs);
-  if (SECRET_CONFIG_FILES.includes(abs)) throw new Error('Berkas ini dilindungi dan tidak dapat diarsipkan');
+  // Berkas rahasia / subpohon config-data tidak pernah diarsipkan.
+  // Folder yang MEMUAT rahasia boleh diarsipkan, tetapi subpohon
+  // rahasianya dilewati entri per entri di bawah (realpath).
+  if (files.isInProtectedSubtree(abs)) {
+    throw new Error('Berkas ini dilindungi dan tidak dapat diarsipkan');
+  }
   if (st.isFile()) return { entries: [{ name: path.basename(abs), filePath: abs }], skipped: 0 };
   if (!st.isDirectory()) throw new Error('Lokasi bukan berkas atau folder');
   const parent = path.dirname(abs);
   const entries = [];
   let skipped = 0;
   let total = 0;
+  const visitedDirs = new Set();
+  let trashReal = trash.trashDir;
+  try { trashReal = fs.realpathSync(trash.trashDir); } catch { /* belum ada */ }
   async function walk(dir) {
+    let realDir;
+    try { realDir = fs.realpathSync(dir); } catch { skipped++; return; }
+    if (visitedDirs.has(realDir)) { skipped++; return; } // siklus symlink
+    visitedDirs.add(realDir);
     let list;
     try { list = await fs.promises.readdir(dir, { withFileTypes: true }); }
     catch { skipped++; return; }
@@ -371,16 +473,18 @@ async function collectZipEntries(userPath) {
       if (entries.length >= ZIP_MAX_FILES) { skipped++; continue; }
       const full = path.join(dir, e.name);
       // Rahasia & tong sampah tidak pernah ikut ZIP unduhan/kompres/backup
-      // server: config/auth.json + config/tunnel.json dan data/trash/**.
-      if (SECRET_CONFIG_FILES.includes(full)) { skipped++; continue; }
+      // server. Cek memakai REALPATH: symlink ke config/ (folder maupun
+      // berkas) tertangkap walau nama tautannya tidak berbau rahasia.
+      let real;
+      try { real = fs.realpathSync(full); } catch { skipped++; continue; }
+      if (files.isInProtectedSubtree(real)) { skipped++; continue; }
+      if (real === trashReal || real.startsWith(trashReal + path.sep)) { skipped++; continue; }
       if (full === trash.trashDir || full.startsWith(trash.trashDir + path.sep)) { skipped++; continue; }
       let isDir = e.isDirectory();
       let isFile = e.isFile();
       if (e.isSymbolicLink()) {
-        let real;
-        try { real = fs.realpathSync(full); } catch { skipped++; continue; }
         if (real !== files.root && !real.startsWith(files.root + path.sep)) { skipped++; continue; }
-        try { const s = await fs.promises.stat(full); isDir = s.isDirectory(); isFile = s.isFile(); }
+        try { const s2 = await fs.promises.stat(full); isDir = s2.isDirectory(); isFile = s2.isFile(); }
         catch { skipped++; continue; }
       }
       const rel = path.relative(parent, full).split(path.sep).join('/');
@@ -388,10 +492,10 @@ async function collectZipEntries(userPath) {
         entries.push({ name: rel + '/', data: Buffer.alloc(0) });
         await walk(full);
       } else if (isFile) {
-        let s;
-        try { s = await fs.promises.stat(full); } catch { skipped++; continue; }
-        if (total + s.size > ZIP_MAX_TOTAL) { skipped++; continue; }
-        total += s.size;
+        let s2;
+        try { s2 = await fs.promises.stat(full); } catch { skipped++; continue; }
+        if (total + s2.size > ZIP_MAX_TOTAL) { skipped++; continue; }
+        total += s2.size;
         entries.push({ name: rel, filePath: full });
       }
     }
@@ -431,11 +535,17 @@ function getLogLines(source, linesParam) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
-  const p = url.pathname;
   // Security header di semua respons (audit #6) — writeHead di rute
   // mana pun mewarisi header yang di-set di sini.
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
+  let url;
+  try {
+    url = new URL(req.url, 'http://localhost');
+  } catch {
+    // URL rusak (mis. GET //) adalah 400 bersih, bukan crash handler.
+    return sendJson(res, 400, { error: 'Alamat permintaan tidak valid' });
+  }
+  const p = url.pathname;
   try {
     // Gerbang Origin (audit #7): semua permintaan /api/* yang mengubah
     // state (POST/PUT/DELETE) — termasuk setup/login/logout publik —
@@ -492,12 +602,18 @@ const server = http.createServer(async (req, res) => {
         return res.end('<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Link tidak tersedia</title></head><body style="font-family:system-ui,sans-serif;text-align:center;padding:48px 16px"><h1>Link tidak tersedia</h1><p>Link berbagi ini tidak tersedia, sudah dicabut, atau sudah kedaluwarsa.</p></body></html>');
       }
       const st = fs.statSync(served.abs);
-      res.writeHead(200, {
+      return streamFile(req, res, served.abs, {
         'Content-Type': SHARE_MIME[path.extname(served.abs).toLowerCase()] || 'application/octet-stream',
-        'Content-Disposition': `attachment; filename="${path.basename(served.abs).replace(/"/g, '')}"`,
+        'Content-Disposition': contentDisposition('attachment', path.basename(served.abs)),
         'Content-Length': st.size,
+      }, {
+        // Kuota dikonsumsi hanya sesudah berkas berhasil dibuka.
+        beforeStart: () => shares.consume(sharePub[1]),
+        onAbort: () => {
+          res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end('<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Link tidak tersedia</title></head><body style="font-family:system-ui,sans-serif;text-align:center;padding:48px 16px"><h1>Link tidak tersedia</h1><p>Link berbagi ini tidak tersedia, sudah dicabut, atau sudah kedaluwarsa.</p></body></html>');
+        },
       });
-      return fs.createReadStream(served.abs).pipe(res);
     }
 
     // --- Semua /api/* lain wajib login ---
@@ -555,13 +671,11 @@ const server = http.createServer(async (req, res) => {
         const tmpFile = path.join(DATA_DIR, `.backup-dl-${process.pid}.zip`);
         backupSvc.writeBackupZip(tmpFile);
         const st = fs.statSync(tmpFile);
-        res.writeHead(200, {
+        return streamFile(req, res, tmpFile, {
           'Content-Type': 'application/zip',
-          'Content-Disposition': `attachment; filename="keinode-backup-${fileStamp(new Date(), false)}.zip"`,
+          'Content-Disposition': contentDisposition('attachment', `keinode-backup-${fileStamp(new Date(), false)}.zip`),
           'Content-Length': st.size,
-        });
-        res.on('close', () => { try { fs.unlinkSync(tmpFile); } catch { /* sudah hilang */ } });
-        return fs.createReadStream(tmpFile).pipe(res);
+        }, { onClose: () => { try { fs.unlinkSync(tmpFile); } catch { /* sudah hilang */ } } });
       }
       // Restore: body mentah = file ZIP (batas 200MB, pola raw-body yang
       // sama seperti upload file manager). Sesudah restore WAJIB restart.
@@ -575,12 +689,11 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/backup/download-file' && req.method === 'GET') {
         const abs = backupSvc.resolveBackupFile(url.searchParams.get('name') || '');
         const st = fs.statSync(abs);
-        res.writeHead(200, {
+        return streamFile(req, res, abs, {
           'Content-Type': 'application/zip',
-          'Content-Disposition': `attachment; filename="${path.basename(abs)}"`,
+          'Content-Disposition': contentDisposition('attachment', path.basename(abs)),
           'Content-Length': st.size,
         });
-        return fs.createReadStream(abs).pipe(res);
       }
       if (p === '/api/backup/schedule' && req.method === 'POST') {
         const b = await readJson(req);
@@ -1004,6 +1117,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/files/extract' && req.method === 'POST') {
         const b = await readJson(req);
         const abs = files.resolveSafe(b.path || '');
+        if (files.isSecretPath(abs)) return sendJson(res, 403, { error: 'Berkas ini dilindungi dan tidak dapat diekstrak dari Berkas' });
         const kind = archiveKind(abs);
         if (!kind) throw new Error('Hanya arsip ZIP dan TAR.GZ yang dapat diekstrak');
         const st = await fs.promises.stat(abs);
@@ -1022,8 +1136,9 @@ const server = http.createServer(async (req, res) => {
         }
         try {
           const buf = await fs.promises.readFile(abs);
+          if (files.isInProtectedSubtree(destAbs)) throw new Error('Folder tujuan dilindungi dan tidak dapat ditimpa ekstraksi');
           const result = extractArchive(buf, kind, destAbs, {
-            shouldSkip: (target) => SECRET_CONFIG_FILES.includes(target)
+            shouldSkip: (target) => files.isInProtectedSubtree(target)
               || target === trash.trashDir || target.startsWith(trash.trashDir + path.sep),
           });
           return sendJson(res, 200, { ok: true, dest: path.relative(files.root, destAbs), ...result });
@@ -1044,6 +1159,7 @@ const server = http.createServer(async (req, res) => {
         const { entries, skipped } = await collectZipEntries(b.path);
         if (!entries.length) throw new Error('Tidak ada isi yang dapat dikompres');
         const parentAbs = path.dirname(abs);
+        if (files.isInProtectedSubtree(parentAbs)) return sendJson(res, 403, { error: 'Folder ini dilindungi dan tidak dapat ditulisi dari Berkas' });
         const stem = archiveBaseName(path.basename(abs)) || path.basename(abs);
         let destAbs = path.join(parentAbs, stem + '.zip');
         let n = 1;
@@ -1063,21 +1179,21 @@ const server = http.createServer(async (req, res) => {
         const target = url.searchParams.get('path') || '';
         const { entries, skipped } = await collectZipEntries(target);
         const zipBuf = createZip(entries);
-        const base = (path.basename(files.resolveSafe(target)) || 'keinode').replace(/"/g, '');
-        const headers = { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${base}.zip"`, 'Content-Length': zipBuf.length };
+        const base = path.basename(files.resolveSafe(target)) || 'keinode';
+        const headers = { 'Content-Type': 'application/zip', 'Content-Disposition': contentDisposition('attachment', `${base}.zip`), 'Content-Length': zipBuf.length };
         if (skipped > 0) headers['X-Zip-Skipped'] = String(skipped);
         res.writeHead(200, headers);
         return res.end(zipBuf);
       }
       if (p === '/api/files/read' && req.method === 'GET') {
         // Berkas rahasia config tidak dibaca lewat Berkas/editor.
-        if (SECRET_CONFIG_FILES.includes(files.resolveSafe(url.searchParams.get('path') || ''))) return sendJson(res, 403, { error: 'Berkas ini dilindungi dan tidak dapat dibuka dari Berkas' });
+        if (files.isSecretPath(files.resolveSafe(url.searchParams.get('path') || ''))) return sendJson(res, 403, { error: 'Berkas ini dilindungi dan tidak dapat dibuka dari Berkas' });
         return sendJson(res, 200, await files.readText(url.searchParams.get('path') || ''));
       }
       if (p === '/api/files/create' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 201, await files.createText(b.path)); }
       if (p === '/api/files/write' && req.method === 'POST') {
         const b = await readJson(req);
-        if (SECRET_CONFIG_FILES.includes(files.resolveSafe(b.path || ''))) return sendJson(res, 403, { error: 'Berkas ini dilindungi dan tidak dapat diubah dari Berkas' });
+        if (files.isSecretPath(files.resolveSafe(b.path || ''))) return sendJson(res, 403, { error: 'Berkas ini dilindungi dan tidak dapat diubah dari Berkas' });
         return sendJson(res, 200, await files.writeText(b.path, b.content, b.expectedMtimeMs));
       }
       if (p === '/api/files/mkdir' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await files.mkdir(b.path)); }
@@ -1086,11 +1202,10 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/files/delete' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, trash.move(b.path)); }
       if (p === '/api/files/download' && req.method === 'GET') {
         const abs = files.resolveSafe(url.searchParams.get('path') || '');
-        if (SECRET_CONFIG_FILES.includes(abs)) return sendJson(res, 403, { error: 'Berkas ini dilindungi dan tidak dapat diunduh dari Berkas' });
+        if (files.isSecretPath(abs)) return sendJson(res, 403, { error: 'Berkas ini dilindungi dan tidak dapat diunduh dari Berkas' });
         const st = await fs.promises.stat(abs);
         if (!st.isFile()) return sendJson(res, 400, { error: 'Bukan berkas' });
-        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${path.basename(abs).replace(/"/g, '')}"`, 'Content-Length': st.size });
-        return fs.createReadStream(abs).pipe(res);
+        return streamFile(req, res, abs, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': contentDisposition('attachment', path.basename(abs)), 'Content-Length': st.size });
       }
       // Pratinjau gambar/PDF di Berkas (v0.18.0): inline, wajib login
       // (gerbang /api/* di atas), terkurung jail yang sama, hanya jenis
@@ -1106,6 +1221,7 @@ const server = http.createServer(async (req, res) => {
           '.pdf': 'application/pdf',
         };
         const abs = files.resolveSafe(url.searchParams.get('path') || '');
+        if (files.isSecretPath(abs)) return sendJson(res, 403, { error: 'Berkas ini dilindungi dan tidak dapat dipratinjau dari Berkas' });
         const ext = path.extname(abs).toLowerCase();
         const mime = PREVIEW_MIME[ext];
         if (!mime) return sendJson(res, 400, { error: 'Jenis berkas ini tidak dapat dipratinjau' });
@@ -1116,7 +1232,7 @@ const server = http.createServer(async (req, res) => {
         if (st.size > cap) return sendJson(res, 413, { error: isPdf ? 'PDF terlalu besar untuk pratinjau (maksimal 25 MB) — unduh saja' : 'Gambar terlalu besar untuk pratinjau (maksimal 10 MB) — unduh saja' });
         const headers = {
           'Content-Type': mime,
-          'Content-Disposition': `inline; filename="${path.basename(abs).replace(/["\r\n]/g, '')}"`,
+          'Content-Disposition': contentDisposition('inline', path.basename(abs)),
           'Content-Length': st.size,
           'Cache-Control': 'private, max-age=3600',
           'X-Content-Type-Options': 'nosniff',
@@ -1124,11 +1240,14 @@ const server = http.createServer(async (req, res) => {
           'Referrer-Policy': 'no-referrer',
         };
         if (ext === '.svg') headers['Content-Security-Policy'] = "default-src 'none'; sandbox";
-        res.writeHead(200, headers);
-        return fs.createReadStream(abs).pipe(res);
+        return streamFile(req, res, abs, headers);
       }
       if (p === '/api/files/upload' && req.method === 'POST') {
         const name = url.searchParams.get('name') || req.headers['x-filename'];
+        if (name && !/[\/\\]/.test(String(name))
+          && files.isSecretPath(files.resolveSafe(path.join(url.searchParams.get('path') || '', String(name))))) {
+          return sendJson(res, 403, { error: 'Folder ini dilindungi dan tidak dapat ditulisi dari Berkas' });
+        }
         const buf = await readBody(req, 50 * 1024 * 1024);
         return sendJson(res, 200, await files.saveUpload(url.searchParams.get('path') || '', name, buf));
       }
@@ -1202,12 +1321,11 @@ const server = http.createServer(async (req, res) => {
         try {
           const abs = serverBackups.resolveFile(decodeURIComponent(procBackupDl[1]), url.searchParams.get('file') || '');
           const st = fs.statSync(abs);
-          res.writeHead(200, {
+          return streamFile(req, res, abs, {
             'Content-Type': 'application/zip',
-            'Content-Disposition': `attachment; filename="${path.basename(abs)}"`,
+            'Content-Disposition': contentDisposition('attachment', path.basename(abs)),
             'Content-Length': st.size,
           });
-          return fs.createReadStream(abs).pipe(res);
         } catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Terjadi kesalahan' }); }
       }
       const procBackupRestore = p.match(/^\/api\/processes\/([a-zA-Z0-9_-]{1,40})\/backups\/restore$/);
@@ -1257,9 +1375,8 @@ const server = http.createServer(async (req, res) => {
           'Content-Length': st.size,
           'Cache-Control': 'private, max-age=3600',
         };
-        if (url.searchParams.get('dl') === '1') headers['Content-Disposition'] = `attachment; filename="${path.basename(abs).replace(/"/g, '')}"`;
-        res.writeHead(200, headers);
-        return fs.createReadStream(abs).pipe(res);
+        if (url.searchParams.get('dl') === '1') headers['Content-Disposition'] = contentDisposition('attachment', path.basename(abs));
+        return streamFile(req, res, abs, headers);
       }
 
       // Wake lock Termux — status yang dilaporkan adalah ASUMSI dari aksi
@@ -1292,7 +1409,9 @@ const server = http.createServer(async (req, res) => {
 
     return serveStatic(req, res, p);
   } catch (e) {
-    // Error boleh membawa statusCode sendiri (mis. 409 konflik editor).
+    // Error boleh membawa statusCode sendiri (mis. 409 konflik editor,
+    // 413 body terlalu besar).
+    if (res.headersSent) { try { res.destroy(e); } catch { /* abaikan */ } return; }
     return sendJson(res, e.statusCode || 400, { error: e.message || 'Terjadi kesalahan' });
   }
 });
