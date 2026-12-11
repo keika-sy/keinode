@@ -31,6 +31,11 @@ const { createRuntimes } = require('./lib/runtime');
 const { createStarter } = require('./lib/starter');
 const { createDatabases } = require('./lib/databases');
 const { createNotifier } = require('./lib/notify');
+const { createSsh } = require('./lib/ssh');
+const { checkUpdates } = require('./lib/updates');
+const { CHANGELOG } = require('./lib/changelog');
+const { buildDiagnostics } = require('./lib/diagnostics');
+const { rotateFiles, collectLogFiles } = require('./lib/logrotate');
 const { archiveKind, archiveBaseName, extractArchive, MAX_ARCHIVE_BYTES } = require('./lib/archive');
 const { spawn, execFile } = require('child_process');
 const PKG = require('./package.json');
@@ -69,6 +74,8 @@ fs.mkdirSync(CONFIG_DIR, { recursive: true });
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
 const settings = createSettings(CONFIG_DIR);
+// Batas rotasi log berkas (v0.25.0) dalam byte; 0 = rotasi mati.
+const getLogMaxBytes = () => settings.get().logMaxMB * 1024 * 1024;
 // Host listen: env KEINODE_HOST selalu menang; selain itu ikuti Mode LAN
 // (config/settings.json) — default tetap localhost saja (aman).
 const HOST = process.env.KEINODE_HOST || (settings.get().lanMode ? '0.0.0.0' : '127.0.0.1');
@@ -100,7 +107,7 @@ const tunnel = createTunnel(PORT, { configDir: CONFIG_DIR });
 // mengaktifkan LAN-nya sendiri.
 const proxy = createProxy({ dataDir: DATA_DIR, panelPort: PORT });
 const cfRoutes = createCfRoutes({ tunnel, panelPort: PORT, getProxyPort: () => proxy.status().port });
-const installer = createInstaller({ dataDir: DATA_DIR, catalogFile: path.join(__dirname, 'apps', 'catalog.json'), processes, filesRoot: files.root });
+const installer = createInstaller({ dataDir: DATA_DIR, catalogFile: path.join(__dirname, 'apps', 'catalog.json'), processes, filesRoot: files.root, getLogMaxBytes });
 const apps = createApps(path.join(__dirname, 'apps', 'catalog.json'), processes, installer);
 const notes = createNotes(DATA_DIR);
 const gallery = createGallery(files.root);
@@ -129,12 +136,29 @@ const shares = createShares(DATA_DIR, files);
 const git = createGit(files);
 // Runtime (v0.22.0): deteksi/pasang Node/PHP/Python/Go via paket Termux.
 // Proyek starter (v0.22.0): clone https + template Node/Python/Go/statis.
-const runtimes = createRuntimes({ dataDir: DATA_DIR, homeDir: process.env.HOME || ROOT_DIR });
+const runtimes = createRuntimes({ dataDir: DATA_DIR, homeDir: process.env.HOME || ROOT_DIR, getLogMaxBytes });
 const starter = createStarter(files);
 // Manajer database (v0.23.0): MariaDB/PostgreSQL sebagai proses
 // terkelola loopback + SQLite berkas di jail. Dump SQL disegarkan
 // sebelum Backup Lengkap dibuat (lihat rute backup di bawah).
-const databases = createDatabases({ dataDir: DATA_DIR, files, processes });
+const databases = createDatabases({ dataDir: DATA_DIR, files, processes, getLogMaxBytes });
+// Manajer SSH server (v0.25.0): sshd sebagai proses terkelola +
+// authorized_keys kunci publik. KEINODE_HOME_DIR hanya untuk tes.
+const ssh = createSsh({
+  homeDir: process.env.KEINODE_HOME_DIR || process.env.HOME || ROOT_DIR,
+  processes,
+  getPort: () => settings.get().sshPort,
+  setPort: (port) => settings.setSshPort(port),
+});
+// Rotasi log berkas (v0.25.0): putar yang sudah kegedean saat boot,
+// lalu periksa berkala tiap jam. Penulis log per baris juga memutar
+// saat menulis (lib/logrotate.js).
+function rotateManagedLogs() {
+  try { return rotateFiles(collectLogFiles(DATA_DIR), getLogMaxBytes()); } catch { return 0; }
+}
+rotateManagedLogs();
+const logRotateTimer = setInterval(rotateManagedLogs, 3600 * 1000);
+if (logRotateTimer.unref) logRotateTimer.unref();
 
 // Backup tersimpan per server (Panel Server v0.14.0, lib/serverbackups.js).
 // collectZipEntries adalah deklarasi fungsi (hoisted) yang didefinisikan
@@ -740,6 +764,98 @@ const server = http.createServer(async (req, res) => {
           intervalSec: settings.get().healthIntervalSec,
           notifications: notifier.status(),
         });
+      }
+
+      // --- SSH server, pembaruan, diagnostik, rotasi log (v0.25.0) ---
+      if (p === '/api/ssh' && req.method === 'GET') return sendJson(res, 200, await ssh.status());
+      if (p === '/api/ssh/start' && req.method === 'POST') {
+        try { return sendJson(res, 200, await ssh.start()); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/ssh/stop' && req.method === 'POST') {
+        try { return sendJson(res, 200, await ssh.stop()); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/ssh/port' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, ssh.setPortChecked(b.port)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/ssh/keys' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 201, ssh.addKey(b.key)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/ssh/keys/remove' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, ssh.removeKey(b.fingerprint)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      // Pembaruan: GET hanya versi + changelog terbundel (tanpa jaringan);
+      // POST benar-benar bertanya ke GitHub Releases.
+      if (p === '/api/updates' && req.method === 'GET') {
+        return sendJson(res, 200, { currentVersion: PKG.version, changelog: CHANGELOG });
+      }
+      if (p === '/api/updates/check' && req.method === 'POST') {
+        return sendJson(res, 200, await checkUpdates({ currentVersion: PKG.version }));
+      }
+      // Rotasi log: batas ukuran + putar sekarang.
+      if (p === '/api/settings/log-rotation' && req.method === 'GET') {
+        return sendJson(res, 200, { logMaxMB: settings.get().logMaxMB, files: collectLogFiles(DATA_DIR).length });
+      }
+      if (p === '/api/settings/log-rotation' && req.method === 'POST') {
+        const b = await readJson(req);
+        try {
+          const s = settings.setLogMaxMB(b.logMaxMB);
+          return sendJson(res, 200, { logMaxMB: s.logMaxMB, rotated: rotateManagedLogs() });
+        } catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      // Ekspor diagnostik ZIP tersensor rahasia. Nilai rahasia persis
+      // dari config/auth.json + config/tunnel.json dikumpulkan hanya
+      // untuk DISENSOR dari bundel, tidak pernah ditulis apa adanya.
+      if (p === '/api/diagnostics/download' && req.method === 'GET') {
+        const secrets = [];
+        const collectSecrets = (v) => {
+          if (typeof v === 'string') { if (v.length >= 6) secrets.push(v); }
+          else if (Array.isArray(v)) v.forEach(collectSecrets);
+          else if (v && typeof v === 'object') Object.values(v).forEach(collectSecrets);
+        };
+        for (const f of SECRET_CONFIG_FILES) {
+          try { collectSecrets(JSON.parse(fs.readFileSync(f, 'utf8'))); } catch { /* berkas belum ada */ }
+        }
+        const procLogs = {};
+        for (const d of processes.list()) {
+          const lines = processes.logs(d.name);
+          if (lines.length) procLogs['server ' + d.name] = lines.join('\n');
+        }
+        let serverLog = '';
+        try { serverLog = fs.readFileSync(path.join(DATA_DIR, 'keinode.log'), 'utf8'); } catch { /* belum ada */ }
+        const text = buildDiagnostics({
+          version: PKG.version,
+          generatedAt: new Date().toISOString(),
+          status: await getStatus(files.root),
+          settings: settings.get(),
+          services: {
+            panel: { host: HOST, port: PORT, uptimeSeconds: Math.floor(process.uptime()) },
+            processes: processes.list(),
+            sites: sites.list(),
+            apps: await apps.getAppsStatus(),
+            tunnel: tunnel.getStatus(),
+            proxy: proxy.status(),
+            ssh: await ssh.status(),
+          },
+          health: health.snapshot(),
+          incidents: processes.getIncidents(),
+          logs: { server: serverLog, tunnel: (tunnel.getStatus().logs || []).join('\n'), ...procLogs },
+          secrets,
+        });
+        const zipBuf = createZip([{ name: 'diagnostik.txt', data: Buffer.from(text, 'utf8') }]);
+        res.writeHead(200, {
+          'Content-Type': 'application/zip',
+          'Content-Disposition': `attachment; filename="keinode-diagnostik-${fileStamp(new Date(), false)}.zip"`,
+          'Content-Length': zipBuf.length,
+        });
+        return res.end(zipBuf);
       }
 
       // --- Hosting: cPanel mini situs statis (v0.12.0, lib/sites.js) ---

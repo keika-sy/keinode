@@ -86,7 +86,7 @@ function wsCollector(socket) {
 
 async function main() {
   const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT: String(PORT), KEINODE_ROOT: rootDir, KEINODE_CONFIG_DIR: configDir, KEINODE_DATA_DIR: dataDir },
+    env: { ...process.env, PORT: String(PORT), KEINODE_ROOT: rootDir, KEINODE_CONFIG_DIR: configDir, KEINODE_DATA_DIR: dataDir, KEINODE_HOME_DIR: rootDir },
     stdio: 'pipe',
   });
   try {
@@ -1089,7 +1089,7 @@ async function main() {
       check('pratinjau v0.17.0: sandbox persis allow-scripts, tanpa izin berbahaya', html.includes('sandbox="allow-scripts"') && !html.includes('allow-same-origin') && !appJs.includes('allow-same-origin') && !html.includes('allow-top-navigation') && !appJs.includes('allow-top-navigation') && !html.includes('allow-forms') && !appJs.includes('allow-forms') && html.includes('referrerpolicy="no-referrer"'));
       check('pratinjau v0.17.0: render srcdoc dari isi editor saat ini, bukan innerHTML', appJs.includes("$('editorPreviewFrame').srcdoc = $('editorText').value") && appJs.includes('function renderEditorPreview(') && appJs.includes('function setEditorPreview(') && !appJs.includes("editorPreviewFrame').innerHTML") && !appJs.includes('editorPreviewWrap\').innerHTML'));
       check('pratinjau v0.17.0: hanya HTML, reset saat ganti/tutup berkas, kontrol kode nonaktif', appJs.includes("editorState.lang === 'html'") && appJs.includes('function isEditorHtml(') && appJs.includes('function resetEditorPreview(') && appJs.includes('preview: false') && appJs.includes("$('editorFindToggle').disabled = on") && appJs.includes("$('editorWrapToggle').disabled = on") && appJs.includes("$('editorFontMinus').disabled = on") && appJs.includes("faIcon(on ? 'code' : 'eye'") && appJs.includes("' Kode' : ' Pratinjau'") && appJs.includes('aria-pressed'));
-      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.24.0');
+      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.25.0');
       // --- v0.18.0: pratinjau Markdown + gambar/PDF ---
       check('pratinjau v0.18.0: Markdown ikut tombol Pratinjau, wadah + catatan sendiri', html.includes('id="editorMarkdownPreview"') && html.includes('id="editorPreviewNote"') && appJs.includes('function isEditorMarkdown(') && appJs.includes("editorState.lang === 'markdown'") && appJs.includes('function isEditorPreviewable(') && appJs.includes('tautan atau gambar relatif mungkin tidak termuat') && html.includes('<strong>Pratinjau Markdown:</strong>'));
       check('pratinjau v0.18.0: renderer Markdown escape HTML mentah + saring URL berbahaya', appJs.includes('function renderMarkdown(') && appJs.includes('function renderMarkdownInline(') && appJs.includes('function mdSafeUrl(') && appJs.includes('/^https?:/i') && appJs.includes('/^mailto:/i') && appJs.includes('/^[a-z][a-z0-9+.-]*:/i') && appJs.includes("u.startsWith('//')") && appJs.includes('esc(text.slice(last, m.index))') && appJs.includes("esc(buf.join('\\n'))") && appJs.includes('rel="noopener noreferrer"') && !appJs.includes('renderMarkdown($(\'editorText\').value).replace'));
@@ -1732,7 +1732,7 @@ async function main() {
         && app20.includes('const TERM_MAX_TABS = 5') && app20.includes('Cek sekarang')
         && app20.includes('>Sehat</span>') && app20.includes('>Bermasalah</span>')
         && require('../lib/terminal').MAX_SESSIONS === 5
-        && require('../package.json').version === '0.24.0');
+        && require('../package.json').version === '0.25.0');
 
       // Tab terminal: 5 sesi bersamaan diterima, sesi ke-6 ditolak 429.
       const tabSockets = [];
@@ -1947,7 +1947,7 @@ async function main() {
         && html.includes('tidak ada merge paksa') && html.includes('config/auth.json')
         && appJs.includes('/api/git/status') && appJs.includes('needTotp')
         && appJs.includes('/api/auth/sessions/revoke')
-        && require('../package.json').version === '0.24.0');
+        && require('../package.json').version === '0.25.0');
 
       // TOTP: vektor dikenal RFC 4226 (secret ASCII baku, counter 0/1).
       const totp = require('../lib/totp');
@@ -2155,7 +2155,7 @@ async function main() {
         && html22.includes('id="cloneUrl"') && html22.includes('data-starter="node"')
         && !html22.includes('data-starter="php"')
         && appJs22.includes('loadRuntimes') && appJs22.includes('prefillProjectForm')
-        && require('../package.json').version === '0.24.0');
+        && require('../package.json').version === '0.25.0');
     }
 
     // --- v0.23.0: manajer database MariaDB/PostgreSQL/SQLite ---
@@ -2245,7 +2245,7 @@ async function main() {
         && html23.includes('id="sqliteCreate"') && html23.includes('<strong>Database:</strong>')
         && appJs23.includes('loadDatabases') && appJs23.includes('data-db-create')
         && appJs23.includes('hanya ditampilkan sekali')
-        && require('../package.json').version === '0.24.0');
+        && require('../package.json').version === '0.25.0');
     }
 
     // --- v0.24.0: rute Cloudflare Tunnel + reverse proxy hostname lokal ---
@@ -2416,7 +2416,7 @@ async function main() {
         && html24.includes('id="proxyList"') && html24.includes('<strong>Rute hostname publik</strong>')
         && appJs24.includes('loadCfRoutes') && appJs24.includes('renderProxy')
         && appJs24.includes('startTunnelMode')
-        && require('../package.json').version === '0.24.0');
+        && require('../package.json').version === '0.25.0');
     }
 
     // --- v0.21.1: bug layout Pengaturan (user-agent sesi melebar) ---
@@ -2435,7 +2435,136 @@ async function main() {
         && appJs.includes("'Browser lain'")
         && appJs.includes('esc(friendlyUserAgent(x.userAgent))')
         && !appJs.includes('esc(x.userAgent)')
-        && require('../package.json').version === '0.24.0');
+        && require('../package.json').version === '0.25.0');
+    }
+
+    // --- v0.25.0: SSH server + pembaruan + diagnostik + rotasi log ---
+    {
+      const { createSsh, parsePublicKey } = require('../lib/ssh');
+      const { compareSemver, checkUpdates } = require('../lib/updates');
+      const { buildDiagnostics } = require('../lib/diagnostics');
+      const { rotateIfNeeded, appendWithRotation } = require('../lib/logrotate');
+      // Kunci ed25519 sungguhan untuk tes parse/sidik jari.
+      const { publicKey } = crypto.generateKeyPairSync('ed25519');
+      const rawPub = publicKey.export({ type: 'spki', format: 'der' }).slice(-32);
+      const blob = Buffer.concat([
+        Buffer.from([0, 0, 0, 11]), Buffer.from('ssh-ed25519'),
+        Buffer.from([0, 0, 0, 32]), rawPub,
+      ]);
+      const keyLine = 'ssh-ed25519 ' + blob.toString('base64') + ' hp-tes';
+      const parsed = parsePublicKey(keyLine);
+      check('v0.25.0: kunci publik terparse + sidik jari SHA256 gaya OpenSSH',
+        parsed.type === 'ssh-ed25519' && parsed.comment === 'hp-tes'
+        && parsed.fingerprint === 'SHA256:' + crypto.createHash('sha256').update(blob).digest('base64').replace(/=+$/, ''));
+      let rejected = 0;
+      for (const bad of ['-----BEGIN OPENSSH PRIVATE KEY----- abc', 'ssh-ed25519 bukan-base64!!', 'ssh-rsa ' + blob.toString('base64'), 'halo dunia']) {
+        try { parsePublicKey(bad); } catch { rejected++; }
+      }
+      check('v0.25.0: kunci privat/format rusak/tipe tak cocok ditolak', rejected === 4);
+      const sshHome = fs.mkdtempSync(path.join(tmp, 'ssh-unit-'));
+      const fakeProcesses = { list: () => [], register() {}, update() {}, start() {}, stop: async () => {} };
+      let unitPort = 8022;
+      const sshUnit = createSsh({ homeDir: sshHome, processes: fakeProcesses, getPort: () => unitPort, setPort: (v) => { unitPort = v; } });
+      const added = sshUnit.addKey(keyLine);
+      let dupStatus = 0;
+      try { sshUnit.addKey(keyLine); } catch (e) { dupStatus = e.statusCode; }
+      const keysMode = fs.statSync(path.join(sshHome, '.ssh', 'authorized_keys')).mode & 0o777;
+      check('v0.25.0: tambah kunci authorized_keys 0600 + duplikat 409',
+        added.key.fingerprint === parsed.fingerprint && dupStatus === 409 && keysMode === 0o600
+        && sshUnit.listKeys().keys.length === 1);
+      const removed = sshUnit.removeKey(parsed.fingerprint);
+      check('v0.25.0: hapus kunci per sidik jari', removed.removed === 1 && sshUnit.listKeys().keys.length === 0);
+      const savedPath = process.env.PATH; const savedPrefix = process.env.PREFIX;
+      process.env.PATH = ''; process.env.PREFIX = '/tidak-ada';
+      let startStatus = 0;
+      try { await sshUnit.start(); } catch (e) { startStatus = e.statusCode; }
+      process.env.PATH = savedPath; if (savedPrefix === undefined) delete process.env.PREFIX; else process.env.PREFIX = savedPrefix;
+      check('v0.25.0: start SSH tanpa sshd ditolak jujur 409', startStatus === 409);
+
+      check('v0.25.0: banding semver', compareSemver('0.25.0', '0.24.9') === 1
+        && compareSemver('v0.25.0', '0.25.0') === 0 && compareSemver('0.24.0', '0.25.0') === -1
+        && compareSemver('bukan-versi', '0.25.0') === null);
+      const upd404 = await checkUpdates({ currentVersion: '0.25.0', fetchImpl: async () => ({ status: 404, ok: false }) });
+      const upd200 = await checkUpdates({
+        currentVersion: '0.25.0',
+        fetchImpl: async () => ({
+          status: 200, ok: true,
+          json: async () => ({ tag_name: 'v0.26.0', name: 'Rilis tes', body: 'catatan', html_url: 'https://github.com/keika-sy/keinode/releases/tag/v0.26.0', published_at: '2026-12-11T00:00:00Z' }),
+        }),
+      });
+      check('v0.25.0: pembaruan repo privat jujur + rilis lebih baru terdeteksi',
+        upd404.available === false && upd404.reason === 'private-or-no-release'
+        && upd200.available === true && upd200.updateAvailable === true && upd200.latestVersion === '0.26.0');
+
+      const fakeToken = 'TOKEN-PALSU-DIAGNOSTIK-1234567890';
+      const diag = buildDiagnostics({
+        version: '0.25.0', generatedAt: '2026-12-11T00:00:00.000Z',
+        status: { hostname: 'hp-tes' },
+        settings: { lanMode: false, apiToken: fakeToken },
+        services: { tunnel: { connectorToken: fakeToken } },
+        health: {}, incidents: [{ process: 'x', detail: 'gagal ' + fakeToken }],
+        logs: { server: 'baris biasa\nTUNNEL_TOKEN=' + fakeToken + '\nAuthorization: Bearer ' + fakeToken },
+        secrets: [fakeToken],
+      });
+      check('v0.25.0: diagnostik menyensor token palsu di semua bagian',
+        !diag.includes(fakeToken) && diag.includes('[disensor]') && diag.includes('hp-tes'));
+
+      const rotFile = path.join(tmp, 'rotasi.log');
+      fs.writeFileSync(rotFile, 'x'.repeat(3000));
+      const rotated = rotateIfNeeded(rotFile, 2000);
+      appendWithRotation(rotFile, 'baris baru\n', 2000);
+      check('v0.25.0: rotasi log melewati batas -> arsip .1 + berkas baru',
+        rotated === true && fs.statSync(rotFile + '.1').size === 3000
+        && fs.readFileSync(rotFile, 'utf8') === 'baris baru\n'
+        && rotateIfNeeded(rotFile, 0) === false);
+
+      r = await req('GET', '/api/ssh');
+      check('v0.25.0: status SSH API + daftar kunci kosong awal',
+        r.status === 200 && r.data.port === 8022 && Array.isArray(r.data.keys)
+        && typeof r.data.installed === 'boolean' && typeof r.data.passwordAuth === 'string', JSON.stringify(r.data));
+      r = await req('POST', '/api/ssh/keys', { key: keyLine });
+      check('v0.25.0: tambah kunci lewat API', r.status === 201 && r.data.key.fingerprint === parsed.fingerprint, JSON.stringify(r));
+      r = await req('POST', '/api/ssh/keys', { key: keyLine });
+      check('v0.25.0: kunci duplikat API 409', r.status === 409);
+      r = await req('POST', '/api/ssh/port', { port: 80 });
+      check('v0.25.0: port SSH di bawah 1024 ditolak', r.status === 400);
+      r = await req('POST', '/api/ssh/keys/remove', { fingerprint: parsed.fingerprint });
+      check('v0.25.0: hapus kunci lewat API', r.status === 200 && r.data.removed === 1);
+
+      r = await req('GET', '/api/updates');
+      check('v0.25.0: changelog terbundel tersedia tanpa jaringan',
+        r.status === 200 && r.data.currentVersion === '0.25.0'
+        && Array.isArray(r.data.changelog) && r.data.changelog[0].version === '0.25.0'
+        && r.data.changelog.length >= 8);
+
+      // Tanam token palsu di config + log server: unduhan diagnostik
+      // tidak boleh memuatnya di mana pun.
+      fs.writeFileSync(path.join(configDir, 'tunnel.json'), JSON.stringify({ connectorToken: fakeToken }));
+      fs.appendFileSync(path.join(dataDir, 'keinode.log'), 'tes diagnostik ' + fakeToken + '\n');
+      const diagRes = await fetch(BASE + '/api/diagnostics/download', { headers: { Cookie: cookie } });
+      const diagBuf = Buffer.from(await diagRes.arrayBuffer());
+      check('v0.25.0: unduh diagnostik ZIP tanpa token palsu',
+        diagRes.status === 200 && diagBuf.slice(0, 2).toString() === 'PK'
+        && !diagBuf.includes(Buffer.from(fakeToken)));
+
+      fs.mkdirSync(path.join(dataDir, 'runtimes'), { recursive: true });
+      fs.writeFileSync(path.join(dataDir, 'runtimes', 'besar.log'), 'y'.repeat(1500 * 1024));
+      r = await req('POST', '/api/settings/log-rotation', { logMaxMB: 1 });
+      check('v0.25.0: atur rotasi log + berkas kegedean langsung dirotasi',
+        r.status === 200 && r.data.logMaxMB === 1 && r.data.rotated >= 1
+        && fs.existsSync(path.join(dataDir, 'runtimes', 'besar.log.1')), JSON.stringify(r.data));
+      r = await req('POST', '/api/settings/log-rotation', { logMaxMB: 3 });
+      check('v0.25.0: pilihan batas log tidak dikenal ditolak', r.status === 400);
+      await req('POST', '/api/settings/log-rotation', { logMaxMB: 2 });
+
+      const html25 = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      const appJs25 = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+      check('v0.25.0: UI SSH/pembaruan/diagnostik/rotasi + versi',
+        html25.includes('SSH Server') && html25.includes('Kunci Publik yang Diizinkan')
+        && html25.includes('Periksa Pembaruan') && html25.includes('Unduh Diagnostik')
+        && html25.includes('Rotasi Log') && html25.includes('Catatan Versi')
+        && appJs25.includes("api('/api/ssh')") && appJs25.includes("api('/api/updates/check'")
+        && require('../package.json').version === '0.25.0');
     }
 
     // --- v0.7.0: logout semua sesi (paling akhir — memutus sesi tes) ---

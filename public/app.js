@@ -3503,6 +3503,9 @@ async function loadSettings() {
     renderLan(d); // sinkronkan kontrol + kotak alamat LAN di Dashboard + Pengaturan
   } catch { /* abaikan */ }
   loadHealthSettings();
+  loadSsh();
+  loadUpdates();
+  loadLogRotation();
   loadBackups();
   loadSessions();
   loadTotp();
@@ -3613,6 +3616,99 @@ $('notifyToggle').onclick = async () => {
     renderHealthSettings(d);
     toast('Notifikasi Termux: ' + (d.notifications.enabled ? 'Aktif' : 'Mati'), 'success');
   } catch (e) { toast(e.message, 'error'); }
+};
+// SSH server, pembaruan, rotasi log (v0.25.0) di Pengaturan.
+async function loadSsh() {
+  try {
+    const d = await api('/api/ssh');
+    $('sshState').textContent = !d.installed
+      ? 'sshd belum terpasang — pasang dari Termux: pkg install openssh, lalu buat kunci host: ssh-keygen -A.'
+      : `sshd ${d.running ? 'menjawab' : 'tidak menjawab'} di port ${d.port}`
+        + (d.username ? ` · pengguna ${d.username}` : '')
+        + ` · kunci host ${d.hostKeys ? 'ada' : 'belum ada'}`
+        + ` · autentikasi password ${d.passwordAuth}`
+        + (d.managed ? ` · proses panel: ${d.managedStatus === 'running' ? 'berjalan' : 'berhenti'}` : '');
+    $('sshPortInput').value = d.port;
+    $('sshStartBtn').disabled = !d.installed || d.running;
+    $('sshStopBtn').disabled = !(d.managed && d.managedStatus === 'running');
+    $('sshKeyList').innerHTML = (d.keys || []).map((k) => `
+      <div class="filerow">
+        <span class="name">${faIcon('lock', 'ic ic-file')} ${esc(k.type)}${k.comment ? ' · ' + esc(k.comment) : ''}</span>
+        <div class="filemeta">
+          <span class="muted session-meta">${esc(k.fingerprint)}</span>
+          <span class="fileactions"><button class="btn small danger" data-remove-key="${esc(k.fingerprint)}">Hapus</button></span>
+        </div>
+      </div>`).join('')
+      + (d.otherLines ? `<p class="muted">${d.otherLines} baris lain di authorized_keys dipertahankan apa adanya.</p>` : '')
+      || emptyState('lock', 'Belum ada kunci publik yang diizinkan.');
+    $('sshKeyList').querySelectorAll('[data-remove-key]').forEach((b) => b.onclick = async () => {
+      if (!confirm('Hapus kunci ini dari authorized_keys? Perangkat itu tidak dapat masuk lagi lewat SSH.')) return;
+      try {
+        await api('/api/ssh/keys/remove', { method: 'POST', body: JSON.stringify({ fingerprint: b.dataset.removeKey }) });
+        toast('Kunci SSH dihapus', 'success');
+        loadSsh();
+      } catch (e) { toast(e.message, 'error'); }
+    });
+  } catch { /* abaikan — dicoba lagi saat Pengaturan dibuka */ }
+}
+$('sshStartBtn').onclick = async () => {
+  try { await api('/api/ssh/start', { method: 'POST', body: '{}' }); toast('SSH server dijalankan', 'success'); loadSsh(); }
+  catch (e) { toast(e.message, 'error'); loadSsh(); }
+};
+$('sshStopBtn').onclick = async () => {
+  if (!confirm('Hentikan SSH server dari panel ini? Sesi SSH yang tersambung akan putus.')) return;
+  try { await api('/api/ssh/stop', { method: 'POST', body: '{}' }); toast('SSH server dihentikan', 'success'); loadSsh(); }
+  catch (e) { toast(e.message, 'error'); loadSsh(); }
+};
+$('sshPortBtn').onclick = async () => {
+  try {
+    const d = await api('/api/ssh/port', { method: 'POST', body: JSON.stringify({ port: Number($('sshPortInput').value) }) });
+    toast('Port SSH: ' + d.port + ' (berlaku saat SSH dijalankan berikutnya)', 'success');
+    loadSsh();
+  } catch (e) { toast(e.message, 'error'); }
+};
+$('sshKeyAddBtn').onclick = async () => {
+  const msg = $('sshMsg');
+  try {
+    const d = await api('/api/ssh/keys', { method: 'POST', body: JSON.stringify({ key: $('sshKeyInput').value.trim() }) });
+    $('sshKeyInput').value = '';
+    msg.textContent = 'Kunci ditambahkan: ' + d.key.fingerprint;
+    msg.className = '';
+    toast('Kunci SSH ditambahkan', 'success');
+    loadSsh();
+  } catch (e) { msg.textContent = e.message; msg.className = 'error'; }
+};
+async function loadUpdates() {
+  try {
+    const d = await api('/api/updates');
+    $('updateState').textContent = `Versi saat ini v${d.currentVersion}. Ketuk Periksa Pembaruan untuk bertanya ke GitHub Releases.`;
+    $('changelogList').innerHTML = (d.changelog || []).map((c) => `
+      <details class="help-card" data-changelog>
+        <summary>v${esc(c.version)} — ${esc(c.title)}</summary>
+        <div class="help-body"><ul>${(c.notes || []).map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>
+      </details>`).join('') || emptyState('download', 'Catatan versi belum tersedia.');
+  } catch { /* abaikan */ }
+}
+$('updateCheckBtn').onclick = async () => {
+  $('updateState').textContent = 'Memeriksa GitHub Releases…';
+  try {
+    const d = await api('/api/updates/check', { method: 'POST', body: '{}' });
+    $('updateState').innerHTML = esc(d.message)
+      + (d.available && d.url ? ` <a class="text-link" href="${esc(d.url)}" target="_blank" rel="noopener">Buka halaman rilis</a>` : '');
+    if (d.available && d.notes) toast(d.updateAvailable ? 'Pembaruan tersedia: v' + d.latestVersion : 'Sudah versi terbaru', 'success');
+  } catch (e) { $('updateState').textContent = e.message; }
+};
+async function loadLogRotation() {
+  try {
+    const d = await api('/api/settings/log-rotation');
+    $('logMaxSel').value = String(d.logMaxMB);
+  } catch { /* abaikan */ }
+}
+$('logMaxSel').onchange = async () => {
+  try {
+    const d = await api('/api/settings/log-rotation', { method: 'POST', body: JSON.stringify({ logMaxMB: Number($('logMaxSel').value) }) });
+    toast('Rotasi log: ' + (d.logMaxMB === 0 ? 'Mati' : 'maksimal ' + d.logMaxMB + ' MB') + (d.rotated ? ` · ${d.rotated} berkas dirotasi` : ''), 'success');
+  } catch (e) { toast(e.message, 'error'); loadLogRotation(); }
 };
 $('setLanToggle').onclick = async () => {
   try {

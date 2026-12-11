@@ -679,6 +679,45 @@
         <span id="notifyState" class="muted">Memuat…</span>
       </div>
       <p class="muted">Kejadian penting (server berhenti, Watchdog, backup, layanan bermasalah/sehat lagi) dikirim sebagai notifikasi Android bila Termux:API terpasang.</p>
+      <h4>Rotasi Log</h4>
+      <label>Batas ukuran berkas log
+        <select id="logMaxSel">
+          <option value="0">Mati</option>
+          <option value="1">1 MB</option>
+          <option value="2">2 MB</option>
+          <option value="5">5 MB</option>
+          <option value="10">10 MB</option>
+        </select>
+      </label>
+      <p class="muted">Berkas log (server, pemasangan aplikasi/runtime/database) yang melewati batas diputar menjadi satu arsip <code>.1</code>; arsip lama ditimpa. Log konsol server adalah buffer memori 200 baris dan tidak ikut dirotasi.</p>
+    </div>
+    <div class="card">
+      <h3><i data-fa="terminal" class="ic ic-inline"></i> SSH Server</h3>
+      <p id="sshState" class="muted">Memuat…</p>
+      <div class="row">
+        <button id="sshStartBtn" class="btn small yellow">Start SSH</button>
+        <button id="sshStopBtn" class="btn small">Stop SSH</button>
+      </div>
+      <label>Port SSH <input id="sshPortInput" type="number" min="1024" max="65535" inputmode="numeric"></label>
+      <button id="sshPortBtn" class="btn small">Simpan Port</button>
+      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> SSH server mendengarkan semua antarmuka: perangkat lain di jaringan yang sama dapat mencoba masuk. Gunakan autentikasi kunci, jangan bagikan kunci privat, dan matikan bila tidak dipakai.</p>
+      <h4>Kunci Publik yang Diizinkan</h4>
+      <div id="sshKeyList"><p class="muted">Memuat…</p></div>
+      <label>Tambah kunci publik <input id="sshKeyInput" placeholder="Contoh: ssh-ed25519 AAAA… nama-perangkat" autocomplete="off"></label>
+      <button id="sshKeyAddBtn" class="btn small yellow">Tambah Kunci</button>
+      <p class="muted">Tempel isi berkas <code>.pub</code> dari perangkat lain. Kunci privat tidak pernah diminta dan tidak ditampilkan di sini.</p>
+      <p id="sshMsg"></p>
+    </div>
+    <div class="card">
+      <h3><i data-fa="download" class="ic ic-inline"></i> Pembaruan &amp; Diagnostik</h3>
+      <p id="updateState" class="muted">Memuat…</p>
+      <div class="row">
+        <button id="updateCheckBtn" class="btn small yellow">Periksa Pembaruan</button>
+        <a id="diagnosticsBtn" class="btn small" href="/api/diagnostics/download"><i data-fa="download" class="ic ic-inline"></i> Unduh Diagnostik</a>
+      </div>
+      <p class="muted">Pemeriksaan bertanya ke GitHub Releases; repositori KeiNode bersifat privat, jadi hasil jujurnya mungkin “tidak dapat diperiksa”. Tidak ada pemasangan otomatis. Bundel diagnostik berisi ringkasan status, layanan, kesehatan, insiden, dan log terakhir — password, token, dan secret disensor otomatis.</p>
+      <h4>Catatan Versi</h4>
+      <div id="changelogList"><p class="muted">Memuat…</p></div>
     </div>
     <div class="card">
       <h3><i data-fa="hard-drive" class="ic ic-inline"></i> Data</h3>
@@ -871,6 +910,8 @@
         <p><strong>Sesi Aktif</strong> mendaftar perangkat yang sedang masuk (waktu masuk, aktivitas terakhir, alamat IP, browser). <strong>Cabut</strong> memutuskan sesi itu saat itu juga; sesi ini sendiri tidak dapat dicabut dari daftar. Sesi hanya hidup di memori server, jadi menjalankan ulang KeiNode memutuskan semuanya, dan sesi kedaluwarsa sesudah 7 hari.</p>
         <p><strong>Verifikasi dua langkah (TOTP)</strong> bersifat opsional: siapkan dari Pengaturan dengan password saat ini, masukkan secret yang tampil sekali ke aplikasi autentikator, lalu konfirmasi dengan kode 6 digit. Sesudah aktif, masuk memerlukan password + kode; kode salah ikut dihitung ke penguncian percobaan masuk, dan kode yang sudah dipakai tidak dapat dipakai lagi. Menonaktifkan juga wajib password + kode. Tidak ada kode cadangan: bila autentikator hilang, pemulihannya sama seperti lupa password — hapus <code>config/auth.json</code> dari Termux lalu buat akun baru (lihat Pemecahan Masalah). Backup Lengkap ikut memuat secret 2FA, jadi simpan backup di tempat pribadi.</p>
         <p><strong>Cek kesehatan</strong> mengatur seberapa sering server dan situs yang berjalan diperiksa (bisa dimatikan; cek manual tetap ada). <strong>Notifikasi Termux</strong> mengirim kejadian penting sebagai notifikasi Android bila Termux:API terpasang; bila tidak terdeteksi, pengaturannya jujur menuliskannya dan tidak ada yang dikirim.</p>
+        <p><strong>SSH Server</strong> menjalankan sshd Termux (pasang dulu dengan <code>pkg install openssh</code> dan buat kunci host sekali dengan <code>ssh-keygen -A</code>) sebagai proses terkelola di port yang dapat diatur (bawaan 8022). Kunci publik perangkat lain dikelola di kartu yang sama (<code>~/.ssh/authorized_keys</code>, izin 0600); kunci privat tidak pernah dibaca atau ditampilkan. SSH mendengarkan semua antarmuka, jadi perangkat lain di jaringan yang sama dapat mencoba masuk — gunakan autentikasi kunci dan matikan bila tidak dipakai. Status autentikasi password dibaca dari <code>sshd_config</code> bila terbaca, selain itu dinyatakan tidak diketahui.</p>
+        <p><strong>Pembaruan &amp; Diagnostik</strong> memeriksa rilis GitHub (repositori privat tanpa token akan jujur dinyatakan tidak dapat diperiksa; catatan versi terbundel tetap tampil) dan mengunduh bundel diagnostik ZIP yang rahasianya disensor otomatis. <strong>Rotasi Log</strong> membatasi ukuran berkas log dengan satu arsip <code>.1</code>.</p>
       </div>
     </details>
 
