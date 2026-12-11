@@ -2859,16 +2859,28 @@ function renderProxy(s) {
   $('proxyLan').checked = !!s.lan;
   $('proxyStart').disabled = !!s.running;
   $('proxyStop').disabled = !s.running;
+  const isLocalhostName = (h) => h === 'localhost' || String(h).endsWith('.localhost');
   $('proxyList').innerHTML = (s.mappings || []).length
     ? s.mappings.map((m) => `
       <div class="filerow">
-        <span class="name">${faIcon('globe', 'ic ic-file')} ${esc(m.hostname)}${m.label ? ' <span class="badge planned">' + esc(m.label) + '</span>' : ''}</span>
+        <span class="name">${faIcon('globe', 'ic ic-file')} ${esc(m.hostname)}${m.label ? ' <span class="badge planned">' + esc(m.label) + '</span>' : ''} ${isLocalhostName(m.hostname)
+          ? '<span class="badge online">langsung bisa dibuka di HP ini</span>'
+          : '<span class="badge planned">butuh DNS/hosts</span>'}</span>
         <div class="filemeta">
-          <span class="muted session-meta">ke 127.0.0.1:${esc(m.port)}${s.running ? ' — buka http://' + esc(m.hostname) + ':' + esc(s.boundPort) + '/' : ''}</span>
-          <span class="fileactions"><button class="btn small danger" data-proxydel="${esc(m.id)}" data-proxyhost="${esc(m.hostname)}">Hapus</button></span>
+          <span class="muted session-meta">ke 127.0.0.1:${esc(m.port)}${s.running ? ' — buka http://' + esc(m.hostname) + ':' + esc(s.boundPort) + '/' : ''}${isLocalhostName(m.hostname) ? '' : ' (nama ini hanya terbuka bila DNS/hosts mengarahkannya ke HP ini)'}</span>
+          <span class="fileactions"><button class="btn small" data-proxytest="${esc(m.id)}">Tes</button><button class="btn small danger" data-proxydel="${esc(m.id)}" data-proxyhost="${esc(m.hostname)}">Hapus</button></span>
         </div>
       </div>`).join('')
     : '<p class="muted">Belum ada pemetaan hostname.</p>';
+  $('proxyList').querySelectorAll('[data-proxytest]').forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const d = await api('/api/proxy/mappings/test', { method: 'POST', body: JSON.stringify({ id: b.dataset.proxytest }) });
+      const detail = d.httpCode ? `HTTP ${d.httpCode}` : (d.error === 'refused' ? 'koneksi ditolak — layanan tujuan tidak berjalan' : d.error || 'tidak menjawab');
+      proxyMsg(`Tes ${d.hostname} → 127.0.0.1:${d.port}: ${d.label} (${detail}, ${d.ms} ms). ${d.dnsNote}`, !d.ok);
+    } catch (e) { proxyMsg(e.message, true); }
+    b.disabled = false;
+  });
   $('proxyList').querySelectorAll('[data-proxydel]').forEach((b) => b.onclick = async () => {
     if (!confirm(`Hapus pemetaan ${b.dataset.proxyhost}?`)) return;
     try {

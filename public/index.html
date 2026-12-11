@@ -516,7 +516,7 @@
     </div>
     <div class="card">
       <h3><i data-fa="server" class="ic ic-inline"></i> Reverse Proxy Hostname Lokal</h3>
-      <p class="muted">Satu port pintu masuk meneruskan permintaan berdasarkan hostname ke situs/server lokal, contoh <code>blogku.local</code> ke port 8100. Secara bawaan hanya mendengarkan 127.0.0.1; mode LAN membukanya ke WiFi yang sama — perangkat lain tetap butuh DNS/hosts yang mengarah ke HP ini. Hostname tidak dikenal menjawab 404.</p>
+      <p class="muted">Satu port pintu masuk meneruskan permintaan berdasarkan hostname ke situs/server lokal. <strong>Di HP ini pakai nama berakhiran <code>.localhost</code></strong>, contoh <code>blogku.localhost</code> ke port 8100 — Chrome otomatis mengarahkannya ke HP ini tanpa DNS, jadi langsung bisa dibuka. Nama khusus lain seperti <code>.local</code> atau <code>.locale</code> butuh DNS/hosts yang mengarah ke HP ini; tanpa itu browser menjawab NXDOMAIN dan permintaan tidak pernah sampai ke proxy. Layanan tujuan juga harus sedang berjalan — tujuan yang mati membuat proxy menjawab 502. Secara bawaan hanya mendengarkan 127.0.0.1; mode LAN membukanya ke WiFi yang sama. Hostname tidak dikenal menjawab 404.</p>
       <div class="row"><span class="muted">Status:</span> <span id="proxyStatus" class="badge">—</span> <span id="proxyBound" class="muted"></span></div>
       <label>Port proxy <input id="proxyPort" type="number" min="1024" max="65535" step="1" inputmode="numeric" autocomplete="off"></label>
       <label class="checkrow"><input id="proxyLan" type="checkbox"> Dengarkan juga di LAN (0.0.0.0) — perangkat WiFi yang sama dapat membuka hostname lokal ini</label>
@@ -528,7 +528,8 @@
       <p class="muted">Perubahan port/LAN berlaku saat proxy dinyalakan ulang.</p>
       <h4>Pemetaan Hostname</h4>
       <div id="proxyList"><p class="muted">Memuat…</p></div>
-      <label>Hostname lokal <input id="proxyHost" placeholder="Contoh: blogku.local" autocomplete="off"></label>
+      <label>Hostname lokal <input id="proxyHost" placeholder="Contoh: blogku.localhost" autocomplete="off"></label>
+      <p class="muted">Akhiran <code>.localhost</code> langsung bisa dibuka di HP ini. Nama lain butuh DNS/hosts.</p>
       <label>Tujuan (situs/server)
         <select id="proxyTarget"><option value="">— port manual di bawah —</option></select>
       </label>
@@ -892,7 +893,7 @@
         <p><strong>Cloudflare Tunnel</strong> berbeda: alamatnya dapat dibuka dari internet dan memerlukan <code>cloudflared</code>. Tunnel <strong>tidak pernah menyala sendiri</strong>; selama aktif, gunakan password kuat karena halaman masuk terbuka publik.</p>
         <p><strong>Quick Tunnel</strong> memberi URL acak <code>*.trycloudflare.com</code> ke panel KeiNode untuk akses sementara. <strong>Mode token</strong> memakai tunnel milikmu sendiri di Cloudflare Zero Trust: simpan token konektornya di halaman Tunnel, lalu nyalakan — token tersimpan di <code>config/tunnel.json</code> (izin 0600), tidak pernah ditampilkan lagi, dan hanya satu mode tunnel yang dapat berjalan pada satu waktu.</p>
         <p><strong>Rute hostname publik</strong> mengarahkan hostname domainmu (mis. <code>blog.contoh.com</code>) ke port situs/server lokal. Mengelolanya butuh token API Cloudflare terbatas dengan izin Account Tunnel dan Zone DNS; KeiNode memasang aturan ingress dan membuat/memperbarui CNAME ke tunnel terpilih. Port database (3306/5432), panel KeiNode, dan reverse proxy lokal diblokir dari rute publik. <strong>Tes Rute</strong> memeriksa layanan lokal dan alamat HTTPS publiknya; DNS baru dapat butuh waktu menyebar.</p>
-        <p><strong>Reverse proxy hostname lokal</strong> adalah pintu masuk satu port (bawaan 8090) yang meneruskan berdasarkan hostname, mis. <code>blogku.local</code> ke port situs. Secara bawaan hanya 127.0.0.1 yang mendengarkan; mode LAN membukanya ke WiFi yang sama dan perangkat lain tetap butuh DNS/hosts yang mengarah ke HP ini. Hostname tidak dikenal menjawab 404, layanan tujuan yang mati menjawab 502. Proxy yang kamu nyalakan menyala lagi bersama KeiNode.</p>
+        <p><strong>Reverse proxy hostname lokal</strong> adalah pintu masuk satu port (bawaan 8090) yang meneruskan berdasarkan hostname, mis. <code>blogku.localhost</code> ke port situs lalu dibuka lewat <code>http://blogku.localhost:8090/</code>. Di HP ini gunakan akhiran <code>.localhost</code>: Chrome otomatis mengarahkannya ke HP ini tanpa DNS. Nama khusus seperti <code>.local</code> atau <code>.locale</code> butuh DNS/hosts yang mengarah ke HP ini — tanpa itu browser menjawab NXDOMAIN sebelum permintaan sampai ke proxy. Layanan tujuan harus sedang berjalan; tujuan yang mati membuat proxy menjawab 502, hostname tidak dikenal menjawab 404. Tombol <strong>Tes</strong> pada pemetaan memeriksa layanan tujuan saja; resolusi DNS di browser tidak ikut dites. Secara bawaan hanya 127.0.0.1 yang mendengarkan; mode LAN membukanya ke WiFi yang sama. Proxy yang kamu nyalakan menyala lagi bersama KeiNode.</p>
       </div>
     </details>
 

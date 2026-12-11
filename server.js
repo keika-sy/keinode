@@ -25,7 +25,7 @@ const { createInstaller } = require('./lib/installer');
 const { createSites } = require('./lib/sites');
 const { createServerBackups } = require('./lib/serverbackups');
 const { createTrash } = require('./lib/trash');
-const { createHealth } = require('./lib/health');
+const { createHealth, probePort } = require('./lib/health');
 const { createGit } = require('./lib/git');
 const { createRuntimes } = require('./lib/runtime');
 const { createStarter } = require('./lib/starter');
@@ -946,6 +946,26 @@ const server = http.createServer(async (req, res) => {
         const b = await readJson(req);
         try { return sendJson(res, 200, proxy.removeMapping(b.id)); }
         catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      // Tes pemetaan (v0.25.1): probe HTTP ke layanan tujuan
+      // 127.0.0.1:port saja. Resolusi DNS hostname terjadi di browser
+      // dan TIDAK ikut dites — dinyatakan apa adanya di respons.
+      if (p === '/api/proxy/mappings/test' && req.method === 'POST') {
+        const b = await readJson(req);
+        const mapping = proxy.status().mappings.find((m) => m.id === b.id);
+        if (!mapping) return sendJson(res, 404, { error: 'Pemetaan tidak ditemukan' });
+        const probe = await probePort(mapping.port);
+        return sendJson(res, 200, {
+          ok: probe.status === 'up',
+          hostname: mapping.hostname,
+          port: mapping.port,
+          status: probe.status,
+          label: probe.status === 'up' ? 'Sehat' : 'Bermasalah',
+          httpCode: probe.httpCode,
+          ms: probe.ms,
+          error: probe.error,
+          dnsNote: 'Tes ini hanya memeriksa layanan tujuan di HP ini; resolusi DNS hostname terjadi di browser dan tidak ikut dites.',
+        });
       }
 
       // Restart server (Quick Actions dashboard): balas dulu, lalu
