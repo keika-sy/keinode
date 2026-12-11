@@ -75,14 +75,14 @@
         <button id="restartBtn" class="btn danger"><i data-fa="rotate-right" class="ic ic-inline"></i> Jalankan ulang KeiNode</button>
         <span id="restartMsg" class="muted"></span>
       </div>
-      <p class="muted">KeiNode dijalankan ulang dan halaman dimuat ulang otomatis. Tunnel ikut berhenti.</p>
+      <p class="muted">KeiNode dijalankan ulang dan halaman dimuat ulang otomatis. Server, situs, aplikasi, dan tunnel ikut berhenti; yang Autostart-nya aktif menyala lagi, sesi masuk harus diulang.</p>
       <h4>Wake Lock Termux</h4>
       <div class="row">
         <button id="wlLock" class="btn small yellow"><i data-fa="lock" class="ic ic-inline"></i> Kunci</button>
         <button id="wlUnlock" class="btn small"><i data-fa="lock-open" class="ic ic-inline"></i> Lepas</button>
         <span id="wlState" class="muted">Memuat…</span>
       </div>
-      <p class="muted">Menahan Android menidurkan Termux. Status berdasarkan aksi terakhir; Android tidak menyediakan status sebenarnya.</p>
+      <p class="muted">Menahan Android menidurkan Termux; butuh aplikasi Termux:API. Status Wake Lock berdasarkan aksi terakhir karena Android tidak menyediakan status sebenarnya.</p>
       <h4>Mode LAN</h4>
       <div class="row">
         <button id="lanToggle" class="btn small">Mode LAN: Memuat…</button>
@@ -93,11 +93,11 @@
         <strong id="lanUrl"></strong>
         <button id="lanCopy" class="btn small">Salin alamat</button>
       </div>
-      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Perangkat lain di WiFi yang sama dapat membuka halaman masuk. Perubahan berlaku setelah KeiNode dijalankan ulang.</p>
+      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Perangkat lain di WiFi yang sama dapat membuka halaman masuk. Setelah mengubah Mode LAN, jalankan ulang KeiNode, lalu buka alamat yang tampil di perangkat lain.</p>
     </div>
     <div class="card">
       <h3><i data-fa="note-sticky" class="ic ic-inline"></i> Papan Tempel</h3>
-      <p class="muted">Simpan hingga 50 catatan dan salin dari perangkat lain yang sudah masuk.</p>
+      <p class="muted">Simpan hingga 50 catatan teks dan salin dari perangkat lain yang sudah masuk ke KeiNode yang sama. Jangan simpan password di sini.</p>
       <label>Catatan baru <textarea id="noteText" rows="3" placeholder="Tempel / ketik teks di sini…" maxlength="10000"></textarea></label>
       <button id="noteAdd" class="btn yellow">Simpan Catatan</button>
       <p id="noteMsg"></p>
@@ -293,7 +293,7 @@
         </div>
       </div>
       <div id="shareList"><p class="muted">Memuat…</p></div>
-      <p class="muted"><strong>Link bersifat publik.</strong> Siapa pun yang memegangnya dapat mengunduh berkas sampai link dicabut, kedaluwarsa, atau kuotanya habis.</p>
+      <p class="muted"><strong>Link bersifat publik.</strong> Siapa pun yang memegangnya dapat mengunduh berkas sampai link dicabut, kedaluwarsa, atau kuotanya habis. Link hanya terbuka bila pembuka dapat menjangkau KeiNode (WiFi yang sama dengan Mode LAN, atau Tunnel aktif).</p>
     </div>
     <div id="galleryOverlay" class="gal-overlay hidden">
       <img id="galleryFull" alt="Foto ukuran penuh">
@@ -323,7 +323,7 @@
       <div class="row">
         <button id="cloneGo" class="btn yellow"><i data-fa="download" class="ic ic-inline"></i> Clone</button>
       </div>
-      <p class="muted">Clone dangkal (depth 1) dari repositori publik https. Folder tujuan harus baru/kosong; formulir Buat Server di bawah terisi otomatis sesudahnya.</p>
+      <p class="muted">Clone dangkal (depth 1) dari repositori publik https; butuh internet dan Git terpasang. Folder tujuan harus baru/kosong. Sesudah clone, periksa formulir Buat Server yang terisi otomatis, pasang dependensi bila perlu, lalu Start.</p>
       <h4>Template starter</h4>
       <div class="chiprow" id="starterChips">
         <button class="btn small starter-chip active" data-starter="node">Node.js</button>
@@ -335,7 +335,7 @@
       <div class="row">
         <button id="starterGo" class="btn yellow"><i data-fa="plus" class="ic ic-inline"></i> Buat Template</button>
       </div>
-      <p class="muted">Template membuat folder berisi server contoh sederhana yang membaca variabel <code>PORT</code>. Situs statis diarahkan ke formulir Hosting.</p>
+      <p class="muted">Template membuat folder berisi server contoh sederhana yang membaca variabel <code>PORT</code>; runtime bahasanya harus terpasang dulu di Aplikasi &gt; Runtime. Situs statis diarahkan ke formulir Hosting.</p>
       <p id="starterMsg"></p>
     </div>
     <div class="card">
@@ -349,7 +349,7 @@
       <label>Perintah Pasang (daftar teks JSON, opsional) <input id="procInstall" placeholder='["npm","install"]'></label>
       <div class="chiprow" id="installChips"></div>
       <p class="muted">Dijalankan sekali lewat tombol <strong>Pasang</strong> saat server berhenti. Hasilnya tampil di log konsol.</p>
-      <label>Folder Kerja (opsional — kosong berarti folder utama Berkas) <input id="procCwd" placeholder=""></label>
+      <label>Folder kerja (opsional — kosong berarti folder utama Berkas) <input id="procCwd" placeholder="Contoh: proyekku"></label>
       <div class="row">
         <button id="cwdPick" class="btn small"><i data-fa="folder" class="ic ic-inline"></i> Pilih Folder</button>
       </div>
@@ -379,7 +379,7 @@
         <button id="procAdd" class="btn yellow">Buat Server</button>
         <button id="procCancelEdit" class="btn hidden">Batalkan perubahan</button>
       </div>
-      <p class="muted">Perintah dijalankan langsung tanpa shell. Hentikan server sebelum mengubah perintah atau folder kerjanya.</p>
+      <p class="muted">Perintah ditulis sebagai daftar teks JSON: tiap kata terpisah, contoh <code>["node","app.js"]</code>. Dijalankan langsung tanpa shell, jadi pipa (<code>|</code>) dan <code>&amp;&amp;</code> tidak bekerja. Hentikan server sebelum mengubah perintah atau folder kerjanya.</p>
     </div>
     <div id="procList"></div>
     <div class="card">
@@ -403,7 +403,7 @@
       <label id="schedIntervalRow" class="hidden">Interval (menit, minimal 5) <input id="schedInterval" type="number" min="5" step="1" value="60"></label>
       <button id="schedAdd" class="btn yellow">Tambah Jadwal</button>
       <p id="schedMsg"></p>
-      <p class="muted">Jika server sudah berjalan saat jadwal tiba, jadwal dilewati.</p>
+      <p class="muted">Jadwal hanya menyalakan server, tidak menghentikannya. Jika server sudah berjalan saat jadwal tiba, jadwal dilewati.</p>
     </div>
     <div id="logCard" class="card hidden">
       <h3 id="logTitle">Konsol</h3>
@@ -468,13 +468,14 @@
         <button id="tunStart" class="btn yellow"><i data-fa="play" class="ic ic-inline"></i> Nyalakan Tunnel</button>
         <button id="tunStop" class="btn"><i data-fa="stop" class="ic ic-inline"></i> Hentikan Tunnel</button>
       </div>
+      <p class="muted">Quick Tunnel membuat URL acak sementara ke panel KeiNode ini; URL berubah tiap kali dinyalakan. Untuk hostname domain sendiri, pakai Mode Token dan Rute di bawah.</p>
       <p id="tunMsg"></p>
       <h4>Log cloudflared</h4>
       <pre id="tunLogs">Belum ada log.</pre>
     </div>
     <div class="card">
       <h3><i data-fa="wifi" class="ic ic-inline"></i> Tunnel Mode Token (Hostname Sendiri)</h3>
-      <p class="muted">Untuk domain sendiri: buat tunnel di Cloudflare Zero Trust, salin token konektornya, simpan di sini, lalu nyalakan. Token tersimpan di <code>config/tunnel.json</code> (izin 0600), tidak pernah ditampilkan lagi, dan diteruskan ke cloudflared lewat environment — bukan baris perintah. Hostname publiknya diatur di kartu Rute di bawah.</p>
+      <p class="muted">Untuk domain sendiri, urutannya: 1) buat tunnel di Cloudflare Zero Trust, 2) salin token konektornya dan simpan di sini, 3) nyalakan Mode Token, 4) atur hostname di kartu Rute di bawah. Token tersimpan di <code>config/tunnel.json</code> (izin 0600), tidak pernah ditampilkan lagi, dan diteruskan ke cloudflared lewat environment — bukan baris perintah.</p>
       <div class="row"><span class="muted">Token konektor:</span> <span id="tunTokenState">—</span></div>
       <div class="row"><span class="muted">Mode berjalan:</span> <span id="tunModeState">—</span></div>
       <label>Token konektor baru <input id="tunConnectorToken" type="password" placeholder="Tempel token dari Cloudflare" autocomplete="off"></label>
@@ -487,7 +488,7 @@
     </div>
     <div class="card">
       <h3><i data-fa="globe" class="ic ic-inline"></i> Rute Hostname Publik</h3>
-      <p class="muted">Rute mengarahkan hostname domain kamu ke layanan lokal, contoh <code>blog.contoh.com</code> ke port situs/server. Mengelola rute butuh token API Cloudflare terbatas (izin Account Tunnel + Zone DNS) — buat di Cloudflare, simpan di sini; token tersimpan 0600 dan tidak pernah ditampilkan lagi. Port database (3306/5432), panel KeiNode, dan reverse proxy lokal diblokir dari rute publik.</p>
+      <p class="muted">Rute mengarahkan hostname domain kamu ke layanan lokal, contoh <code>blog.contoh.com</code> ke port situs/server. Syaratnya: domain terdaftar di Cloudflare, tunnel sudah dibuat, Mode Token di atas berjalan, dan layanan tujuan sedang berjalan. Urutannya: simpan token API terbatas (izin Account Tunnel + Zone DNS), ketuk Muat Tunnel, pilih tunnel, lalu Tambah Rute. Token tersimpan 0600 dan tidak pernah ditampilkan lagi. Port database (3306/5432), panel KeiNode, dan reverse proxy lokal diblokir dari rute publik.</p>
       <div class="row"><span class="muted">Token API:</span> <span id="cfTokenState">—</span></div>
       <label>Token API Cloudflare <input id="cfApiToken" type="password" placeholder="Tempel token API terbatas" autocomplete="off"></label>
       <label>Account ID (opsional) <input id="cfAccountId" placeholder="Kosongkan untuk ditemukan otomatis" autocomplete="off"></label>
@@ -516,7 +517,8 @@
     </div>
     <div class="card">
       <h3><i data-fa="server" class="ic ic-inline"></i> Reverse Proxy Hostname Lokal</h3>
-      <p class="muted">Satu port pintu masuk meneruskan permintaan berdasarkan hostname ke situs/server lokal. <strong>Di HP ini pakai nama berakhiran <code>.localhost</code></strong>, contoh <code>blogku.localhost</code> ke port 8100 — Chrome otomatis mengarahkannya ke HP ini tanpa DNS, jadi langsung bisa dibuka. Nama khusus lain seperti <code>.local</code> atau <code>.locale</code> butuh DNS/hosts yang mengarah ke HP ini; tanpa itu browser menjawab NXDOMAIN dan permintaan tidak pernah sampai ke proxy. Layanan tujuan juga harus sedang berjalan — tujuan yang mati membuat proxy menjawab 502. Secara bawaan hanya mendengarkan 127.0.0.1; mode LAN membukanya ke WiFi yang sama. Hostname tidak dikenal menjawab 404.</p>
+      <p class="muted">Satu port pintu masuk meneruskan permintaan berdasarkan hostname ke situs/server lokal. <strong>Di HP ini pakai nama berakhiran <code>.localhost</code></strong>, contoh <code>blogku.localhost</code> ke port 8100, lalu buka <code>http://blogku.localhost:8090/</code> — Chrome otomatis mengarahkannya ke HP ini tanpa DNS.</p>
+      <p class="muted">Nama khusus lain seperti <code>.local</code> atau <code>.locale</code> butuh DNS/hosts yang mengarah ke HP ini; tanpa itu browser menjawab NXDOMAIN dan permintaan tidak pernah sampai ke proxy. Layanan tujuan juga harus sedang berjalan — tujuan yang mati membuat proxy menjawab 502, hostname tidak dikenal menjawab 404. Secara bawaan hanya mendengarkan 127.0.0.1; mode LAN membukanya ke WiFi yang sama.</p>
       <div class="row"><span class="muted">Status:</span> <span id="proxyStatus" class="badge">—</span> <span id="proxyBound" class="muted"></span></div>
       <label>Port proxy <input id="proxyPort" type="number" min="1024" max="65535" step="1" inputmode="numeric" autocomplete="off"></label>
       <label class="checkrow"><input id="proxyLan" type="checkbox"> Dengarkan juga di LAN (0.0.0.0) — perangkat WiFi yang sama dapat membuka hostname lokal ini</label>
@@ -547,12 +549,12 @@
     </div>
     <div class="card">
       <h3><i data-fa="terminal" class="ic ic-inline"></i> Runtime</h3>
-      <p class="muted">Bahasa pemrograman yang tersedia untuk server kamu, dipasang lewat paket Termux. Satu versi per runtime; pemasangan dapat berlangsung beberapa menit dan memakai data.</p>
+      <p class="muted">Bahasa pemrograman untuk menjalankan server kamu, dipasang lewat paket Termux. Pasang runtime dulu sebelum membuat server berbahasa itu; memasang runtime tidak menyalakan layanan apa pun. Satu versi per runtime; pemasangan dapat berlangsung beberapa menit dan memakai data. PHP di sini hanya runtime-nya — Hosting tetap hanya situs statis.</p>
       <div id="runtimeList"><p class="muted">Memuat…</p></div>
     </div>
     <div class="card">
       <h3><i data-fa="hard-drive" class="ic ic-inline"></i> Database</h3>
-      <p class="muted">MariaDB dan PostgreSQL berjalan sebagai proses terkelola yang hanya mendengarkan 127.0.0.1; SQLite berupa berkas di folder utama. Database server berat untuk RAM dan baterai — nyalakan hanya saat dibutuhkan.</p>
+      <p class="muted">Urutannya: Pasang, Siapkan Data (sekali), Start, lalu Buat Database. MariaDB dan PostgreSQL berjalan sebagai proses terkelola yang hanya mendengarkan 127.0.0.1, jadi hanya aplikasi di HP ini yang dapat menyambung. SQLite berupa berkas di folder utama. Database server berat untuk RAM dan baterai — nyalakan hanya saat dibutuhkan, Stop bila selesai.</p>
       <div id="databaseList"><p class="muted">Memuat…</p></div>
       <h4>SQLite</h4>
       <p class="muted">Berkas .db/.sqlite/.sqlite3 yang ditemukan di folder utama (maksimal 100).</p>
@@ -578,11 +580,11 @@
         <datalist id="siteFolderList"></datalist>
       </label>
       <label>Port (opsional) <input id="sitePort" type="number" min="1024" max="65535" step="1" placeholder="Kosongkan untuk otomatis" inputmode="numeric" autocomplete="off"></label>
-      <p class="muted">Folder harus berisi <code>index.html</code>. Kosongkan Port untuk memilih otomatis (8100–8199).</p>
+      <p class="muted">Folder harus berisi <code>index.html</code>. Kosongkan Port untuk memilih otomatis (8100–8199). Sesudah dibuat, ketuk Start pada kartunya; aktifkan Autostart agar situs menyala lagi bersama KeiNode.</p>
       <button id="siteAdd" class="btn yellow"><i data-fa="plus" class="ic ic-inline"></i> Buat Situs</button>
     </div>
     <div id="siteList" class="grid"></div>
-    <p class="muted">Menghapus situs tidak menghapus foldernya. Perangkat lain hanya dapat membukanya saat Mode LAN aktif sebelum situs dinyalakan.</p>
+    <p class="muted">Menghapus situs tidak menghapus foldernya. Di HP ini situs dibuka lewat alamat 127.0.0.1 pada kartunya; perangkat lain hanya dapat membukanya bila Mode LAN aktif sebelum situs dinyalakan.</p>
   </section>
 
   <section id="tab-log" class="tabpage hidden">
@@ -631,6 +633,7 @@
       <p id="cpMsg"></p>
       <h4>Verifikasi Dua Langkah (TOTP)</h4>
       <p id="totpState" class="muted">Memuat…</p>
+      <p class="muted">Sesudah aktif, masuk memerlukan password + kode 6 digit dari aplikasi autentikator. Tidak ada kode cadangan — bila autentikator hilang, akun harus dibuat ulang dari Termux.</p>
       <div id="totpSetupBox" class="hidden">
         <label>Password saat ini <input id="totpPass" type="password" autocomplete="current-password"></label>
         <button id="totpSetupBtn" class="btn small yellow">Siapkan</button>
@@ -673,13 +676,13 @@
           <option value="300">5 menit</option>
         </select>
       </label>
-      <p class="muted">Server dan situs yang berjalan diperiksa lewat alamat lokalnya. Tombol Cek sekarang di kartu tetap bisa dipakai saat interval mati.</p>
+      <p class="muted">Server dan situs yang berjalan diperiksa lewat alamat lokalnya; server tanpa port yang diketahui (variabel <code>PORT</code> atau argumen <code>--port</code>) tidak ikut diperiksa. Badge Bermasalah berarti layanan tidak menjawab sehat — periksa log konsolnya. Tombol Cek sekarang di kartu tetap bisa dipakai saat interval mati.</p>
       <h4>Notifikasi Termux</h4>
       <div class="row">
         <button id="notifyToggle" class="btn small">Notifikasi: Memuat…</button>
         <span id="notifyState" class="muted">Memuat…</span>
       </div>
-      <p class="muted">Kejadian penting (server berhenti, Watchdog, backup, layanan bermasalah/sehat lagi) dikirim sebagai notifikasi Android bila Termux:API terpasang.</p>
+      <p class="muted">Kejadian penting (server berhenti, Watchdog, backup, layanan bermasalah/sehat lagi) dikirim sebagai notifikasi Android. Syaratnya aplikasi Termux:API terpasang dan izin notifikasinya diberikan; bila tidak terdeteksi, tidak ada yang dikirim.</p>
       <h4>Rotasi Log</h4>
       <label>Batas ukuran berkas log
         <select id="logMaxSel">
@@ -690,11 +693,12 @@
           <option value="10">10 MB</option>
         </select>
       </label>
-      <p class="muted">Berkas log (server, pemasangan aplikasi/runtime/database) yang melewati batas diputar menjadi satu arsip <code>.1</code>; arsip lama ditimpa. Log konsol server adalah buffer memori 200 baris dan tidak ikut dirotasi.</p>
+      <p class="muted">Berkas log (server, pemasangan aplikasi/runtime/database) yang melewati batas diputar menjadi satu arsip <code>.1</code>; arsip lama ditimpa, jadi log yang lebih tua dari itu hilang. Log konsol server adalah buffer memori 200 baris dan tidak ikut dirotasi.</p>
     </div>
     <div class="card">
       <h3><i data-fa="terminal" class="ic ic-inline"></i> SSH Server</h3>
       <p id="sshState" class="muted">Memuat…</p>
+      <p class="muted">Syaratnya paket OpenSSH terpasang di Termux (<code>pkg install openssh</code>) dan kunci host sudah dibuat sekali (<code>ssh-keygen -A</code>). Sesudah Start, perangkat lain menyambung dengan <code>ssh -p PORT nama-pengguna-termux@alamat-IP-HP</code>.</p>
       <div class="row">
         <button id="sshStartBtn" class="btn small yellow">Start SSH</button>
         <button id="sshStopBtn" class="btn small">Stop SSH</button>
@@ -716,7 +720,8 @@
         <button id="updateCheckBtn" class="btn small yellow">Periksa Pembaruan</button>
         <a id="diagnosticsBtn" class="btn small" href="/api/diagnostics/download"><i data-fa="download" class="ic ic-inline"></i> Unduh Diagnostik</a>
       </div>
-      <p class="muted">Pemeriksaan bertanya ke GitHub Releases; repositori KeiNode bersifat privat, jadi hasil jujurnya mungkin “tidak dapat diperiksa”. Tidak ada pemasangan otomatis. Bundel diagnostik berisi ringkasan status, layanan, kesehatan, insiden, dan log terakhir — password, token, dan secret disensor otomatis.</p>
+      <p class="muted">Periksa Pembaruan bertanya ke GitHub Releases; repositori KeiNode bersifat privat, jadi hasil jujurnya mungkin “tidak dapat diperiksa” — itu bukan berarti sudah versi terbaru. Tidak ada pemasangan otomatis.</p>
+      <p class="muted">Unduh Diagnostik membuat bundel ZIP berisi ringkasan status, layanan, kesehatan, insiden, dan log terakhir untuk dibagikan saat ada masalah. Password, token, dan secret disensor otomatis; tetap periksa isinya sebelum membagikan.</p>
       <h4>Catatan Versi</h4>
       <div id="changelogList"><p class="muted">Memuat…</p></div>
     </div>
@@ -740,7 +745,7 @@
           <option value="weekly">Mingguan</option>
         </select>
       </label>
-      <p class="muted">Tujuh backup terbaru disimpan; yang lebih lama dihapus.</p>
+      <p class="muted">Backup otomatis membuat Backup Lengkap berkala di HP ini; tujuh yang terbaru disimpan, yang lebih lama dihapus. Backup di HP yang sama tidak melindungi dari HP hilang/rusak — unduh sesekali ke tempat lain.</p>
       <div id="autoBackupList"><p class="muted">Memuat…</p></div>
       <h4>Zona berbahaya</h4>
       <div class="row">
@@ -755,7 +760,7 @@
       <div class="row row-after">
         <button id="revokeOthersBtn" class="btn small">Cabut semua sesi lain</button>
       </div>
-      <p class="muted">Sesi hanya tersimpan di memori server — menjalankan ulang KeiNode memutuskan semua sesi. Maksimal 10 sesi aktif; yang tertua dicabut otomatis.</p>
+      <p class="muted">Cabut memutuskan perangkat itu saat itu juga; sesi ini sendiri tidak dapat dicabut dari daftar. Sesi hanya tersimpan di memori server — menjalankan ulang KeiNode memutuskan semua sesi. Maksimal 10 sesi aktif; yang tertua dicabut otomatis.</p>
       <h4>Keluar Semua Sesi</h4>
       <p class="muted">Semua perangkat, termasuk perangkat ini, harus masuk lagi.</p>
       <button id="logoutAllBtn" class="btn danger"><i data-fa="right-from-bracket" class="ic ic-inline"></i> Keluar semua sesi</button>
@@ -795,7 +800,7 @@
       <summary><i data-fa="gauge-high" class="ic ic-inline"></i> Dashboard</summary>
       <div class="help-body">
         <p>Grafik riwayat memakai sampel 30 detik dan disimpan hingga 24 jam. Titik yang tidak terbaca dikosongkan pada grafik.</p>
-        <p><strong>Aksi Cepat</strong> berisi jalan pintas untuk menjalankan ulang KeiNode, Wake Lock, dan Mode LAN. Status berdasarkan aksi terakhir; Android tidak menyediakan status sebenarnya.</p>
+        <p><strong>Aksi Cepat</strong> berisi jalan pintas untuk menjalankan ulang KeiNode, Wake Lock, dan Mode LAN. Wake Lock butuh aplikasi Termux:API; statusnya berdasarkan aksi terakhir karena Android tidak menyediakan status sebenarnya.</p>
         <p><strong>Papan Tempel</strong> menyimpan catatan teks untuk dibuka dan disalin dari perangkat lain yang sudah masuk, hingga 50 catatan.</p>
       </div>
     </details>
@@ -821,7 +826,7 @@
     <details class="card help-card" data-help>
       <summary><i data-fa="server" class="ic ic-inline"></i> Panel Server</summary>
       <div class="help-body">
-        <p><strong>Membuat server:</strong> isi formulir atau ketuk saran yang tersedia. <strong>Pilih Folder</strong> mengisi Folder Kerja dan memunculkan saran dari <code>package.json</code>, <code>main.py</code>, atau <code>app.py</code>. Perintah memakai daftar teks JSON dan dijalankan tanpa shell.</p>
+        <p><strong>Membuat server:</strong> isi formulir atau ketuk saran yang tersedia. <strong>Pilih Folder</strong> mengisi Folder kerja dan memunculkan saran dari <code>package.json</code>, <code>main.py</code>, atau <code>app.py</code>. Perintah memakai daftar teks JSON dan dijalankan tanpa shell.</p>
         <p><strong>Buat dari Git atau Template:</strong> <em>Clone</em> mengambil repositori publik https secara dangkal (depth 1) ke folder baru, lalu formulir Buat Server terisi nama, folder, dan saran perintah dari isi repo. URL berisi kredensial dan alamat ssh/file ditolak. <em>Template starter</em> membuat folder berisi server contoh Node.js, Python, atau Go yang membaca variabel <code>PORT</code>; template Situs Statis diarahkan ke Hosting. Folder tujuan harus baru/kosong agar tidak ada isi yang tertimpa.</p>
         <p><strong>Perintah Pasang</strong> dijalankan sekali lewat tombol <em>Pasang</em> saat server berhenti. Hasilnya tampil di log konsol.</p>
         <p><strong>Konsol:</strong> menampilkan log dan mengirim perintah ke server yang menunggu masukan. Grafik menunjukkan CPU/RAM sekitar 10 menit terakhir.</p>
@@ -853,7 +858,9 @@
         </ul>
         <p><strong>Immich tidak tersedia</strong> karena memerlukan Docker dan ekstensi database khusus. Aplikasi berhenti bersama KeiNode. <em>Hapus aplikasi</em> menghapus folder beserta datanya dan tidak dapat dibatalkan.</p>
         <p><strong>Runtime:</strong> bagian Runtime di atas daftar aplikasi menunjukkan Node.js, PHP, Python, dan Go yang terdeteksi beserta versinya. Tombol <em>Pasang</em>/<em>Perbarui</em> memasangnya lewat paket Termux dengan log langsung; pemasangan dapat berlangsung beberapa menit dan memakai data. Paket Termux menyediakan satu versi per runtime — KeiNode tidak mengganti versi bawaan. Versi Node lain dari nvm (bila kamu memasangnya sendiri) ditampilkan apa adanya; beralih versi tetap lewat Terminal.</p>
-        <p><strong>Database:</strong> MariaDB (port 3306) dan PostgreSQL (port 5432) dipasang lewat paket Termux, datanya disiapkan sekali ke <code>data/databases/</code>, lalu dinyalakan sebagai proses terkelola yang hanya mendengarkan 127.0.0.1 — tidak terbuka ke LAN/internet. Koneksi TCP wajib password; admin panel memakai socket lokal. Buat database dari panel untuk mendapat pengguna + password acak yang <strong>hanya ditampilkan sekali</strong> beserta URL koneksi yang bisa disalin. Menghapus database meminta ketik ulang namanya. Database server berat untuk RAM dan baterai. SQLite tidak punya server: panel mendaftar berkas .db/.sqlite di folder utama, dapat membuat berkas baru, dan menampilkan daftar tabelnya bila paket sqlite terpasang.</p>
+        <p><strong>Database:</strong> urutannya Pasang, Siapkan Data (sekali), Start, lalu Buat Database. MariaDB (port 3306) dan PostgreSQL (port 5432) dipasang lewat paket Termux, datanya disiapkan sekali ke <code>data/databases/</code>, lalu dinyalakan sebagai proses terkelola yang hanya mendengarkan 127.0.0.1 — tidak terbuka ke LAN/internet, jadi hanya aplikasi di HP ini yang dapat menyambung.</p>
+        <p>Koneksi TCP wajib password; admin panel memakai socket lokal. Buat database dari panel untuk mendapat pengguna + password acak yang <strong>hanya ditampilkan sekali</strong> beserta URL koneksi yang bisa disalin — simpan saat itu juga. Menghapus database meminta ketik ulang namanya. Database server berat untuk RAM dan baterai; Stop bila selesai dipakai.</p>
+        <p>SQLite tidak punya server: panel mendaftar berkas .db/.sqlite di folder utama, dapat membuat berkas baru, dan menampilkan daftar tabelnya bila paket sqlite terpasang.</p>
         <p><strong>Backup database:</strong> sebelum Backup Lengkap dibuat, database yang sedang berjalan di-dump ke <code>data/databases/dumps/</code> dan ikut masuk ZIP; yang mati dilewati dengan catatan di <code>dumps/status.json</code>. Data mentah mesin tidak ikut backup. Pemulihan bersifat manual: impor berkas dump lewat Terminal (mis. <code>mariadb</code>/<code>psql</code>), dan pengguna MariaDB dibuat ulang lewat panel.</p>
       </div>
     </details>
@@ -892,8 +899,10 @@
         <p><strong>Mode LAN</strong> hanya membuka halaman masuk ke perangkat lain di WiFi yang sama; mereka tetap harus masuk. Matikan bila selesai, lalu jalankan ulang KeiNode agar perubahan berlaku.</p>
         <p><strong>Cloudflare Tunnel</strong> berbeda: alamatnya dapat dibuka dari internet dan memerlukan <code>cloudflared</code>. Tunnel <strong>tidak pernah menyala sendiri</strong>; selama aktif, gunakan password kuat karena halaman masuk terbuka publik.</p>
         <p><strong>Quick Tunnel</strong> memberi URL acak <code>*.trycloudflare.com</code> ke panel KeiNode untuk akses sementara. <strong>Mode token</strong> memakai tunnel milikmu sendiri di Cloudflare Zero Trust: simpan token konektornya di halaman Tunnel, lalu nyalakan — token tersimpan di <code>config/tunnel.json</code> (izin 0600), tidak pernah ditampilkan lagi, dan hanya satu mode tunnel yang dapat berjalan pada satu waktu.</p>
-        <p><strong>Rute hostname publik</strong> mengarahkan hostname domainmu (mis. <code>blog.contoh.com</code>) ke port situs/server lokal. Mengelolanya butuh token API Cloudflare terbatas dengan izin Account Tunnel dan Zone DNS; KeiNode memasang aturan ingress dan membuat/memperbarui CNAME ke tunnel terpilih. Port database (3306/5432), panel KeiNode, dan reverse proxy lokal diblokir dari rute publik. <strong>Tes Rute</strong> memeriksa layanan lokal dan alamat HTTPS publiknya; DNS baru dapat butuh waktu menyebar.</p>
-        <p><strong>Reverse proxy hostname lokal</strong> adalah pintu masuk satu port (bawaan 8090) yang meneruskan berdasarkan hostname, mis. <code>blogku.localhost</code> ke port situs lalu dibuka lewat <code>http://blogku.localhost:8090/</code>. Di HP ini gunakan akhiran <code>.localhost</code>: Chrome otomatis mengarahkannya ke HP ini tanpa DNS. Nama khusus seperti <code>.local</code> atau <code>.locale</code> butuh DNS/hosts yang mengarah ke HP ini — tanpa itu browser menjawab NXDOMAIN sebelum permintaan sampai ke proxy. Layanan tujuan harus sedang berjalan; tujuan yang mati membuat proxy menjawab 502, hostname tidak dikenal menjawab 404. Tombol <strong>Tes</strong> pada pemetaan memeriksa layanan tujuan saja; resolusi DNS di browser tidak ikut dites. Secara bawaan hanya 127.0.0.1 yang mendengarkan; mode LAN membukanya ke WiFi yang sama. Proxy yang kamu nyalakan menyala lagi bersama KeiNode.</p>
+        <p><strong>Rute hostname publik</strong> mengarahkan hostname domainmu (mis. <code>blog.contoh.com</code>) ke port situs/server lokal. Syaratnya domain terdaftar di Cloudflare, tunnel sudah dibuat, Mode Token berjalan, dan layanan tujuan sedang berjalan.</p>
+        <p>Mengelolanya butuh token API Cloudflare terbatas dengan izin Account Tunnel dan Zone DNS; KeiNode memasang aturan ingress dan membuat/memperbarui CNAME ke tunnel terpilih. Port database (3306/5432), panel KeiNode, dan reverse proxy lokal diblokir dari rute publik. <strong>Tes Rute</strong> memeriksa layanan lokal dan alamat HTTPS publiknya; DNS baru dapat butuh waktu menyebar.</p>
+        <p><strong>Reverse proxy hostname lokal</strong> adalah pintu masuk satu port (bawaan 8090) yang meneruskan berdasarkan hostname, mis. <code>blogku.localhost</code> ke port situs lalu dibuka lewat <code>http://blogku.localhost:8090/</code>. Di HP ini gunakan akhiran <code>.localhost</code>: Chrome otomatis mengarahkannya ke HP ini tanpa DNS.</p>
+        <p>Nama khusus seperti <code>.local</code> atau <code>.locale</code> butuh DNS/hosts yang mengarah ke HP ini — tanpa itu browser menjawab NXDOMAIN sebelum permintaan sampai ke proxy. Layanan tujuan harus sedang berjalan; tujuan yang mati membuat proxy menjawab 502, hostname tidak dikenal menjawab 404. Tombol <strong>Tes</strong> pada pemetaan memeriksa layanan tujuan saja; resolusi DNS di browser tidak ikut dites. Secara bawaan hanya 127.0.0.1 yang mendengarkan; mode LAN membukanya ke WiFi yang sama. Proxy yang kamu nyalakan menyala lagi bersama KeiNode.</p>
       </div>
     </details>
 
@@ -924,6 +933,13 @@
         <p><strong>Situs, server, atau aplikasi berhenti.</strong> Semuanya berhenti bersama KeiNode. Aktifkan <em>Autostart</em> atau nyalakan lagi dari kartunya.</p>
         <p><strong>Tunnel tidak tersambung.</strong> Pastikan <code>cloudflared</code> terpasang, ketuk Nyalakan Tunnel, lalu periksa lognya.</p>
         <p><strong>Server terus berhenti.</strong> Watchdog berhenti mencoba setelah 5 kali menjalankan ulang dalam 10 menit. Periksa Insiden Terakhir dan log konsol.</p>
+        <p><strong>Hostname proxy NXDOMAIN atau 502.</strong> NXDOMAIN berarti nama tidak ter-resolve: pakai akhiran <code>.localhost</code> di HP ini, atau sediakan DNS/hosts untuk nama khusus. 502 berarti proxy tercapai tetapi layanan tujuan mati: nyalakan situs/server tujuannya, lalu ketuk <strong>Tes</strong> pada pemetaan.</p>
+        <p><strong>Rute publik tidak terbuka.</strong> Periksa berurutan: layanan tujuan berjalan (Tes Rute bagian lokal), Mode Token berjalan, lalu DNS sudah menyebar (Tes Rute bagian publik). Rute terpasang saja tidak cukup tanpa tunnel yang berjalan.</p>
+        <p><strong>Database tidak dapat Start.</strong> Bila badge-nya <em>Port dipakai proses lain</em>, ada database lain di port itu dan panel tidak mengambil alih. Bila data belum disiapkan, ketuk Siapkan Data dulu. Log pemasangan/penyiapan tampil di kartu database.</p>
+        <p><strong>Badge Bermasalah.</strong> Layanan berjalan tetapi tidak menjawab sehat di port-nya: mungkin masih memuat, port di variabel <code>PORT</code> salah, atau aplikasinya error. Periksa log konsol, lalu ketuk Cek sekarang.</p>
+        <p><strong>Notifikasi tidak muncul.</strong> Pastikan aplikasi Termux:API terpasang dan izin notifikasinya diberikan, lalu periksa statusnya di Pengaturan.</p>
+        <p><strong>Clone gagal.</strong> Hanya repositori publik https tanpa kredensial; periksa URL, branch, dan koneksi internet. Folder tujuan harus baru/kosong.</p>
+        <p><strong>SSH ditolak.</strong> Pastikan SSH server berjalan di kartu Pengaturan, port dan alamat IP HP benar, dan kunci publik perangkat penyambung sudah ditambahkan. Kunci privat tetap di perangkat penyambung, tidak ditempel ke panel.</p>
         <p><strong>Lupa password atau kehilangan autentikator 2FA.</strong> Tidak ada reset dari aplikasi. Dari Termux, hentikan KeiNode, hapus berkas akun, lalu nyalakan lagi untuk membuat akun baru. Data lain tidak terhapus:</p>
         <pre>cd ~/keinode
 ./keinode stop

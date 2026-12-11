@@ -322,7 +322,7 @@ async function loadWakelock() {
 async function wakelockAction(action) {
   try {
     const d = await api('/api/system/wakelock', { method: 'POST', body: JSON.stringify({ action }) });
-    if (d.ok === false) { toast('Wake Lock gagal: ' + (d.error === 'termux-api-not-available' ? 'Termux:API tidak tersedia di perangkat ini' : 'perintah tidak berhasil dijalankan'), 'error'); return; }
+    if (d.ok === false) { toast('Wake Lock gagal: ' + (d.error === 'termux-api-not-available' ? 'Termux:API tidak tersedia di perangkat ini — pasang aplikasi Termux:API dulu' : 'perintah tidak berhasil dijalankan — periksa aplikasi Termux:API lalu coba lagi'), 'error'); return; }
     loadWakelock();
   } catch (e) { toast(e.message, 'error'); }
 }
@@ -1289,7 +1289,7 @@ async function saveEditor() {
     if (e.status === 409) {
       // Teks editor TIDAK dibuang — pengguna memutuskan sendiri langkahnya.
       editorNotice('Berkas berubah sejak dibuka, jadi simpan ditolak agar perubahan lain tidak tertimpa. Salin isi editor bila perlu, lalu buka ulang berkasnya.');
-      toast('Berkas berubah sejak dibuka', 'error');
+      toast('Berkas berubah sejak dibuka — salin isinya bila perlu, tutup editor, lalu buka ulang berkasnya', 'error');
     } else toast(e.message, 'error');
   } finally { btn.disabled = false; }
 }
@@ -1574,7 +1574,7 @@ $('editorText').addEventListener('keydown', (e) => {
   }
 });
 $('fileUp').onclick = () => { const parts = currentPath.split('/').filter(Boolean); parts.pop(); loadFiles(parts.join('/')); };
-$('mkdirBtn').onclick = async () => { const n = prompt('Nama folder baru:'); if (n) { await api('/api/files/mkdir', { method: 'POST', body: JSON.stringify({ path: (currentPath ? currentPath + '/' : '') + n }) }); loadFiles(currentPath); } };
+$('mkdirBtn').onclick = async () => { const n = prompt('Nama folder baru (tanpa garis miring):'); if (!n) return; try { await api('/api/files/mkdir', { method: 'POST', body: JSON.stringify({ path: (currentPath ? currentPath + '/' : '') + n }) }); toast('Folder dibuat', 'success'); loadFiles(currentPath); } catch (e) { toast(e.message, 'error'); } };
 // ---------- Unggah multi-berkas + progress (XHR per berkas, berurutan) ----------
 // Endpoint server tetap raw-body (?name=) — XHR dipakai supaya dapat
 // event progress per berkas. Berkas diunggah SATU PER SATU (antre) agar
@@ -1633,7 +1633,7 @@ async function loadGallery(reset) {
       b.onclick = () => { galleryRootSel = Number(b.dataset.root); loadGallery(true); };
     });
     $('galleryInfo').textContent = d.total ? `${d.total} foto di ${esc(d.roots[d.root] ? d.roots[d.root].name : '')} — menampilkan ${Math.min(galleryOffset + GALLERY_PAGE, d.total)}` : 'Tidak ada foto di folder ini.';
-    if (reset && d.total === 0) $('galleryGrid').innerHTML = emptyState('image', 'Tidak ada foto di folder ini.');
+    if (reset && d.total === 0) $('galleryGrid').innerHTML = emptyState('image', 'Tidak ada foto di folder ini. Pilih folder galeri lain di atas.');
     $('galleryGrid').innerHTML += d.items.map((it) => `
       <button class="gal-item" data-gpath="${esc(it.path)}" data-groot="${it.root}" data-gname="${esc(it.name)}" aria-label="${esc(it.name)}"><img loading="lazy" src="${galleryViewUrl(it)}" alt="${esc(it.name)}"></button>`).join('');
     $('galleryGrid').querySelectorAll('.gal-item').forEach((el) => el.onclick = () => {
@@ -2250,8 +2250,8 @@ async function loadIncidents() {
     const list = await api('/api/processes/incidents');
     const last5 = (Array.isArray(list) ? list : []).slice(-5).reverse();
     $('incidentList').innerHTML = last5.map((i) => `
-      <div class="incident-row"><span class="badge${i.event === 'gave-up' ? ' error' : ''}">${esc(INCIDENT_EVENT_LABEL[i.event] || i.event)}</span> <strong>${esc(i.process)}</strong>
-      <span class="muted">${esc(new Date(i.t).toLocaleString('id-ID'))}</span><br><span class="muted">${esc(i.detail)}</span></div>`).join('') || emptyState('triangle-exclamation', 'Belum ada insiden tercatat.');
+      <div class="incident-row"><span class="badge${i.event === 'gave-up' ? ' error' : ''}">${esc(INCIDENT_EVENT_LABEL[i.event] || 'Kejadian lain')}</span> <strong>${esc(i.process)}</strong>
+      <span class="muted">${esc(new Date(i.t).toLocaleString('id-ID'))}</span><br><span class="muted">${esc(i.detail)}</span></div>`).join('') || emptyState('triangle-exclamation', 'Belum ada insiden tercatat. Server yang berhenti sendiri atau dijalankan ulang Watchdog akan muncul di sini.');
   } catch { /* abaikan */ }
 }
 
@@ -2754,7 +2754,7 @@ async function loadCfRoutes() {
             </span>
           </div>
         </div>`).join('')
-      : '<p class="muted">Belum ada rute hostname di tunnel ini.</p>';
+      : '<p class="muted">Belum ada rute hostname di tunnel ini. Isi formulir Tambah Rute di bawah untuk membuat yang pertama.</p>';
     $('cfRouteList').querySelectorAll('[data-cfdel]').forEach((b) => b.onclick = async () => {
       if (!confirm(`Hapus rute ${b.dataset.cfdel}? Hostname itu tidak lagi membuka layanan lokal.`)) return;
       try {
@@ -2799,7 +2799,7 @@ $('cfLoadTunnels').onclick = async () => {
     const opts = ['<option value="">— pilih tunnel —</option>'];
     for (const acct of d.accounts || []) {
       for (const t of acct.tunnels || []) {
-        opts.push(`<option value="${esc(acct.accountId)}|${esc(t.id)}">${esc(t.name)} — ${esc(acct.accountName)}${t.status ? ' (' + esc(t.status) + ')' : ''}</option>`);
+        opts.push(`<option value="${esc(acct.accountId)}|${esc(t.id)}">${esc(t.name)} — ${esc(acct.accountName)}${t.status ? ' (' + esc({ healthy: 'sehat', inactive: 'tidak aktif', degraded: 'terganggu', down: 'mati' }[t.status] || 'status tidak diketahui') + ')' : ''}</option>`);
       }
     }
     $('cfTunnelSel').innerHTML = opts.join('');
@@ -2826,7 +2826,7 @@ $('cfRouteAdd').onclick = async () => {
       method: 'POST',
       body: JSON.stringify({ hostname: $('cfRouteHost').value, port: Number($('cfRoutePort').value) }),
     });
-    cfMsg(`Rute ${out.hostname} ke port ${out.port} terpasang. DNS ${out.dns.action} di zona ${out.dns.zone}. Pastikan tunnel mode token berjalan.`);
+    cfMsg(`Rute ${out.hostname} ke port ${out.port} terpasang. DNS: ${out.dns.action}${out.dns.zone ? ' (zona ' + out.dns.zone + ')' : ''}. Pastikan tunnel Mode Token dan layanan tujuan berjalan, lalu ketuk Tes Rute.`);
     loadCfRoutes();
   } catch (e) { cfMsg(e.message, true); }
 };
@@ -2837,7 +2837,7 @@ async function testCfRoute() {
       method: 'POST',
       body: JSON.stringify({ hostname: $('cfRouteHost').value, port: Number($('cfRoutePort').value) }),
     });
-    const fmt = (x) => x.ok ? `OK (HTTP ${x.httpCode}, ${x.ms} ms)` : `gagal (${x.httpCode ? 'HTTP ' + x.httpCode : x.error}, ${x.ms} ms)`;
+    const fmt = (x) => x.ok ? `sehat (HTTP ${x.httpCode}, ${x.ms} ms)` : `bermasalah (${x.httpCode ? 'HTTP ' + x.httpCode : x.error === 'timeout' ? 'tidak menjawab (timeout)' : x.error === 'ECONNREFUSED' ? 'koneksi ditolak — layanan tidak berjalan' : 'tidak dapat dijangkau'}, ${x.ms} ms)`;
     cfMsg(`Tes ${d.hostname}: lokal ${fmt(d.local)}; publik ${fmt(d.publik)}.`, !(d.local.ok && d.publik.ok));
   } catch (e) { cfMsg(e.message, true); }
 }
@@ -2871,7 +2871,7 @@ function renderProxy(s) {
           <span class="fileactions"><button class="btn small" data-proxytest="${esc(m.id)}">Tes</button><button class="btn small danger" data-proxydel="${esc(m.id)}" data-proxyhost="${esc(m.hostname)}">Hapus</button></span>
         </div>
       </div>`).join('')
-    : '<p class="muted">Belum ada pemetaan hostname.</p>';
+    : '<p class="muted">Belum ada pemetaan hostname. Tambah pemetaan .localhost di bawah, nyalakan proxy, lalu buka alamatnya di browser.</p>';
   $('proxyList').querySelectorAll('[data-proxytest]').forEach((b) => b.onclick = async () => {
     b.disabled = true;
     try {
@@ -2882,7 +2882,7 @@ function renderProxy(s) {
     b.disabled = false;
   });
   $('proxyList').querySelectorAll('[data-proxydel]').forEach((b) => b.onclick = async () => {
-    if (!confirm(`Hapus pemetaan ${b.dataset.proxyhost}?`)) return;
+    if (!confirm(`Hapus pemetaan ${b.dataset.proxyhost}? Hostname itu tidak lagi diteruskan ke layanan tujuannya.`)) return;
     try {
       renderProxy(await api('/api/proxy/mappings', { method: 'DELETE', body: JSON.stringify({ id: b.dataset.proxydel }) }));
       proxyMsg('Pemetaan dihapus.');
@@ -2922,7 +2922,7 @@ $('proxyAdd').onclick = async () => {
       body: JSON.stringify({ hostname: $('proxyHost').value, port: Number($('proxyTargetPort').value), label }),
     }));
     $('proxyHost').value = '';
-    proxyMsg('Pemetaan ditambahkan.');
+    proxyMsg('Pemetaan ditambahkan. Ketuk Tes untuk memeriksa layanan tujuan, lalu buka alamat hostname-nya.');
   } catch (e) { proxyMsg(e.message, true); }
 };
 $('tunStop').onclick = async () => {
@@ -3030,7 +3030,7 @@ function installableHtml(a) {
       const prereqOk = n === 1 || ((states[n - 1] || {}).state === 'done');
       const canRun = prereqOk && !anyRunning;
       return `<div class="stage-row">
-        <span class="badge ${st === 'done' ? 'running' : st === 'failed' ? 'install-failed' : st === 'running' ? 'installing' : 'not-installed'}">Tahap ${n}: ${esc(NC_STAGE_LABEL[st] || st)}</span>
+        <span class="badge ${st === 'done' ? 'running' : st === 'failed' ? 'install-failed' : st === 'running' ? 'installing' : 'not-installed'}">Tahap ${n}: ${esc(NC_STAGE_LABEL[st] || 'Tidak diketahui')}</span>
         <span>${esc(lab)}</span>
         ${canRun ? `<button class="btn small yellow" data-ncstage="${n}">${st === 'failed' ? 'Ulangi tahap ' + n : 'Jalankan tahap ' + n}</button>` : ''}
       </div>`;
@@ -3094,7 +3094,7 @@ async function loadRuntimes() {
     });
     runtimes.forEach((r) => { if (r.install && r.install.state === 'running') startRuntimePoll(r.id); });
   } catch (e) {
-    box.innerHTML = '<p class="muted">Status runtime tidak termuat.</p>';
+    box.innerHTML = '<p class="muted">Status runtime tidak termuat. Ketuk Muat Ulang Status di atas untuk mencoba lagi.</p>';
   }
 }
 
@@ -3241,7 +3241,7 @@ async function loadDatabases() {
       }
     });
   } catch (e) {
-    box.innerHTML = '<p class="muted">Status database tidak termuat.</p>';
+    box.innerHTML = '<p class="muted">Status database tidak termuat. Ketuk Muat Ulang Status di atas untuk mencoba lagi.</p>';
   }
   loadSqlite();
 }
@@ -3259,14 +3259,14 @@ async function loadSqlite() {
         </div>
         <div data-sqlite-out="${esc(f.path)}"></div>
       </div>`).join('') + (d.truncated ? '<p class="muted">Daftar dibatasi — sebagian berkas mungkin tidak tampil.</p>' : '')
-      : '<p class="muted">Belum ada berkas SQLite ditemukan.</p>';
+      : '<p class="muted">Belum ada berkas SQLite ditemukan. Buat berkas baru lewat kolom di bawah.</p>';
     box.querySelectorAll('[data-sqlite-tables]').forEach((b) => b.onclick = async () => {
       const out = box.querySelector(`[data-sqlite-out="${CSS.escape(b.dataset.sqliteTables)}"]`);
       try {
         const t = await api('/api/databases/sqlite/tables?path=' + encodeURIComponent(b.dataset.sqliteTables));
         out.innerHTML = t.tables === null
           ? `<p class="muted">${esc(t.note || 'Tabel tidak dapat dibaca.')}</p>`
-          : t.tables.length ? `<p class="muted">Tabel: ${t.tables.map(esc).join(', ')}</p>` : '<p class="muted">Belum ada tabel.</p>';
+          : t.tables.length ? `<p class="muted">Tabel: ${t.tables.map(esc).join(', ')}</p>` : '<p class="muted">Belum ada tabel di berkas ini. Tabel dibuat oleh aplikasi yang memakai berkas SQLite ini.</p>';
       } catch (err) { out.innerHTML = `<p class="error">${esc(err.message)}</p>`; }
     });
   } catch (e) {
@@ -3534,7 +3534,7 @@ async function loadSessions() {
           <span class="muted session-meta">Masuk ${esc(x.createdAt ? new Date(x.createdAt).toLocaleString('id-ID') : '—')} · aktivitas terakhir ${esc(fmtRelative(x.lastSeenAt))}${friendlyUserAgent(x.userAgent) ? ' · ' + esc(friendlyUserAgent(x.userAgent)) : ''}</span>
           ${x.current ? '' : `<span class="fileactions"><button class="btn small danger" data-revoke-session="${esc(x.id)}">${faIcon('xmark', 'ic ic-inline')} Cabut</button></span>`}
         </div>
-      </div>`).join('') || emptyState('user', 'Tidak ada sesi aktif.');
+      </div>`).join('') || emptyState('user', 'Tidak ada sesi aktif. Muat ulang halaman untuk melihat sesi ini.');
     $('revokeOthersBtn').disabled = !list.some((x) => !x.current);
     $('sessionList').querySelectorAll('[data-revoke-session]').forEach((b) => b.onclick = async () => {
       if (!confirm('Cabut sesi ini? Perangkat itu langsung keluar.')) return;
@@ -3652,7 +3652,7 @@ async function loadSsh() {
         </div>
       </div>`).join('')
       + (d.otherLines ? `<p class="muted">${d.otherLines} baris lain di authorized_keys dipertahankan apa adanya.</p>` : '')
-      || emptyState('lock', 'Belum ada kunci publik yang diizinkan.');
+      || emptyState('lock', 'Belum ada kunci publik yang diizinkan. Tempel kunci .pub perangkat lain di bawah agar perangkat itu dapat masuk lewat SSH.');
     $('sshKeyList').querySelectorAll('[data-remove-key]').forEach((b) => b.onclick = async () => {
       if (!confirm('Hapus kunci ini dari authorized_keys? Perangkat itu tidak dapat masuk lagi lewat SSH.')) return;
       try {
@@ -3698,7 +3698,7 @@ async function loadUpdates() {
       <details class="help-card" data-changelog>
         <summary>v${esc(c.version)} — ${esc(c.title)}</summary>
         <div class="help-body"><ul>${(c.notes || []).map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>
-      </details>`).join('') || emptyState('download', 'Catatan versi belum tersedia.');
+      </details>`).join('') || emptyState('download', 'Catatan versi belum tersedia. Ketuk Periksa Pembaruan untuk memeriksa rilis terbaru.');
   } catch { /* abaikan */ }
 }
 $('updateCheckBtn').onclick = async () => {

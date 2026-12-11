@@ -253,7 +253,7 @@ function runWakeLock(cmd) {
   return new Promise((resolve) => {
     if (!findInPath(cmd)) return resolve({ ok: false, error: 'termux-api-not-available' });
     execFile(cmd, [], { timeout: 5000 }, (err) => {
-      if (err) return resolve({ ok: false, error: err.message });
+      if (err) return resolve({ ok: false, error: 'wake-lock-failed' });
       resolve({ ok: true });
     });
   });

@@ -1077,19 +1077,19 @@ async function main() {
       check('microcopy v0.16.6: frasa lama hilang dari teks terlihat', !html.includes('Restart Server') && !html.includes('Batal Edit') && !html.includes('<label>Kedaluwarsa') && !html.includes('Maks unduhan') && !html.includes('Unduh .txt') && !html.includes('Pengaturan yang sama juga ada') && !html.includes('tampil sebagai celah') && !html.includes('512KB') && !html.includes('Perintah Instal') && !appJs.includes('Gagal pasang') && !appJs.includes(": 'Nonaktif'}"));
       check('microcopy v0.16.6: nilai mentah diterjemahkan di app.js', appJs.includes("CHARGING: 'Mengisi daya'") && appJs.includes("DISCHARGING: 'Tidak mengisi'") && appJs.includes("FULL: 'Penuh'") && appJs.includes("NOT_CHARGING: 'Tidak mengisi'") && appJs.includes('function batteryStatusLabel(') && appJs.includes('function devicePlatformLabel(') && appJs.includes('function networkInterfaceLabel(') && appJs.includes("'Data seluler'") && appJs.includes('Font ${editorState.fontSize}px') && appJs.includes('Bungkus baris ${editorState.wrap'));
       check('microcopy v0.16.6: status, placeholder, singkatan konsisten', appJs.includes("'Pemasangan gagal'") && appJs.includes("'Hanya dipantau'") && appJs.includes("'Dikelola KeiNode'") && appJs.includes("'Bisa dipasang'") && appJs.includes("'Belum dijalankan'") && appJs.includes("(tidak ada)") && appJs.includes("'tanpa batas waktu'") && html.includes('placeholder="Contoh: webku"') && html.includes('placeholder="Tanpa batas"') && html.includes('placeholder="Kosongkan untuk otomatis"') && html.includes('minimal 8 karakter') && html.includes('Maksimal 5 backup'));
-      check('microcopy v0.16.6: Bantuan ringkas dan kalimat kunci konsisten', html.includes('Status berdasarkan aksi terakhir; Android tidak menyediakan status sebenarnya.') && html.includes('Simpan hingga 50 catatan dan salin dari perangkat lain yang sudah masuk.') && html.includes('Titik yang tidak terbaca dikosongkan pada grafik.') && html.includes('Ikon: Font Awesome Free 6.5.2 (CC BY 4.0).') && html.includes('<strong>Pintasan editor:</strong>') && html.includes('<strong>Batas dan konflik:</strong>') && html.includes('512 KB') && html.includes('200 KB') && html.includes('6.000 baris'));
+      check('microcopy v0.16.6: Bantuan ringkas dan kalimat kunci konsisten', html.includes('Status Wake Lock berdasarkan aksi terakhir karena Android tidak menyediakan status sebenarnya.') && html.includes('Simpan hingga 50 catatan teks dan salin dari perangkat lain yang sudah masuk ke KeiNode yang sama.') && html.includes('Titik yang tidak terbaca dikosongkan pada grafik.') && html.includes('Ikon: Font Awesome Free 6.5.2 (CC BY 4.0).') && html.includes('<strong>Pintasan editor:</strong>') && html.includes('<strong>Batas dan konflik:</strong>') && html.includes('512 KB') && html.includes('200 KB') && html.includes('6.000 baris'));
       {
         const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
         const procSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'processes.js'), 'utf8');
         const catalogSrc = fs.readFileSync(path.join(__dirname, '..', 'apps', 'catalog.json'), 'utf8');
-        check('microcopy v0.16.6: log insiden lokal, tag konsol, katalog jujur', serverSrc.includes("when.toLocaleString('id-ID')") && procSrc.includes('[Pasang] Selesai (kode 0)') && procSrc.includes('[Watchdog] Menyerah') && procSrc.includes('[Batas RAM lunak] Pemakaian') && catalogSrc.includes('memeriksa checksum-nya') && catalogSrc.includes('dipasang dan dikelola secara manual'));
+        check('microcopy v0.16.6: log insiden lokal, tag konsol, katalog jujur', serverSrc.includes("when.toLocaleString('id-ID')") && procSrc.includes('[Pasang] Selesai (kode 0)') && procSrc.includes('[Watchdog] Menyerah') && procSrc.includes('[Batas RAM lunak] Pemakaian') && catalogSrc.includes('memeriksa checksum-nya') && catalogSrc.includes('pemasangan dan pengelolaannya manual di luar KeiNode'));
       }
       // --- v0.17.0: pratinjau HTML di editor kode ---
       check('pratinjau v0.17.0: tombol Pratinjau/Muat ulang + iframe + catatan jujur di HTML', ['editorPreviewToggle', 'editorPreviewReload', 'editorPreviewWrap', 'editorPreviewFrame'].every((id) => html.includes('id="' + id + '"')) && html.includes('data-fa="eye"') && html.includes('> Pratinjau</button>') && html.includes('Muat ulang') && html.includes('title="Pratinjau HTML"') && html.includes('berkas relatif (mis. style.css, gambar lokal) tidak termuat — pakai Hosting untuk situs lengkap.'));
       check('pratinjau v0.17.0: sandbox persis allow-scripts, tanpa izin berbahaya', html.includes('sandbox="allow-scripts"') && !html.includes('allow-same-origin') && !appJs.includes('allow-same-origin') && !html.includes('allow-top-navigation') && !appJs.includes('allow-top-navigation') && !html.includes('allow-forms') && !appJs.includes('allow-forms') && html.includes('referrerpolicy="no-referrer"'));
       check('pratinjau v0.17.0: render srcdoc dari isi editor saat ini, bukan innerHTML', appJs.includes("$('editorPreviewFrame').srcdoc = $('editorText').value") && appJs.includes('function renderEditorPreview(') && appJs.includes('function setEditorPreview(') && !appJs.includes("editorPreviewFrame').innerHTML") && !appJs.includes('editorPreviewWrap\').innerHTML'));
       check('pratinjau v0.17.0: hanya HTML, reset saat ganti/tutup berkas, kontrol kode nonaktif', appJs.includes("editorState.lang === 'html'") && appJs.includes('function isEditorHtml(') && appJs.includes('function resetEditorPreview(') && appJs.includes('preview: false') && appJs.includes("$('editorFindToggle').disabled = on") && appJs.includes("$('editorWrapToggle').disabled = on") && appJs.includes("$('editorFontMinus').disabled = on") && appJs.includes("faIcon(on ? 'code' : 'eye'") && appJs.includes("' Kode' : ' Pratinjau'") && appJs.includes('aria-pressed'));
-      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.25.1');
+      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.25.2');
       // --- v0.18.0: pratinjau Markdown + gambar/PDF ---
       check('pratinjau v0.18.0: Markdown ikut tombol Pratinjau, wadah + catatan sendiri', html.includes('id="editorMarkdownPreview"') && html.includes('id="editorPreviewNote"') && appJs.includes('function isEditorMarkdown(') && appJs.includes("editorState.lang === 'markdown'") && appJs.includes('function isEditorPreviewable(') && appJs.includes('tautan atau gambar relatif mungkin tidak termuat') && html.includes('<strong>Pratinjau Markdown:</strong>'));
       check('pratinjau v0.18.0: renderer Markdown escape HTML mentah + saring URL berbahaya', appJs.includes('function renderMarkdown(') && appJs.includes('function renderMarkdownInline(') && appJs.includes('function mdSafeUrl(') && appJs.includes('/^https?:/i') && appJs.includes('/^mailto:/i') && appJs.includes('/^[a-z][a-z0-9+.-]*:/i') && appJs.includes("u.startsWith('//')") && appJs.includes('esc(text.slice(last, m.index))') && appJs.includes("esc(buf.join('\\n'))") && appJs.includes('rel="noopener noreferrer"') && !appJs.includes('renderMarkdown($(\'editorText\').value).replace'));
@@ -1732,7 +1732,7 @@ async function main() {
         && app20.includes('const TERM_MAX_TABS = 5') && app20.includes('Cek sekarang')
         && app20.includes('>Sehat</span>') && app20.includes('>Bermasalah</span>')
         && require('../lib/terminal').MAX_SESSIONS === 5
-        && require('../package.json').version === '0.25.1');
+        && require('../package.json').version === '0.25.2');
 
       // Tab terminal: 5 sesi bersamaan diterima, sesi ke-6 ditolak 429.
       const tabSockets = [];
@@ -1947,7 +1947,7 @@ async function main() {
         && html.includes('tidak ada merge paksa') && html.includes('config/auth.json')
         && appJs.includes('/api/git/status') && appJs.includes('needTotp')
         && appJs.includes('/api/auth/sessions/revoke')
-        && require('../package.json').version === '0.25.1');
+        && require('../package.json').version === '0.25.2');
 
       // TOTP: vektor dikenal RFC 4226 (secret ASCII baku, counter 0/1).
       const totp = require('../lib/totp');
@@ -2155,7 +2155,7 @@ async function main() {
         && html22.includes('id="cloneUrl"') && html22.includes('data-starter="node"')
         && !html22.includes('data-starter="php"')
         && appJs22.includes('loadRuntimes') && appJs22.includes('prefillProjectForm')
-        && require('../package.json').version === '0.25.1');
+        && require('../package.json').version === '0.25.2');
     }
 
     // --- v0.23.0: manajer database MariaDB/PostgreSQL/SQLite ---
@@ -2245,7 +2245,7 @@ async function main() {
         && html23.includes('id="sqliteCreate"') && html23.includes('<strong>Database:</strong>')
         && appJs23.includes('loadDatabases') && appJs23.includes('data-db-create')
         && appJs23.includes('hanya ditampilkan sekali')
-        && require('../package.json').version === '0.25.1');
+        && require('../package.json').version === '0.25.2');
     }
 
     // --- v0.24.0: rute Cloudflare Tunnel + reverse proxy hostname lokal ---
@@ -2416,7 +2416,7 @@ async function main() {
         && html24.includes('id="proxyList"') && html24.includes('<strong>Rute hostname publik</strong>')
         && appJs24.includes('loadCfRoutes') && appJs24.includes('renderProxy')
         && appJs24.includes('startTunnelMode')
-        && require('../package.json').version === '0.25.1');
+        && require('../package.json').version === '0.25.2');
     }
 
     // --- v0.21.1: bug layout Pengaturan (user-agent sesi melebar) ---
@@ -2435,7 +2435,7 @@ async function main() {
         && appJs.includes("'Browser lain'")
         && appJs.includes('esc(friendlyUserAgent(x.userAgent))')
         && !appJs.includes('esc(x.userAgent)')
-        && require('../package.json').version === '0.25.1');
+        && require('../package.json').version === '0.25.2');
     }
 
     // --- v0.25.0: SSH server + pembaruan + diagnostik + rotasi log ---
@@ -2533,8 +2533,8 @@ async function main() {
 
       r = await req('GET', '/api/updates');
       check('v0.25.0: changelog terbundel tersedia tanpa jaringan',
-        r.status === 200 && r.data.currentVersion === '0.25.1'
-        && Array.isArray(r.data.changelog) && r.data.changelog[0].version === '0.25.1'
+        r.status === 200 && r.data.currentVersion === '0.25.2'
+        && Array.isArray(r.data.changelog) && r.data.changelog[0].version === '0.25.2'
         && r.data.changelog.length >= 8);
 
       // Tanam token palsu di config + log server: unduhan diagnostik
@@ -2564,7 +2564,7 @@ async function main() {
         && html25.includes('Periksa Pembaruan') && html25.includes('Unduh Diagnostik')
         && html25.includes('Rotasi Log') && html25.includes('Catatan Versi')
         && appJs25.includes("api('/api/ssh')") && appJs25.includes("api('/api/updates/check'")
-        && require('../package.json').version === '0.25.1');
+        && require('../package.json').version === '0.25.2');
     }
 
     // --- v0.25.1: panduan hostname reverse proxy + tombol Tes ---
@@ -2605,7 +2605,42 @@ async function main() {
         && html251.includes('menjawab 502') && html251.includes('placeholder="Contoh: blogku.localhost"')
         && appJs251.includes('langsung bisa dibuka di HP ini') && appJs251.includes('butuh DNS/hosts')
         && appJs251.includes('data-proxytest') && appJs251.includes("api('/api/proxy/mappings/test'")
-        && require('../package.json').version === '0.25.1');
+        && require('../package.json').version === '0.25.2');
+    }
+
+    // --- v0.25.2: konsistensi + microcopy panduan/Bantuan ---
+    {
+      const html252 = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      const appJs252 = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+      const catalog252 = fs.readFileSync(path.join(__dirname, '..', 'apps', 'catalog.json'), 'utf8');
+      check('v0.25.2: panduan syarat/urutan di kartu fitur',
+        html252.includes('Pasang runtime dulu sebelum membuat server')
+        && html252.includes('Hosting tetap hanya situs statis')
+        && html252.includes('Urutannya: Pasang, Siapkan Data (sekali), Start, lalu Buat Database')
+        && html252.includes('domain terdaftar di Cloudflare')
+        && html252.includes('pkg install openssh')
+        && html252.includes('Tidak ada kode cadangan')
+        && html252.includes('izin notifikasinya diberikan'));
+      check('v0.25.2: Bantuan pemecahan masalah panduan baru',
+        html252.includes('Hostname proxy NXDOMAIN atau 502')
+        && html252.includes('Rute publik tidak terbuka')
+        && html252.includes('Database tidak dapat Start')
+        && html252.includes('Badge Bermasalah')
+        && html252.includes('Notifikasi tidak muncul')
+        && html252.includes('SSH ditolak'));
+      check('v0.25.2: pesan dinamis langkah berikut + nilai mentah absen',
+        appJs252.includes('Nama folder baru (tanpa garis miring)')
+        && appJs252.includes('koneksi ditolak — layanan tidak berjalan')
+        && appJs252.includes('Hostname itu tidak lagi diteruskan')
+        && !appJs252.includes('INCIDENT_EVENT_LABEL[i.event] || i.event')
+        && !appJs252.includes('NC_STAGE_LABEL[st] || st')
+        && catalog252.includes('siapa pun yang dapat menjangkau port-nya'));
+      const libText252 = ['files.js', 'notes.js', 'processes.js', 'installer.js']
+        .map((f) => fs.readFileSync(path.join(__dirname, '..', 'lib', f), 'utf8')).join('\n');
+      check('v0.25.2: glosarium maksimal/Folder kerja + versi',
+        !libText252.includes('(maks 512') && !libText252.includes('(maks 40') && !libText252.includes('Folder Kerja harus')
+        && libText252.includes('maksimal 512 KB')
+        && require('../package.json').version === '0.25.2');
     }
 
     // --- v0.7.0: logout semua sesi (paling akhir — memutus sesi tes) ---
