@@ -165,7 +165,7 @@
       <div class="view-head-text"><h2 class="view-title">Berkas</h2><p class="view-desc">Kelola berkas, galeri, dan link berbagi.</p></div>
     </div>
     <div class="card">
-      <div class="guide-row"><button type="button" class="btn small guide-btn" data-guide="berkas" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button><button type="button" class="btn small guide-btn" data-guide="editor" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button><button type="button" class="btn small guide-btn" data-guide="galeri" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></div>
+      <h3><i data-fa="folder" class="ic ic-inline"></i> Pengelola Berkas <button type="button" class="btn small guide-btn" data-guide="berkas" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
       <div class="row"><strong>Lokasi:</strong> <span id="filePath">/</span>
         <button id="fileUp" class="btn small"><i data-fa="arrow-up" class="ic ic-inline"></i> Naik</button>
         <button id="mkdirBtn" class="btn small"><i data-fa="folder-plus" class="ic ic-inline"></i> Folder Baru</button>
@@ -186,6 +186,7 @@
         <button id="viewListBtn" class="btn small active"><i data-fa="list-ul" class="ic ic-inline"></i> Daftar</button>
         <button id="viewGalleryBtn" class="btn small"><i data-fa="image" class="ic ic-inline"></i> Galeri</button>
         <span class="muted">Foto dari DCIM/Camera, Pictures, dan Screenshots.</span>
+        <button type="button" class="btn small guide-btn" data-guide="galeri" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button>
       </div>
       <div id="fileList"></div>
       <div id="galleryView" class="hidden">
@@ -233,6 +234,7 @@
         <button id="editorWrapToggle" class="btn small active" aria-pressed="true">Bungkus baris</button>
         <button id="editorFontMinus" class="btn small" aria-label="Perkecil font editor">A−</button>
         <button id="editorFontPlus" class="btn small" aria-label="Perbesar font editor">A+</button>
+        <button type="button" class="btn small guide-btn" data-guide="editor" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button>
         <button id="editorFullscreenToggle" class="btn small" aria-pressed="false"><i data-fa="expand" class="ic ic-inline"></i> Layar penuh</button>
       </div>
       <div id="editorFindBar" class="editor-findbar hidden">
@@ -314,7 +316,6 @@
       <div class="view-head-text"><h2 class="view-title">Panel Server</h2><p class="view-desc">Kelola server, konsol, backup, jadwal.</p></div>
     </div>
     <div class="card intro-card">
-      <div class="guide-row"><button type="button" class="btn small guide-btn" data-guide="buat-server" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></div>
       <p class="muted">Pantau CPU/RAM, buka konsol, dan buat backup tiap server. <strong>Batas RAM bersifat lunak:</strong> KeiNode memantau dan bereaksi, bukan membatasi secara paksa.</p>
     </div>
     <div class="card">
@@ -342,7 +343,7 @@
       <p id="starterMsg"></p>
     </div>
     <div class="card">
-      <h3 id="procFormTitle"><i data-fa="plus" class="ic ic-inline"></i> Buat Server</h3>
+      <h3 id="procFormTitle"><i data-fa="plus" class="ic ic-inline"></i> Buat Server <button type="button" class="btn small guide-btn" data-guide="buat-server" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
       <div class="chiprow" id="tplChips"><span class="muted">Memuat template…</span></div>
       <p class="muted" id="tplDesc"></p>
       <label>Nama <input id="procName" placeholder="Contoh: webku"></label>
@@ -566,7 +567,7 @@
       <div class="row"><button id="sqliteCreate" class="btn small yellow"><i data-fa="plus" class="ic ic-inline"></i> Buat Berkas SQLite</button></div>
       <p class="muted">Backup Lengkap memuat dump SQL database yang sedang berjalan; database yang mati dilewati dengan catatan. Pemulihan dump dilakukan manual lewat Terminal.</p>
     </div>
-    <div class="guide-row"><button type="button" class="btn small guide-btn" data-guide="katalog" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></div>
+    <h3 class="catalog-head"><i data-fa="table-cells-large" class="ic ic-inline"></i> Katalog Aplikasi <button type="button" class="btn small guide-btn" data-guide="katalog" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h3>
     <div id="appList" class="grid"></div>
   </section>
 
@@ -597,8 +598,8 @@
       <div class="view-head-text"><h2 class="view-title">Log</h2><p class="view-desc">Log server, tunnel, insiden.</p></div>
     </div>
     <div class="card">
+      <div class="guide-row"><button type="button" class="btn small guide-btn" data-guide="log" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></div>
       <div class="row">
-        <button type="button" class="btn small guide-btn" data-guide="log" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button>
         <button class="btn small logsrc active" data-source="server">Server</button>
         <button class="btn small logsrc" data-source="tunnel">Tunnel</button>
         <button class="btn small logsrc" data-source="incidents">Insiden</button>
@@ -723,7 +724,9 @@
       <p id="updateState" class="muted">Memuat…</p>
       <div class="row">
         <button id="updateCheckBtn" class="btn small yellow">Periksa Pembaruan</button>
-        <button type="button" class="btn small guide-btn" data-guide="diagnostik" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button>
+      </div>
+      <h4>Ekspor Diagnostik <button type="button" class="btn small guide-btn" data-guide="diagnostik" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i> Panduan</button></h4>
+      <div class="row">
         <a id="diagnosticsBtn" class="btn small" href="/api/diagnostics/download"><i data-fa="download" class="ic ic-inline"></i> Unduh Diagnostik</a>
       </div>
       <p class="muted">Periksa Pembaruan bertanya ke GitHub Releases; repositori KeiNode bersifat privat, jadi hasil jujurnya mungkin “tidak dapat diperiksa” — itu bukan berarti sudah versi terbaru. Tidak ada pemasangan otomatis.</p>

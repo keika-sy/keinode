@@ -378,8 +378,15 @@ const GUIDE_TOPICS = {
     gagal: ['Sesi ini tidak dapat dicabut dari daftar; gunakan Keluar semua sesi.', 'Semua sesi putus sesudah restart: memang begitu karena hanya di memori.'] },
 };
 function guideBtn(topic) {
-  return `<button type="button" class="btn small guide-btn" data-guide="${esc(topic)}" aria-haspopup="dialog">${faIcon('circle-question', 'ic ic-inline')} Panduan</button>`;
+  const t = GUIDE_TOPICS[topic] ? GUIDE_TOPICS[topic].title : topic;
+  return `<button type="button" class="btn small guide-btn" data-guide="${esc(topic)}" aria-haspopup="dialog" aria-label="Panduan: ${esc(t)}">${faIcon('circle-question', 'ic ic-inline')} Panduan</button>`;
 }
+// Tombol statis di HTML: beri aria-label bertopik yang sama (36 tombol
+// berlabel sama 'Panduan' harus dapat dibedakan pembaca layar).
+document.querySelectorAll('[data-guide]').forEach((b) => {
+  const g = GUIDE_TOPICS[b.dataset.guide];
+  if (g) b.setAttribute('aria-label', 'Panduan: ' + g.title);
+});
 let guideOpener = null;
 let guideHelpKeyword = '';
 function openGuide(topic, opener) {
