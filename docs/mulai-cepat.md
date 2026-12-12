@@ -1,0 +1,69 @@
+# Mulai Cepat
+
+> Bagian dari dokumentasi KeiNode. Informasi lengkap ada di [README](../README.md); dokumen ini pendamping per topik.
+
+Pemasangan, akun pertama, autostart, dan jalur akses KeiNode.
+
+## Pemasangan
+
+Syarat: aplikasi Termux dan Node.js dari paket Termux.
+
+```bash
+pkg install -y git nodejs
+git clone https://github.com/keika-sy/keinode.git keinode
+cd keinode
+chmod +x install.sh start.sh keinode
+./install.sh
+./start.sh
+```
+
+Lalu buka `http://127.0.0.1:8080` di browser HP dan buat akun pertama (nama pengguna dan password minimal 8 karakter — tidak ada akun atau password bawaan).
+
+Menjalankan di latar belakang:
+
+```bash
+./keinode start    # latar belakang
+./keinode status
+./keinode logs
+./keinode stop
+```
+
+**Catatan:** Sesudah `./keinode start`, pastikan server benar-benar hidup dengan `./keinode status`, dan pakai `./keinode logs` untuk melihat log server tanpa membuka halaman KeiNode.
+
+## Autostart setelah Reboot (Termux:Boot)
+
+Agar KeiNode (dan proses bertanda Autostart) menyala sendiri setelah HP reboot:
+
+1. Pasang aplikasi **Termux:Boot** dari sumber yang sama dengan aplikasi Termux kamu (F-Droid / GitHub Termux), lalu buka aplikasi itu minimal satu kali.
+2. Salin skrip boot yang disediakan repo ini:
+
+   ```bash
+   mkdir -p ~/.termux/boot
+   cp boot/keinode-boot.sh ~/.termux/boot/
+   chmod +x ~/.termux/boot/keinode-boot.sh
+   ```
+
+   `install.sh` melakukan langkah ini otomatis bila folder `~/.termux/boot` sudah ada atau aplikasi Termux:Boot terdeteksi.
+3. Reboot HP untuk membuktikan.
+
+Skrip boot menunggu jaringan sebentar, mengambil wake-lock bila `termux-wake-lock` tersedia, lalu menjalankan `./keinode start` di `$HOME/keinode` (ubah variabel `KEINODE_DIR` di skrip bila proyekmu di tempat lain). Tanpa aplikasi Termux:Boot, folder `~/.termux/boot` tidak pernah dieksekusi — tidak ada cara lain yang jujur di Android standar. Atur juga baterai Termux ke **Unrestricted** agar Android tidak membunuh prosesnya.
+
+## Akses
+
+| Jalur | Cara | Catatan |
+|---|---|---|
+| HP ini | `http://127.0.0.1:8080` | Bawaan; hanya loopback |
+| Jaringan lokal | Mode LAN di Pengaturan, lalu buka alamat IP HP port 8080 | Opt-in; semua perangkat di WiFi yang sama dapat mencoba masuk |
+| Internet | Cloudflare Tunnel (Quick Tunnel atau mode token + rute) | Manual penuh; mati bersama server; password kuat wajib |
+| Nama lokal | Reverse proxy, mis. `http://blogku.localhost:8090` | Untuk layanan di HP ini; `.localhost` tanpa DNS |
+| SSH | Manajer SSH di Pengaturan | Kunci publik saja yang dikelola; gunakan autentikasi kunci |
+
+Konfigurasi lewat variabel lingkungan:
+
+| Variabel | Bawaan | Keterangan |
+|---|---|---|
+| `PORT` | `8080` | Port panel KeiNode |
+| `KEINODE_HOST` | `127.0.0.1` | Alamat yang didengarkan; mengalahkan Mode LAN |
+| `KEINODE_ROOT` | `$HOME` | Folder utama Pengelola Berkas |
+| `KEINODE_CONFIG_DIR` | `config/` | Folder akun dan pengaturan |
+| `KEINODE_DATA_DIR` | `data/` | Folder data runtime |

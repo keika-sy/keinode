@@ -3869,7 +3869,8 @@ async function main() {
       const html266 = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
       const app266 = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
       const css266 = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8');
-      const readme266 = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
+      const readme266 = fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf8')
+        + fs.readFileSync(path.join(__dirname, '..', 'docs', 'fitur.md'), 'utf8');
       check('v0.26.6: status tunnel stopping berlabel Menghentikan + Start/Stop nonaktif + badge berdenyut',
         app266.includes("stopping: 'Menghentikan…'")
         && app266.includes("s.status === 'stopping'")
