@@ -4004,6 +4004,19 @@ async function main() {
         && fs.readFileSync(path.join(__dirname, '..', 'lib', 'terminal.js'), 'utf8').includes('ws.send(terminalBanner())'));
     }
 
+    // --- Demo statis GitHub Pages: mock + skrip build ada dan konsisten ---
+    {
+      const mock = fs.readFileSync(path.join(__dirname, '..', 'demo', 'mock.js'), 'utf8');
+      const buildDemo = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'build-demo.js'), 'utf8');
+      check('demo: mock API + terminal palsu + label DEMO, build menyuntikkan mock sebelum app.js',
+        mock.includes("'/api/setup/status'")
+        && mock.includes('Mode demo — perubahan tidak disimpan')
+        && mock.includes('window.WebSocket = FakeWebSocket')
+        && mock.includes('DEMO — data contoh')
+        && buildDemo.includes("'<script src=\"mock.js\"></script>\\n<script src=\"app.js\"></script>'")
+        && buildDemo.includes("'.nojekyll'"));
+    }
+
     // --- v0.26.4: smoke test tidak pernah mengirim notifikasi asli ---
     // Stub termux-notification di depan PATH mencatat semua panggilan dari
     // server tes (termasuk backup fixture bkpsrv/konsol/luar di atas).
