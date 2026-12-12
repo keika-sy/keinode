@@ -99,8 +99,7 @@ dari pengelola berkas. Model lengkapnya: [docs/keamanan.md](docs/keamanan.md)
 
 ---
 
-<sub>KeiNode v0.27.6 · 577 pemeriksaan smoke test lolos · sedang disiapkan
-untuk rilis publik. Filebrowser sudah terbukti di perangkat nyata;
+<sub>KeiNode v0.27.6 · 577 pemeriksaan smoke test lolos · rilis publik pertama. Filebrowser sudah terbukti di perangkat nyata;
 Syncthing dan Nextcloud belum dibuktikan ujung-ke-ujung.</sub>
 
 ## Pengembangan
