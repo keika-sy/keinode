@@ -389,7 +389,7 @@ const GUIDE_TOPICS = {
       'Atur masa berlaku dan batas unduhannya.',
       'Ketuk Buat Link, lalu salin linknya atau tunjukkan kode QR-nya untuk dipindai penerima.',
     ]],
-    ['Halaman unduh dan kode QR', 'p', 'Pembuka link melihat halaman unduh berisi nama berkas, ukuran, masa berlaku, dan sisa kuota — tidak ada info lain. Kuota baru terpakai saat tombol Unduh diketuk, jadi membuka halamannya saja tidak membakar kuota. Kode QR dibuat lokal di KeiNode dari alamat yang sedang kamu pakai membuka panel; bila kamu membuka panel lewat localhost, QR-nya juga menunjuk localhost dan tidak berguna untuk HP lain — buka panel lewat alamat LAN atau tunnel dulu.'], 
+    ['Halaman unduh dan kode QR', 'p', 'Pembuka link melihat halaman unduh berisi nama berkas, ukuran, masa berlaku, dan sisa kuota — tidak ada info lain. Kuota baru terpakai saat tombol Unduh diketuk, jadi membuka halamannya saja tidak membakar kuota. Kode QR dibuat lokal di KeiNode dari alamat yang sedang kamu pakai membuka panel; bila kamu membuka panel lewat localhost, QR-nya juga menunjuk localhost dan tidak berguna untuk HP lain — buka panel lewat alamat LAN atau tunnel dulu.'],
     ['Penerima tidak bisa membuka?', 'p', 'Link menunjuk ke KeiNode di HP ini, jadi penerima harus bisa menjangkaunya: satu WiFi dengan Mode LAN aktif, atau Tunnel sedang menyala. Dari internet tanpa tunnel, link tidak akan terbuka.'],
     ['Link mati sendiri', 'p', 'Masa berlaku habis, kuota unduhan tercapai, atau link sudah kamu cabut — ketiganya membuat link berhenti bekerja. Buat link baru bila masih dibutuhkan.'],
   ] },
