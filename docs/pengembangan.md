@@ -17,4 +17,4 @@ Konvensi project:
 
 ## Kontribusi
 
-KeiNode sedang disiapkan untuk rilis publik. Laporan bug dan usulan fitur dicatat lewat issue di repo; perubahan kode mengikuti konvensi di atas — nol dependensi, kode terbaca, label jujur, dan penjaga smoke test untuk setiap perubahan perilaku.
+KeiNode sudah rilis publik sejak v0.27.6. Laporan bug dan usulan fitur dicatat lewat issue di repo; perubahan kode mengikuti konvensi di atas — nol dependensi, kode terbaca, label jujur, dan penjaga smoke test untuk setiap perubahan perilaku.
