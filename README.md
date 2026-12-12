@@ -4,7 +4,7 @@
 
 **Mini-server pribadi untuk HP Android — ubah ponselmu jadi personal cloud kecil, langsung dari Termux.**
 
-[![Version](https://img.shields.io/badge/version-0.27.0-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
+[![Version](https://img.shields.io/badge/version-0.27.1-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
 [![License](https://img.shields.io/badge/license-MIT-FF90E8?style=for-the-badge&labelColor=17140f)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-built--in_only-339933?style=for-the-badge&labelColor=17140f&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-00C2A8?style=for-the-badge&labelColor=17140f)](package.json)
@@ -52,8 +52,16 @@ Server yang bisa menjalankan perintah, membaca berkas, dan membuka akses jaringa
 ## Changelog
 
 <details>
-<summary><b>Riwayat versi lengkap (v0.1.0 – v0.27.0)</b> — klik untuk membuka</summary>
+<summary><b>Riwayat versi lengkap (v0.1.0 – v0.27.1)</b> — klik untuk membuka</summary>
 
+
+### v0.27.1
+
+Scroll terminal tidak lagi mengubah font (laporan pemilik: "Padahal gak di cubit tapi kalau lagi di scroll terminal nya malah membesar dan mengecil"):
+
+- **Akar masalah** — akhir sentuhan (`pointerup`/`pointercancel`) hanya didengar di `#termScreens`. Jari yang terangkat di luar area terminal tidak pernah tercatat selesai, jadi pointer basi tertinggal; sentuhan scroll berikutnya terbaca sebagai jari kedua dan gerakan scroll mengubah jarak ke pointer basi itu.
+- **Perbaikan berlapis** — akhir pointer didengar di `window`; semua pointer dibuang saat jendela blur, menu konteks, atau tab tersembunyi; sentuhan baru saat dua pointer tercatat memulai bersih; cubit baru aktif sesudah jarak jari berubah >14px dan >8% (titik awal di-rebase supaya font tidak melompat). Geser satu jari tidak pernah mengubah font.
+- **Zoom Ctrl + roda mouse dihapus** — pemilik hanya meminta cubit; roda mouse tidak boleh ikut mengubah font saat scroll. Smoke test: 575 pemeriksaan (574 sebelumnya + 1 penjaga cubit palsu v0.27.1).
 
 ### v0.27.0
 
@@ -827,7 +835,8 @@ Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lal
 - [x] **v0.26.7** — Log + Terminal ringkas: ? sebaris tab Log, keybar terminal 3 baris berkelompok, aksi ikon, layar dapat ruang maksimal
 - [x] **v0.26.8** — tombol terminal satu rel geser menyamping (khusus + aksi), Hubungkan/Putuskan tetap terlihat, layar dapat ruang ekstra
 - [x] **v0.26.9** — mask fade rel terminal dihapus (noda putih), padding rel cukup untuk bayangan tombol
-- [x] **v0.27.0** — cubit dua jari di terminal mengubah ukuran font (jalur A−/A+, tersimpan, semua tab); Ctrl+roda mouse di desktop
+- [x] **v0.27.1** — scroll satu jari tidak lagi mengubah font terminal (pointer basi dibersihkan, ambang aktivasi cubit, zoom roda mouse dihapus)
+- [x] **v0.27.0** — cubit dua jari di terminal mengubah ukuran font (jalur A−/A+, tersimpan, semua tab)
 
 ### Berikutnya
 

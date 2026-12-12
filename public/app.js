@@ -3176,8 +3176,19 @@ $('termFontDown').onclick = () => setTermFont(termFontSize - 1);
 (function initTermPinchZoom() {
   const screens = $('termScreens');
   if (!screens) return;
+  // v0.27.1: cubit palsu saat scroll (laporan pemilik). Akarnya:
+  // pointerup/pointercancel dulu hanya didengar di #termScreens —
+  // jari yang terangkat di luar area terminal (di atas rel tombol,
+  // dock, atau sesudah browser mengambil alih scroll) tidak pernah
+  // tercatat selesai, jadi pointer basi itu tertinggal di map.
+  // Sentuhan scroll berikutnya lalu terbaca sebagai "jari kedua"
+  // dan gerakan scroll mengubah jarak ke pointer basi = font
+  // membesar/mengecil padahal tidak dicubit. Perbaikannya berlapis:
+  // akhir pointer didengar di window, semua pointer dibuang saat
+  // blur/menu konteks/tab tersembunyi, dan cubit baru aktif
+  // sesudah jarak jari berubah cukup jauh (ambang di bawah).
   const pointers = new Map(); // pointerId -> {x, y} (sentuhan saja)
-  let pinch = null; // {startDist, startFont}
+  let pinch = null; // {startDist, startFont, active}
   let rafPending = false;
   let pendingFont = null;
   const dist = () => {
@@ -3189,11 +3200,15 @@ $('termFontDown').onclick = () => setTermFont(termFontSize - 1);
     if (pendingFont !== null && pendingFont !== termFontSize) setTermFont(pendingFont);
     pendingFont = null;
   };
+  const clearAll = () => { pointers.clear(); pinch = null; pendingFont = null; };
   screens.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch') return;
+    // Dua pointer sudah tercatat tapi ada sentuhan baru: yang lama
+    // pasti basi (akhirnya terlewat) — mulai bersih dari sentuhan ini.
+    if (pointers.size >= 2) clearAll();
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 2) {
-      pinch = { startDist: dist(), startFont: termFontSize };
+      pinch = { startDist: dist(), startFont: termFontSize, active: false };
       // Cubit bukan seleksi teks: buang seleksi yang mungkin mulai
       // terbentuk dari jari pertama.
       const t = activeTermTab();
@@ -3202,8 +3217,19 @@ $('termFontDown').onclick = () => setTermFont(termFontSize - 1);
   });
   screens.addEventListener('pointermove', (e) => {
     if (!pointers.has(e.pointerId)) return;
+    if (e.buttons === 0) { clearAll(); return; } // pointer sudah lepas
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (!pinch || pointers.size !== 2 || pinch.startDist <= 0) return;
+    const d = dist();
+    if (!pinch.active) {
+      // Ambang aktivasi: sentuhan kedua yang tidak sengaja (telapak,
+      // jari penopang saat scroll) tidak mengubah font sebelum jarak
+      // jari benar-benar berubah >14px dan >8%. Saat aktif, titik
+      // awal di-rebase supaya font tidak melompat.
+      if (Math.abs(d - pinch.startDist) <= 14 || Math.abs(d / pinch.startDist - 1) <= 0.08) return;
+      pinch = { startDist: d, startFont: termFontSize, active: true };
+      return;
+    }
     e.preventDefault();
     const target = Math.max(10, Math.min(20, Math.round(pinch.startFont * (dist() / pinch.startDist))));
     if (target === termFontSize && pendingFont === null) return;
@@ -3214,25 +3240,20 @@ $('termFontDown').onclick = () => setTermFont(termFontSize - 1);
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
   };
-  screens.addEventListener('pointerup', endPointer);
-  screens.addEventListener('pointercancel', endPointer);
+  // Akhir pointer di window (bukan hanya #termScreens): jari bisa
+  // terangkat di mana pun sesudah scroll/cubit.
+  window.addEventListener('pointerup', endPointer);
+  window.addEventListener('pointercancel', endPointer);
+  window.addEventListener('blur', clearAll);
+  screens.addEventListener('contextmenu', clearAll);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clearAll(); });
   // Safari lama: cegah zoom halaman dari cubit dua jari di terminal.
   screens.addEventListener('touchmove', (e) => {
     if (e.touches.length >= 2) e.preventDefault();
   }, { passive: false });
   screens.addEventListener('gesturestart', (e) => e.preventDefault());
-  // Desktop: Ctrl + roda mouse (termasuk cubit trackpad) mengubah
-  // font, bukan zoom halaman. Delta diakumulasi supaya trackpad
-  // yang mengirim banyak event kecil tidak melompat terlalu jauh.
-  let wheelAcc = 0;
-  screens.addEventListener('wheel', (e) => {
-    if (!e.ctrlKey) return;
-    e.preventDefault();
-    wheelAcc += -e.deltaY;
-    if (Math.abs(wheelAcc) < 40) return;
-    setTermFont(termFontSize + (wheelAcc > 0 ? 1 : -1));
-    wheelAcc = 0;
-  }, { passive: false });
+  // v0.27.1: zoom Ctrl + roda mouse dihapus — pemilik hanya meminta
+  // cubit, dan roda mouse tidak boleh ikut mengubah font saat scroll.
 })();
 
 async function copyTextFallback(text) {
