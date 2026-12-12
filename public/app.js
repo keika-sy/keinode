@@ -2909,10 +2909,15 @@ let termSeq = 0;
 let ctrlArmed = false;  // sticky Ctrl: input berikutnya diubah jadi karakter kontrol
 let altArmed = false;   // sticky Alt: input berikutnya didahului ESC
 
+// v0.27.2: batas bawah font terminal 5 (permintaan pemilik:
+// "Sampe 5 bisa?") — satu konstanta untuk cubit, A−/A+, dan
+// validasi localStorage supaya rentangnya tidak pernah drift.
+const TERM_FONT_MIN = 5;
+const TERM_FONT_MAX = 20;
 let termFontSize = 13;
 try {
   const saved = parseInt(localStorage.getItem('keinode-term-font'), 10);
-  if (Number.isFinite(saved)) termFontSize = Math.max(10, Math.min(20, saved));
+  if (Number.isFinite(saved)) termFontSize = Math.max(TERM_FONT_MIN, Math.min(TERM_FONT_MAX, saved));
 } catch { /* mode privat dsb */ }
 
 function activeTermTab() { return termTabs.find((t) => t.id === activeTermId) || null; }
@@ -3155,7 +3160,7 @@ $('termCtrlC').onclick = () => {
 };
 
 function setTermFont(size) {
-  termFontSize = Math.max(10, Math.min(20, size));
+  termFontSize = Math.max(TERM_FONT_MIN, Math.min(TERM_FONT_MAX, size));
   try { localStorage.setItem('keinode-term-font', String(termFontSize)); } catch { /* abaikan */ }
   // Ukuran font berlaku untuk semua tab; yang tersembunyi di-fit saat
   // diaktifkan lagi.
@@ -3167,7 +3172,7 @@ $('termFontDown').onclick = () => setTermFont(termFontSize - 1);
 
 // v0.27.0: cubit dua jari di layar terminal untuk memperkecil/
 // memperbesar font (permintaan pemilik) — jalur yang sama dengan
-// A−/A+ (rentang 10–20, tersimpan di localStorage, berlaku semua
+// A−/A+ (rentang 5–20, tersimpan di localStorage, berlaku semua
 // tab), berubah langsung selama gestur. CSS touch-action:pan-x
 // pan-y di #termScreens membuat browser tidak mengambil cubit
 // sebagai zoom halaman, sementara geser satu jari tetap scroll
@@ -3231,7 +3236,7 @@ $('termFontDown').onclick = () => setTermFont(termFontSize - 1);
       return;
     }
     e.preventDefault();
-    const target = Math.max(10, Math.min(20, Math.round(pinch.startFont * (dist() / pinch.startDist))));
+    const target = Math.max(TERM_FONT_MIN, Math.min(TERM_FONT_MAX, Math.round(pinch.startFont * (dist() / pinch.startDist))));
     if (target === termFontSize && pendingFont === null) return;
     pendingFont = target;
     if (!rafPending) { rafPending = true; requestAnimationFrame(applyPending); }

@@ -4,7 +4,7 @@
 
 **Mini-server pribadi untuk HP Android — ubah ponselmu jadi personal cloud kecil, langsung dari Termux.**
 
-[![Version](https://img.shields.io/badge/version-0.27.1-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
+[![Version](https://img.shields.io/badge/version-0.27.2-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
 [![License](https://img.shields.io/badge/license-MIT-FF90E8?style=for-the-badge&labelColor=17140f)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-built--in_only-339933?style=for-the-badge&labelColor=17140f&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-00C2A8?style=for-the-badge&labelColor=17140f)](package.json)
@@ -52,8 +52,14 @@ Server yang bisa menjalankan perintah, membaca berkas, dan membuka akses jaringa
 ## Changelog
 
 <details>
-<summary><b>Riwayat versi lengkap (v0.1.0 – v0.27.1)</b> — klik untuk membuka</summary>
+<summary><b>Riwayat versi lengkap (v0.1.0 – v0.27.2)</b> — klik untuk membuka</summary>
 
+
+### v0.27.2
+
+Font terminal bisa sampai 5 (permintaan pemilik: "Sampe 5 bisa?"):
+
+- **Batas bawah 10 → 5** — cubit dua jari, tombol A−/A+, dan validasi `localStorage` memakai konstanta yang sama (`TERM_FONT_MIN`/`TERM_FONT_MAX`), rentang kini 5–20 di semua jalur. Teks Bantuan terminal disesuaikan. Smoke test: 576 pemeriksaan (575 sebelumnya + 1 penjaga rentang font v0.27.2).
 
 ### v0.27.1
 
@@ -516,7 +522,7 @@ Dua pekerjaan: terminal naik kelas ke xterm.js, dan investigasi regresi baterai.
 - **Terminal = xterm.js asli, dibenamkan lokal** (`public/vendor/`) — renderer teks sederhana + pembersih ANSI seadanya (penyebab vim/top/nano/htop tampil berantakan) **dihapus total** dan diganti emulator terminal penuh **xterm.js 5.5.0** (`@xterm/xterm`) + **@xterm/addon-fit 0.10.0**, diunduh dari paket npm dan disimpan sebagai file lokal (`vendor/xterm.min.js`, `vendor/xterm.min.css`, `vendor/addon-fit.min.js`) — **tanpa CDN saat runtime**, sejalan dengan preseden Font Awesome. Atribusi: **xterm.js — MIT License, (c) The xterm.js authors** (https://github.com/xtermjs/xterm.js). Konfigurasi: scrollback 5000 baris, cursor berkedip, skema warna gelap yang tetap sama di kedua tema app, ukuran font bisa diatur (lihat di bawah). Bila file vendor gagal dimuat, area terminal menampilkan pesan error yang jelas ("xterm gagal dimuat…") — bukan kotak kosong.
 - **Resize terminal beneran** — protokol WebSocket diperluas (terdokumentasi di header `lib/terminal.js`): frame text biasa tetap input mentah; frame JSON `{"type":"resize","cols":N,"rows":N}` adalah pesan kontrol. Di mode PTY, server mengubah winsize PTY **sungguhan** lewat penemuan device `/dev/pts/N` dari `/proc` + `stty -F` — terverifikasi end-to-end: setelah resize 111×40, `stty size` di dalam shell melaporkan `40 111` (kernel mengirim SIGWINCH, aplikasi full-screen menggambar ulang dengan benar). Di mode pipe ukuran hanya dicatat (tidak ada tty). Frontend mengirim resize otomatis dari FitAddon: saat tersambung, saat jendela berubah ukuran, saat HP dirotasi, dan saat tab Terminal dibuka. PTY dari `script` lahir 0×0, jadi server juga menerapkan ukuran default 80×24 begitu shell siap.
 - **Bar tombol ekstra untuk HP** — di atas layar terminal: Esc, Tab, **Ctrl & Alt sticky** (ketuk sekali untuk mengaktifkan — tombol menyala pink — lalu ketik hurufnya: a–z menjadi karakter kontrol `\x01`–`\x1a`; input berikutnya juga yang menerapkan, lalu sticky lepas sendiri), panah ↑↓←→ (dengan varian Ctrl+panah `\x1b[1;5*` bila Ctrl sticky aktif), Home, End, PgUp, PgDn, dan simbol `| ~ / - _ : .` yang tidak ada di keyboard HP. Bar membungkus (wrap) di layar sempit, tombol minimum 36px, gaya neobrutalism sama seperti app.
-- **Ukuran font terminal** — tombol A− / A+ (rentang 10–20), tersimpan di `localStorage` `keinode-term-font`, berlaku antar sesi browser.
+- **Ukuran font terminal** — tombol A− / A+ dan cubit dua jari (rentang 5–20), tersimpan di `localStorage` `keinode-term-font`, berlaku antar sesi browser.
 - **Salin & Tempel** — tombol **Salin** menyalin teks yang dipilih di layar terminal (Clipboard API + fallback textarea); tombol **Tempel** membaca clipboard (fallback `prompt()` bila izin ditolak browser) dan mengirimnya lewat `term.paste()` sehingga bracketed-paste aplikasi seperti vim dihormati.
 - **Regresi baterai — ketemu penyebab sisi kodenya** — screenshot v0.7.1 menunjukkan kartu baterai "tidak tersedia di perangkat ini" padahal `termux-battery-status` berhasil di hari yang sama. Bukti dari kode lama (`lib/status.js`): probe baterai **tanpa cache sama sekali** dan timeout hanya **2000ms** — jembatan Termux:API bisa lambat menjawab saat app Termux:API dingin/dibekukan Android, dan setiap timeout sesaat langsung dilaporkan sebagai tidak tersedia. Perbaikan: timeout dilonggarkan ke **3000ms**, hasil **sukses di-cache 30 detik** (dashboard mem-poll tiap 5 detik), hasil **gagal tidak pernah di-cache** (panggilan berikutnya selalu mencoba lagi — kegagalan sesaat tidak menempel), dan **single-flight** (panggilan tumpang tindih berbagi satu probe, bukan men-spawn banyak proses). Bentuk jawaban & alasan jujur (`termux-api-not-installed` / `not-termux` / `unavailable`) tidak berubah.
 - Smoke test diperluas: 100 pemeriksaan (91 lama + 9 baru: shape baterai dua panggilan status berurutan + `getBattery()` dua kali tanpa crash, aset vendor xterm tersaji & direferensikan HTML + renderer lama hilang, resize JSON di WS tidak merusak sesi — echo tetap jalan — dan input mentah diawali `{` non-JSON tetap diteruskan ke shell).
@@ -835,6 +841,7 @@ Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lal
 - [x] **v0.26.7** — Log + Terminal ringkas: ? sebaris tab Log, keybar terminal 3 baris berkelompok, aksi ikon, layar dapat ruang maksimal
 - [x] **v0.26.8** — tombol terminal satu rel geser menyamping (khusus + aksi), Hubungkan/Putuskan tetap terlihat, layar dapat ruang ekstra
 - [x] **v0.26.9** — mask fade rel terminal dihapus (noda putih), padding rel cukup untuk bayangan tombol
+- [x] **v0.27.2** — batas bawah font terminal 5 (cubit + A−/A+, rentang 5–20)
 - [x] **v0.27.1** — scroll satu jari tidak lagi mengubah font terminal (pointer basi dibersihkan, ambang aktivasi cubit, zoom roda mouse dihapus)
 - [x] **v0.27.0** — cubit dua jari di terminal mengubah ukuran font (jalur A−/A+, tersimpan, semua tab)
 
