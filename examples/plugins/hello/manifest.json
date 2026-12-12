@@ -1,0 +1,1 @@
+{"description":"Plugin contoh KeiNode: kartu status di Dashboard, menu, dan rute /api/plugins/hello/status.","main":"index.js","name":"Halo Status","permissions":["card","menu","route","log"],"version":"1.0.0"}

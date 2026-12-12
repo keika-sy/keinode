@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.27.6';
+  var VERSION = '0.31.0';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -73,7 +73,54 @@
     { id: 'nextcloud', name: 'Nextcloud', kind: 'installable', port: 8081, url: 'http://127.0.0.1:8081', homepage: 'https://nextcloud.com', checkPath: '/status.php', status: 'not-installed', description: 'Cloud pribadi untuk berkas, kalender, dan kontak. Pemasangan terpandu 3 tahap dengan PostgreSQL lokal.', warning: 'Membutuhkan RAM sekitar 0,5–1 GB saat berjalan.', install: { kind: 'staged', stages: ['Paket Termux (PHP, PostgreSQL, nginx)', 'Database PostgreSQL', 'Aplikasi Nextcloud'], version: '35.0.3', state: 'idle', stage: null, stageLabel: null, stageStates: { 1: { state: 'idle', error: null, finishedAt: null }, 2: { state: 'idle', error: null, finishedAt: null }, 3: { state: 'idle', error: null, finishedAt: null } }, error: null, installed: false } },
     { id: 'python-fileserver', name: 'Server Berkas (Python)', kind: 'managed', port: 8000, url: 'http://127.0.0.1:8000', homepage: '', checkPath: '/', status: 'stopped', processName: 'app-python-fileserver', reachable: null, description: 'Server berkas sederhana dari Python untuk folder utama KeiNode, hanya di alamat lokal HP ini.' },
   ];
+  var apiTokens = [
+    { id: 'demo-token-1', name: 'skrip-monitor', scope: 'read', prefix: 'kn_demo123…', createdAt: now - 864e5, lastUsedAt: now - 36e5 },
+  ];
+  var alertsState = {
+    webhook: { enabled: false, url: '', allowPrivate: false, events: ['process.down', 'process.up', 'backup.done'], hasSecret: false, lastDelivery: null },
+    telegram: {
+      enabled: false, hasBotToken: false, hasChatId: false,
+      rules: { processDown: true, batteryLow: true, batteryThreshold: 20, diskFull: true, diskThreshold: 90 },
+      cooldownMinutes: 60, lastDelivery: null,
+    },
+    webhookEvents: ['process.down', 'process.up', 'backup.done'],
+    cooldownChoices: [5, 15, 30, 60, 180, 360],
+  };
+  var webdavState = {
+    running: false, enabled: false, lan: false, port: 8083, boundHost: null, boundPort: null,
+    restartRequired: false, root: 'proyekku', rootValid: true, rootError: null,
+    readOnly: true, username: 'dav', hasPassword: true,
+    url: 'http://127.0.0.1:8083/', lanUrl: null, lastError: null, maxUploadBytes: 2147483648,
+  };
+  var demoUsers = [
+    { username: 'tamu', role: 'user', createdAt: iso(now - 864e5),
+      permissions: { dashboard: true, filesRead: true, filesWrite: false, serversView: true, serversControl: false } },
+  ];
+  // QR contoh asli (hasil encoder KeiNode) untuk alamat demo ini.
+  var demoQr = {"version": 3, "size": 29, "mask": 2, "rows": ["11111110000100011011101111111", "10000010000100000110101000001", "10111010100010101010101011101", "10111010110010000110101011101", "10111010101101110111101011101", "10000010100011111100001000001", "11111110101010101010101111111", "00000000101001001010000000000", "10111110011110100101001111100", "11100101010100000111111110001", "11010110000110011010010100000", "10101000100110111000100001010", "10101011110100010100110001100", "01010001100101101111111110001", "00010111000001110100101111100", "01101100111111011000000000010", "01001110101010110111000001100", "11101000110100001111101110101", "10111110110110011100110110100", "10010100011010101001101110010", "10001110000000000100111110111", "00000000100001101110100011111", "11111110010101110111101011100", "10000010111101001001100010001", "10111010110100100100111110110", "10111010111011001010100001111", "10111010100101111001101111110", "10000010000100110000111101010", "11111110110111000100000000100"]};
+  var speedHistory = [
+    { t: now - 1728e5, trigger: 'manual', ok: true, pingMs: 18.4, downloadMbps: 42.6, uploadMbps: 12.3, downBytes: 10000000, upBytes: 5000000, error: null },
+    { t: now - 864e5, trigger: 'schedule', ok: true, pingMs: 21.1, downloadMbps: 38.9, uploadMbps: 11.8, downBytes: 10000000, upBytes: 5000000, error: null },
+    { t: now - 36e5, trigger: 'manual', ok: true, pingMs: 16.7, downloadMbps: 47.2, uploadMbps: 13.5, downBytes: 10000000, upBytes: 5000000, error: null },
+  ];
+  var speedState = { schedule: 'off', schedules: ['off', '6h', '12h', '24h'], running: false,
+    history: speedHistory, estimateBytes: 15000000, downloadBytes: 10000000, uploadBytes: 5000000,
+    maxHistory: 100, endpoint: 'speed.cloudflare.com' };
+  var demoPlugins = [
+    { id: 'hello', name: 'Halo Status', version: '1.0.0',
+      description: 'Plugin contoh KeiNode: kartu status di Dashboard, menu, dan rute /api/plugins/hello/status.',
+      permissions: ['card', 'menu', 'route', 'log'], enabled: true, status: 'active', error: null,
+      cards: 1, menu: [{ label: 'Status plugin contoh', path: 'status' }], routes: ['GET status'],
+      logs: ['plugin contoh dimuat (demo)'] },
+  ];
+  function pluginsState() {
+    return { pluginsDir: 'data/plugins', permissions: ['card', 'menu', 'route', 'log', 'notify'], plugins: demoPlugins };
+  }
   var changelog = [
+    { version: '0.31.0', title: 'Speed test dan plugin', notes: ['Speed test ping/unduh/unggah ke Cloudflare dengan riwayat grafik + jadwal otomatis (sekitar 15 MB kuota per jalan), dan sistem plugin folder-drop di data/plugins — mati sebagai bawaan, khusus pemilik, bukan sandbox.'] },
+    { version: '0.30.0', title: 'Multi-pengguna dan QR link berbagi', notes: ['Pengguna terbatas dengan izin per fitur (Dashboard/Berkas/Panel Server), halaman unduh link berbagi, dan kode QR yang dibuat lokal.'] },
+    { version: '0.29.0', title: 'WebDAV dan konsol query SQL', notes: ['Server WebDAV terkurung hanya-baca sebagai bawaan dan konsol query SQL MariaDB/PostgreSQL/SQLite dengan mode hanya-baca.'] },
+    { version: '0.28.0', title: 'Token API, webhook, peringatan Telegram', notes: ['Token Bearer scope read/control untuk /api/v1/, webhook HMAC, dan peringatan Telegram dengan ambang + cooldown.'] },
     { version: '0.27.6', title: 'Banner terminal smslant', notes: ['Banner ASCII KEINODE hasil persis figlet -f smslant dari Termux.'] },
     { version: '0.27.0', title: 'Cubit untuk zoom terminal', notes: ['Cubit dua jari mengubah ukuran font terminal 5–20.'] },
     { version: '0.26.0', title: 'Tombol Panduan per fitur', notes: ['Tiap kartu fitur punya dialog panduan sendiri.'] },
@@ -110,7 +157,10 @@
   }
 
   var routes = {
-    '/api/setup/status': function () { return { setup: true, authenticated: true, username: 'demo' }; },
+    '/api/setup/status': function () {
+      return { setup: true, authenticated: true, username: 'demo', role: 'owner',
+        permissions: { dashboard: true, filesRead: true, filesWrite: true, serversView: true, serversControl: true } };
+    },
     '/api/status': status,
     '/api/history': history,
     '/api/notes': function () { return notes; },
@@ -150,7 +200,7 @@
     },
     '/api/databases/job': function () { return { kind: null, state: 'idle', error: null, logTail: [] }; },
     '/api/databases/list': function () { return { databases: [] }; },
-    '/api/databases/sqlite': function () { return { files: [], scanned: 6, truncated: false }; },
+    '/api/databases/sqlite': function () { return { files: [{ path: 'proyekku/toko.db', name: 'toko.db', size: 8192, mtime: iso(now - 36e5) }], scanned: 6, truncated: false }; },
     '/api/proxy': function () {
       return {
         running: true, port: 8090, lan: false, enabled: true, boundHost: '127.0.0.1', boundPort: 8090, lastError: null,
@@ -172,11 +222,31 @@
     '/api/system/lan': function () { return { lanMode: false, effectiveHost: '127.0.0.1', restartRequired: false, lanUrl: null }; },
     '/api/system/wakelock': function () { return { state: 'held' }; },
     '/api/auth/sessions': function () {
-      return { sessions: [{ id: 'demo-session', current: true, username: 'demo', createdAt: now - 36e5, lastSeenAt: now, ip: '127.0.0.1', userAgent: navigator.userAgent }] };
+      return { sessions: [{ id: 'demo-session', current: true, username: 'demo', role: 'owner', createdAt: now - 36e5, lastSeenAt: now, ip: '127.0.0.1', userAgent: navigator.userAgent }] };
     },
     '/api/auth/totp': function () { return { enabled: false }; },
     '/api/updates': function () { return { currentVersion: VERSION, changelog: changelog }; },
     '/api/settings/log-rotation': function () { return { logMaxMB: 2, files: 1 }; },
+    '/api/settings/api-tokens': function () { return { tokens: apiTokens, scopes: ['read', 'control'], maxTokens: 20 }; },
+    '/api/settings/alerts': function () { return alertsState; },
+    '/api/settings/webdav': function () { return webdavState; },
+    '/api/settings/users': function () {
+      return { owner: { username: 'demo', role: 'owner',
+        permissions: { dashboard: true, filesRead: true, filesWrite: true, serversView: true, serversControl: true } },
+        users: demoUsers, maxUsers: 20 };
+    },
+    '/api/speedtest': function () { return speedState; },
+    '/api/plugins': function () { return pluginsState(); },
+    '/api/plugins/cards': function () {
+      var hello = demoPlugins[0];
+      if (!hello.enabled) return { cards: [], menu: [] };
+      return { cards: [{ pluginId: 'hello', pluginName: 'Halo Status', title: 'Halo dari plugin',
+        body: 'Plugin contoh aktif di mode demo. Di KeiNode asli kartu ini dirender plugin hello dan teksnya selalu di-escape panel.', error: null }],
+        menu: [{ pluginId: 'hello', pluginName: 'Halo Status', label: 'Status plugin contoh', path: 'status' }] };
+    },
+    '/api/plugins/hello/status': function () {
+      return { ok: true, plugin: 'hello', keinodeVersion: VERSION, activeSeconds: 3600, demo: true };
+    },
     '/api/gallery': function () {
       return {
         roots: [
@@ -254,6 +324,148 @@
     if (path === '/api/updates/check') {
       return { currentVersion: VERSION, changelog: changelog, available: true, updateAvailable: false, latestVersion: VERSION, message: 'KeiNode ini sudah versi terbaru yang dirilis.' };
     }
+    if (path === '/api/settings/api-tokens' && method === 'POST') {
+      var created = {
+        id: 'demo-token-' + Math.random().toString(36).slice(2, 8),
+        name: (body && body.name) || 'token-demo', scope: (body && body.scope) || 'read',
+        prefix: 'kn_demo456…', createdAt: Date.now(), lastUsedAt: null,
+        token: 'kn_demo-token-contoh-tidak-bisa-dipakai',
+      };
+      apiTokens.push({ id: created.id, name: created.name, scope: created.scope, prefix: created.prefix, createdAt: created.createdAt, lastUsedAt: null });
+      return created;
+    }
+    if (path === '/api/settings/api-tokens' && method === 'PUT' && body) {
+      apiTokens.forEach(function (t) { if (t.id === body.id && body.scope) t.scope = body.scope; });
+      return apiTokens.filter(function (t) { return t.id === body.id; })[0] || { ok: true };
+    }
+    if (path === '/api/settings/api-tokens' && method === 'DELETE' && body) {
+      apiTokens = apiTokens.filter(function (t) { return t.id !== body.id; });
+      return { ok: true, revoked: 1 };
+    }
+    if (path === '/api/settings/alerts/webhook' && body) {
+      var firstSecret = !!body.url && !alertsState.webhook.hasSecret;
+      alertsState.webhook.url = body.url || '';
+      alertsState.webhook.enabled = !!body.enabled && !!body.url;
+      alertsState.webhook.allowPrivate = !!body.allowPrivate;
+      if (Array.isArray(body.events)) alertsState.webhook.events = body.events;
+      if (body.url) alertsState.webhook.hasSecret = true;
+      var savedHook = JSON.parse(JSON.stringify(alertsState));
+      if (firstSecret) savedHook.webhookSecret = 'whsec_demo-secret-contoh';
+      return savedHook;
+    }
+    if (path === '/api/settings/alerts/webhook/rotate-secret') {
+      alertsState.webhook.hasSecret = true;
+      var rotated = JSON.parse(JSON.stringify(alertsState));
+      rotated.webhookSecret = 'whsec_demo-secret-baru-contoh';
+      return rotated;
+    }
+    if (path === '/api/settings/alerts/webhook/test') {
+      alertsState.webhook.lastDelivery = { at: Date.now(), ok: true, status: 200, event: 'test', error: null };
+      return { ok: true, status: 200, event: 'test' };
+    }
+    if (path === '/api/settings/alerts/telegram' && body) {
+      if (body.clearBotToken) alertsState.telegram.hasBotToken = false;
+      else if (body.botToken) alertsState.telegram.hasBotToken = true;
+      if (body.clearChatId) alertsState.telegram.hasChatId = false;
+      else if (body.chatId) alertsState.telegram.hasChatId = true;
+      if (body.rules) alertsState.telegram.rules = body.rules;
+      if (body.cooldownMinutes) alertsState.telegram.cooldownMinutes = body.cooldownMinutes;
+      alertsState.telegram.enabled = !!body.enabled;
+      return alertsState;
+    }
+    if (path === '/api/settings/alerts/telegram/test') {
+      alertsState.telegram.lastDelivery = { at: Date.now(), ok: true, status: 200, event: 'test', error: null };
+      return { ok: true, status: 200, event: 'test' };
+    }
+    if (path === '/api/settings/webdav' && body) {
+      if (body.root !== undefined) webdavState.root = body.root;
+      if (body.username) webdavState.username = body.username;
+      if (body.password) webdavState.hasPassword = true;
+      if (body.port) { webdavState.port = body.port; webdavState.url = 'http://127.0.0.1:' + body.port + '/'; }
+      if (body.readOnly !== undefined) webdavState.readOnly = !!body.readOnly;
+      if (body.lan !== undefined) { webdavState.lan = !!body.lan; webdavState.lanUrl = body.lan ? 'http://192.168.1.10:' + webdavState.port + '/' : null; }
+      return webdavState;
+    }
+    if (path === '/api/settings/webdav/start') {
+      webdavState.running = true; webdavState.enabled = true;
+      webdavState.boundHost = webdavState.lan ? '0.0.0.0' : '127.0.0.1';
+      webdavState.boundPort = webdavState.port;
+      return webdavState;
+    }
+    if (path === '/api/settings/webdav/stop') {
+      webdavState.running = false; webdavState.enabled = false;
+      webdavState.boundHost = null; webdavState.boundPort = null;
+      return webdavState;
+    }
+    if (path === '/api/databases/query' && body) {
+      var sqlDemo = String(body.sql || '').trim();
+      var firstDemo = (sqlDemo.match(/^[A-Za-z]+/) || [''])[0].toUpperCase();
+      if (body.readOnly !== false && ['SELECT', 'PRAGMA', 'EXPLAIN', 'WITH'].indexOf(firstDemo) === -1) {
+        return { error: 'Pernyataan ' + firstDemo + ' mengubah data — konsol dalam mode hanya-baca. Buka sakelar tulis dan konfirmasi untuk menjalankannya.' };
+      }
+      if (['SELECT', 'PRAGMA', 'EXPLAIN', 'WITH'].indexOf(firstDemo) !== -1) {
+        return {
+          ok: true, engine: body.engine, target: body.path || body.database, readOnly: body.readOnly !== false,
+          kind: 'read', keyword: firstDemo, columns: ['id', 'nama', 'stok'],
+          rows: [[1, 'Kopi', 12], [2, 'Teh', 30], [3, 'Gula', null]],
+          rowCount: 3, returnedRows: 3, truncated: false, affectedRows: null,
+          message: null, note: null, durationMs: 4,
+        };
+      }
+      return {
+        ok: true, engine: body.engine, target: body.path || body.database, readOnly: false,
+        kind: 'write', keyword: firstDemo, columns: [], rows: [], rowCount: 0, returnedRows: 0,
+        truncated: false, affectedRows: 1, message: '1 baris terpengaruh.', note: null, durationMs: 5,
+      };
+    }
+    if (path === '/api/settings/users' && method === 'POST' && body) {
+      var createdUser = { username: body.username || 'tamu', role: 'user', createdAt: iso(Date.now()),
+        permissions: body.permissions || {} };
+      demoUsers.push(createdUser);
+      return createdUser;
+    }
+    if (path.indexOf('/api/settings/users/') === 0 && method === 'PUT' && body) {
+      var uname = decodeURIComponent(path.slice('/api/settings/users/'.length));
+      var found = null;
+      demoUsers.forEach(function (u) { if (u.username === uname) { if (body.permissions) u.permissions = body.permissions; found = u; } });
+      return found || { ok: true };
+    }
+    if (path.indexOf('/api/settings/users/') === 0 && method === 'DELETE') {
+      var dname = decodeURIComponent(path.slice('/api/settings/users/'.length));
+      demoUsers = demoUsers.filter(function (u) { return u.username !== dname; });
+      return { ok: true };
+    }
+    if (path === '/api/shares' && method === 'POST' && body) {
+      var share = { token: 'demo-share-token', path: body.path || 'catatan.txt', createdAt: iso(Date.now()),
+        expiresAt: body.ttlHours ? iso(Date.now() + body.ttlHours * 36e5) : null,
+        maxDownloads: body.maxDownloads || null, downloads: 0, revoked: false,
+        status: 'aktif', url: '/s/demo-share-token' };
+      shares.unshift(share);
+      return share;
+    }
+    if (path === '/api/speedtest/run') {
+      var entry = { t: Date.now(), trigger: 'manual', ok: true, pingMs: 15.9,
+        downloadMbps: 45 + Math.round(Math.random() * 60) / 10, uploadMbps: 12 + Math.round(Math.random() * 30) / 10,
+        downBytes: 10000000, upBytes: 5000000, error: null };
+      speedHistory.push(entry);
+      var out = JSON.parse(JSON.stringify(speedState)); out.entry = entry;
+      return out;
+    }
+    if (path === '/api/speedtest/schedule' && body) { speedState.schedule = body.schedule || 'off'; return speedState; }
+    if (path === '/api/speedtest/history' && method === 'DELETE') {
+      var cleared = speedHistory.length; speedHistory.length = 0; return { ok: true, cleared: cleared };
+    }
+    if (path === '/api/plugins/rescan') return pluginsState();
+    if (/^\/api\/plugins\/[^/]+\/enable$/.test(path) && body) {
+      demoPlugins.forEach(function (pl) {
+        pl.enabled = !!body.enabled;
+        pl.status = pl.enabled ? 'active' : 'disabled';
+        pl.cards = pl.enabled ? 1 : 0;
+        pl.menu = pl.enabled ? [{ label: 'Status plugin contoh', path: 'status' }] : [];
+        pl.routes = pl.enabled ? ['GET status'] : [];
+      });
+      return { plugin: demoPlugins[0] };
+    }
     if (path === '/api/health/check') return { ok: true, status: 'ok', httpCode: 200, ms: 12 };
     if (path === '/api/proxy/mappings/test') return { ok: true, status: 'ok', httpCode: 200, ms: 9 };
     return { ok: true };
@@ -269,7 +481,9 @@
     var body = null;
     try { body = init && init.body ? JSON.parse(init.body) : null; } catch (e) { /* abaikan */ }
     var data;
-    if (method === 'GET' && routes[u.pathname]) data = routes[u.pathname](u.searchParams);
+    if (method === 'GET' && /^\/api\/shares\/[^/]+\/qr$/.test(u.pathname)) {
+      data = { url: 'https://keika-sy.github.io/keinode/', version: demoQr.version, size: demoQr.size, rows: demoQr.rows };
+    } else if (method === 'GET' && routes[u.pathname]) data = routes[u.pathname](u.searchParams);
     else if (method === 'GET') data = { ok: true };
     else data = mutate(u.pathname, method, body);
     var statusCode = data && data.error ? 404 : 200;

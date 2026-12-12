@@ -791,3 +791,26 @@ body.editor-fullscreen-open{overflow:hidden}
 
 /* v0.26.6: teks dari pengguna tidak meluber di 360px. */
 .card h3,.card h4,#filePreviewName,#shareTarget,.warnbox code{overflow-wrap:anywhere}
+
+/* Konsol query SQL (v0.29.0): tabel hasil dapat digeser menyamping. */
+.query-result-wrap{overflow-x:auto;margin-top:var(--sp-2)}
+.query-result{border-collapse:collapse;min-width:100%;font-size:var(--fs-small)}
+.query-result th,.query-result td{border:2px solid var(--ink);padding:var(--sp-1) var(--sp-2);text-align:left;vertical-align:top;max-width:320px;overflow-wrap:anywhere}
+.query-result th{background:var(--yellow);color:#16130e}
+.query-null{opacity:.6;font-style:italic}
+
+/* Pengguna terbatas + kode QR link berbagi (v0.30.0) */
+.qr-box{display:flex;flex-direction:column;align-items:center;gap:var(--sp-2);margin:var(--sp-3) 0}
+.qr-box svg{width:min(248px,72vw);height:auto;background:#fff;border:2px solid var(--ink);box-shadow:var(--sh-md)}
+.qr-box .muted{text-align:center;word-break:break-all}
+.user-row{border:2px solid var(--ink);box-shadow:var(--sh-sm);padding:var(--sp-3);margin:var(--sp-3) 0;background:var(--card)}
+.user-row h4{margin:0 0 var(--sp-2)}
+.user-perms{display:grid;grid-template-columns:1fr;gap:2px;margin:var(--sp-2) 0}
+@media (min-width:560px){.user-perms{grid-template-columns:1fr 1fr}}
+
+/* Speed test + plugin (v0.31.0) */
+.plugin-row{border:2px solid var(--ink);box-shadow:var(--sh-sm);padding:var(--sp-3);margin:var(--sp-3) 0;background:var(--card)}
+.plugin-row h4{margin:0 0 var(--sp-2);overflow-wrap:anywhere}
+.plugin-card-item{border:2px dashed var(--dashed);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2)}
+.plugin-card-item h4{margin:0 0 var(--sp-1)}
+.plugin-log{white-space:pre-wrap;word-break:break-word}

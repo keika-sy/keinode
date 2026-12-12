@@ -5,3 +5,6 @@ node_modules/
 *.log
 audit-shots/
 config/tunnel.json
+config/api-tokens.json
+config/alerts.json
+config/webdav.json

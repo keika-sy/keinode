@@ -48,7 +48,46 @@ function emptyState(icon, text) {
 }
 
 // ---------- Auth ----------
+// Multi-pengguna (v0.30.0): role + izin efektif dari /api/setup/status.
+// UI menyembunyikan view/tombol terlarang; penegakan sesungguhnya di
+// server (lib/permissions.js), jadi menyembunyikan di sini murni soal
+// kerapian, bukan keamanan.
 let currentUsername = '';
+let currentRole = null;
+let currentPermissions = null;
+const isOwner = () => currentRole === 'owner';
+const hasPerm = (name) => isOwner() || !!(currentPermissions && currentPermissions[name]);
+function viewAllowed(name) {
+  if (isOwner()) return true;
+  if (name === 'dashboard') return hasPerm('dashboard');
+  if (name === 'files') return hasPerm('filesRead');
+  if (name === 'processes') return hasPerm('serversView');
+  if (name === 'bantuan') return true;
+  return false; // terminal, apps, hosting, tunnel, log, settings
+}
+function applyPermissionUi() {
+  document.querySelectorAll('.tab[data-tab]').forEach((x) => x.classList.toggle('hidden', !viewAllowed(x.dataset.tab)));
+  document.querySelectorAll('[data-nav]').forEach((x) => x.classList.toggle('hidden', !viewAllowed(x.dataset.nav)));
+  const hide = (id, cond) => { const el = $(id); if (el) el.classList.toggle('hidden', cond); };
+  hide('quickActionsCard', !isOwner());
+  hide('notesCard', !isOwner());
+  hide('speedtestCard', !isOwner());
+  hide('pluginCard', !isOwner());
+  hide('shareCard', !isOwner());
+  hide('viewGalleryBtn', !isOwner());
+  hide('gitFetchBtn', !isOwner());
+  hide('gitPullBtn', !isOwner());
+  hide('mkdirBtn', !hasPerm('filesWrite'));
+  hide('newFileBtn', !hasPerm('filesWrite'));
+  hide('uploadLabel', !hasPerm('filesWrite'));
+  hide('editorSave', !hasPerm('filesWrite'));
+  hide('starterCard', !isOwner());
+  hide('procFormCard', !isOwner());
+  hide('scheduleCard', !isOwner());
+  hide('consoleInput', !isOwner());
+  hide('consoleSend', !isOwner());
+  hide('consoleClear', !isOwner());
+}
 let authBusy = false;
 async function checkAuth() {
   let s;
@@ -101,13 +140,27 @@ async function checkAuth() {
   $('authView').classList.add('hidden'); $('appView').classList.remove('hidden');
   $('helpBtn').classList.remove('hidden'); $('menuBtn').classList.remove('hidden');
   currentUsername = s.username || '';
-  $('drawerUserName').textContent = s.username || '—';
-  if (!statusLoadedOnce) renderStatusSkeleton();
-  loadStatus(); loadFiles(''); loadProcesses(); loadApps(); loadSites(); loadTemplates();
-  loadHistory(); loadNotes(); loadWakelock(); loadLan(); loadShares(); loadTrash();
-  clearInterval(statusTimer); statusTimer = setInterval(loadStatus, 5000);
+  currentRole = s.role || null;
+  currentPermissions = s.permissions || null;
+  $('drawerUserName').textContent = (s.username || '—') + (isOwner() ? '' : ' · Pengguna terbatas');
+  applyPermissionUi();
+  if (!viewAllowed('dashboard')) {
+    showView(['files', 'processes', 'bantuan'].find((v) => viewAllowed(v)) || 'bantuan');
+  }
+  if (hasPerm('dashboard') && !statusLoadedOnce) renderStatusSkeleton();
+  if (hasPerm('dashboard')) { loadStatus(); loadHistory(); }
+  if (hasPerm('filesRead')) { loadFiles(''); loadTrash(); }
+  if (hasPerm('serversView')) loadProcesses();
+  if (isOwner()) {
+    loadApps(); loadSites(); loadTemplates(); loadNotes();
+    loadWakelock(); loadLan(); loadShares();
+    loadSpeedtest(); loadPluginCards();
+  }
+  clearInterval(statusTimer);
+  if (hasPerm('dashboard')) statusTimer = setInterval(loadStatus, 5000);
   // Riwayat cukup diambil tiap 30 detik (sesuai irama sampler di server).
-  clearInterval(historyTimer); historyTimer = setInterval(loadHistory, 30000);
+  clearInterval(historyTimer);
+  if (hasPerm('dashboard')) historyTimer = setInterval(loadHistory, 30000);
 }
 ['authUser', 'authPass', 'authTotp'].forEach((id) => {
   $(id).addEventListener('keydown', (e) => {
@@ -135,6 +188,9 @@ $('themeToggle').onclick = () => {
 // memuat SEMUA view.
 const MORE_VIEWS = ['apps', 'hosting', 'tunnel', 'log', 'settings', 'bantuan'];
 function showView(name) {
+  if (!viewAllowed(name)) {
+    name = ['dashboard', 'files', 'processes', 'bantuan'].find((v) => viewAllowed(v)) || 'bantuan';
+  }
   document.querySelectorAll('.tabpage').forEach((x) => x.classList.add('hidden'));
   $('tab-' + name).classList.remove('hidden');
   document.querySelectorAll('.tab[data-tab]').forEach((x) => x.classList.toggle('active', x.dataset.tab === name));
@@ -240,6 +296,31 @@ const GUIDE_TOPICS = {
     ['Kenapa ada titik kosong?', 'p', 'Titik kosong berarti sampel pada detik itu tidak terbaca — bukan grafiknya rusak. Sesudah KeiNode baru menyala grafik memang kosong dulu; tunggu beberapa menit sampai sampel terkumpul.'],
     ['Baterai tidak terbaca?', 'p', 'Angka baterai datang dari Termux:API. Kalau kolomnya kosong terus, periksa aplikasi Termux:API terpasang di HP ini.'],
   ] },
+  'speedtest': { title: 'Speed Test Jaringan', help: 'Speed Test', sections: [
+    ['Ping, unduh, unggah ke Cloudflare', 'p', 'Tombol Jalankan Speed Test mengukur ping (median 5 permintaan kosong), kecepatan unduh 10 MB, dan unggah 5 MB ke speed.cloudflare.com dari HP ini. Hasilnya kecepatan jalur HP ke Cloudflare — bukan kecepatan WiFi lokal, dan bukan kecepatan perangkat lain.'],
+    ['Kuota yang terpakai nyata', 'p', 'Satu jalan memakai sekitar 15 MB kuota. Di WiFi tidak masalah; di data seluler itu kuota sungguhan yang terpotong. Jadwal otomatis 6 jam berarti sekitar 60 MB per hari, jadi bawaannya mati dan tidak pernah menyala sendiri.'],
+    ['Membaca grafik dan riwayatnya', 'p', 'Grafik menggambar unduh dan unggah dari riwayat (maksimal 100 entri, tersimpan di HP ini). Jalan yang gagal tetap tercatat dengan alasannya, termasuk hasil sebagian — misalnya ping terbaca tetapi unduh terputus.'],
+    ['Hasilnya kecil atau gagal terus?', 'ul', [
+      'Periksa HP benar-benar tersambung internet dan tidak sedang di VPN yang lambat.',
+      'Ulangi di WiFi yang sama pada jam berbeda — jaringan ramai memang menurunkan hasil.',
+      'Khusus pemilik: pengguna terbatas tidak dapat menjalankan speed test maupun mengubah jadwalnya.',
+    ]],
+  ] },
+  'plugin': { title: 'Plugin', help: 'Speed Test', sections: [
+    ['Plugin itu kode, bukan tema', 'p', 'Plugin adalah folder berisi manifest.json dan index.js di data/plugins/ yang dapat menambah kartu Dashboard, menu, rute /api/plugins/<nama>/…, log, dan notifikasi. Izinnya dinyatakan di manifest: card, menu, route, log, notify. Contoh hello sudah disiapkan dalam keadaan mati — aktifkan untuk melihat kartu statusnya.'],
+    ['Bukan sandbox — baca sebelum mengaktifkan', 'p', 'Kode plugin berjalan di dalam KeiNode dengan hak panel itu sendiri. Izin manifest hanya membatasi API resmi; plugin jahat tetap dapat membaca berkas dan menjalankan perintah di HP ini. Aktifkan hanya plugin yang kodenya sudah kamu baca dan percaya, sama seperti menjalankan skrip dari internet di Terminal.'],
+    ['Memasang plugin baru', 'ol', [
+      'Salin folder plugin ke data/plugins/<nama>/ lewat Terminal (folder data/ tertutup dari Berkas demi keamanan).',
+      'Buka Pengaturan > Plugin, ketuk Pindai Ulang Plugin.',
+      'Baca nama, izin, dan statusnya, lalu ketuk Aktifkan. Plugin baru selalu mati sampai langkah ini.',
+    ]],
+    ['Error, menonaktifkan, dan backup', 'ul', [
+      'Plugin yang error saat dimuat atau saat kartunya/rutenya dipanggil dicatat di log plugin dan tidak menjatuhkan panel.',
+      'Menonaktifkan mencabut kartu, menu, dan rutenya saat itu juga, tetapi kode yang sudah terlanjur jalan baru benar-benar berhenti sesudah KeiNode dijalankan ulang.',
+      'Backup Lengkap ikut memuat kode di data/plugins/ — memulihkan backup berarti memulihkan kode plugin itu juga.',
+      'Tidak ada unggah ZIP plugin dari panel; pemasangan memang lewat folder supaya kamu melihat persis kode yang masuk.',
+    ]],
+  ] },
   'aksi-cepat': { title: 'Aksi Cepat', help: 'Dashboard', sections: [
     ['Tiga tombol, tiga akibat beda', 'ul', [
       'Jalankan ulang KeiNode: panel berhenti lalu menyala lagi, halaman dimuat ulang sendiri. Pakai ini sesudah mengubah pengaturan atau kalau panel terasa macet.',
@@ -306,10 +387,21 @@ const GUIDE_TOPICS = {
     ['Membuat linknya', 'ol', [
       'Ketuk Bagikan pada berkas.',
       'Atur masa berlaku dan batas unduhannya.',
-      'Ketuk Buat Link, salin, kirim ke penerima.',
+      'Ketuk Buat Link, lalu salin linknya atau tunjukkan kode QR-nya untuk dipindai penerima.',
     ]],
+    ['Halaman unduh dan kode QR', 'p', 'Pembuka link melihat halaman unduh berisi nama berkas, ukuran, masa berlaku, dan sisa kuota — tidak ada info lain. Kuota baru terpakai saat tombol Unduh diketuk, jadi membuka halamannya saja tidak membakar kuota. Kode QR dibuat lokal di KeiNode dari alamat yang sedang kamu pakai membuka panel; bila kamu membuka panel lewat localhost, QR-nya juga menunjuk localhost dan tidak berguna untuk HP lain — buka panel lewat alamat LAN atau tunnel dulu.'], 
     ['Penerima tidak bisa membuka?', 'p', 'Link menunjuk ke KeiNode di HP ini, jadi penerima harus bisa menjangkaunya: satu WiFi dengan Mode LAN aktif, atau Tunnel sedang menyala. Dari internet tanpa tunnel, link tidak akan terbuka.'],
     ['Link mati sendiri', 'p', 'Masa berlaku habis, kuota unduhan tercapai, atau link sudah kamu cabut — ketiganya membuat link berhenti bekerja. Buat link baru bila masih dibutuhkan.'],
+  ] },
+  'pengguna': { title: 'Pengguna Terbatas', help: 'Pengguna Terbatas', sections: [
+    ['Akun tamu dengan izin seperlunya', 'p', 'Pengguna terbatas cocok untuk keluarga atau teman yang hanya perlu melihat Dashboard, membaca berkas, atau menyalakan server — tanpa memberi password pemilik. Centang izinnya satu per satu; tanpa centang, ia hanya dapat membuka Bantuan.'],
+    ['Yang tidak pernah bisa mereka buka', 'p', 'Pengaturan, Terminal, token API, backup, WebDAV, SSH, tunnel, hosting, aplikasi, database, log, jadwal, galeri, Papan Tempel, dan membuat link berbagi selalu khusus pemilik. Penegakannya di server: mengetik alamat API-nya manual tetap ditolak.'],
+    ['Mengubah izin atau menghapus', 'ul', [
+      'Simpan Izin (atau reset password) langsung memutuskan sesi pengguna itu; ia masuk lagi dengan izin terbaru.',
+      'Hapus Pengguna langsung memutuskan sesinya dan ia tidak dapat masuk lagi.',
+      'Akun pemilik tidak dapat diubah atau dihapus dari daftar ini.',
+    ]],
+    ['2FA dan kunci masuk', 'p', 'Verifikasi dua langkah (TOTP) hanya untuk akun pemilik — pengguna terbatas masuk hanya dengan password, jadi beri password yang kuat. Kunci percobaan masuk yang gagal berlaku untuk semua akun.'],
   ] },
   'git-template': { title: 'Buat dari Git atau Template', help: 'Panel Server', sections: [
     ['Clone repo publik, atau mulai dari template', 'p', 'Dua jalan pintas menuju server baru: ambil proyek jadi dari GitHub, atau mulai dari rangka kosong Node, Python, Go, dan situs statis. Keduanya berakhir di formulir Buat Server yang sudah terisi.'],
@@ -452,6 +544,7 @@ const GUIDE_TOPICS = {
       'Keduanya memakan RAM dan baterai. Stop bila selesai dipakai.',
       'Tidak mau Start: port dipakai proses lain, atau data belum disiapkan.',
       'Backup hanya mengambil dump dari database yang sedang berjalan; memulihkannya manual lewat Terminal.',
+      'Konsol Query SQL di kartu yang sama menjalankan satu pernyataan dengan mode hanya-baca sebagai bawaan (SELECT/PRAGMA/EXPLAIN, hasil maks 200 baris); mode tulis butuh sakelar dibuka + konfirmasi.',
     ]],
   ] },
   'katalog': { title: 'Katalog Aplikasi', help: 'Aplikasi', sections: [
@@ -563,7 +656,7 @@ const GUIDE_TOPICS = {
       'Ekspor JSON: daftar server, jadwal, catatan, pengaturan, dan ringkasan riwayat — tanpa password. Aman dibagikan sebagai contoh konfigurasi.',
       'Backup Lengkap: seluruh data KeiNode, untuk memulihkan panel seperti semula.',
     ]],
-    ['Backup Lengkap berisi secret', 'p', 'Di dalamnya ada hash password, secret 2FA, dan token tunnel. Simpan di tempat pribadi, jangan kirim ke grup atau unggah ke tempat publik.'],
+    ['Backup Lengkap berisi secret', 'p', 'Di dalamnya ada hash password pemilik dan pengguna terbatas, secret 2FA, dan token tunnel. Simpan di tempat pribadi, jangan kirim ke grup atau unggah ke tempat publik.'],
     ['Memulihkan mengganti data saat ini', 'p', 'Pulihkan menimpa data KeiNode yang sekarang; sesudahnya jalankan ulang KeiNode sendiri, lalu masuk lagi. Pastikan berkas backup-nya memang yang kamu maksud.'],
     ['Backup otomatis tetap di HP ini', 'p', 'Backup Otomatis menyimpan tujuh terbaru di HP yang sama. Itu melindungi dari salah hapus, bukan dari HP hilang atau rusak — unduh Backup Lengkap sesekali ke tempat lain.'],
   ] },
@@ -576,6 +669,50 @@ const GUIDE_TOPICS = {
     ]],
     ['Sesi ini tidak bisa dicabut dari daftar', 'p', 'Sengaja, supaya kamu tidak mengunci diri sendiri tanpa sadar. Mau memutus perangkat ini juga? Pakai Keluar semua sesi.'],
     ['Menjalankan ulang memutus semua sesi', 'p', 'Sesi hanya disimpan di memori server. KeiNode berhenti, semua sesi gugur, semua perangkat masuk lagi. Itu juga sebabnya mengganti password dan menjalankan ulang terasa "mengeluarkan" semua orang.'],
+  ] },
+  'api-webhook': { title: 'Token API & Webhook', help: 'Pengaturan & Akun', sections: [
+    ['Skrip lain membaca dan mengendalikan KeiNode', 'p', 'Token API adalah kunci Bearer untuk /api/v1/: GET /api/v1/status dan GET /api/v1/processes untuk scope read, ditambah POST /api/v1/processes/<nama>/start, stop, dan restart untuk scope control. Berkas, terminal, dan pengaturan tidak pernah bisa disentuh token.'],
+    ['Token hanya tampil sekali', 'ol', [
+      'Isi nama yang menjelaskan pemakainya, misalnya skrip-monitor, pilih scope sekecil yang cukup.',
+      'Ketuk Buat Token dan salin tokennya saat itu juga — yang tersimpan hanya hash-nya.',
+      'Token bocor atau tidak dipakai? Cabut dari daftar; scope dan nama bisa diubah tanpa membuat token baru.',
+    ]],
+    ['Webhook: KeiNode yang mengetuk pintumu', 'p', 'Saat proses berhenti, sehat lagi, atau backup selesai, KeiNode mengirim POST JSON ke URL pilihanmu dengan header X-KeiNode-Signature berisi HMAC-SHA256 atas body mentah. Penerima yang memverifikasi tanda tangan itu tahu pengirimnya benar KeiNode ini. Secret-nya tampil sekali saat webhook pertama disimpan atau diganti.'],
+    ['Tujuan lokal harus kamu izinkan sendiri', 'ul', [
+      'Penerima di WiFi yang sama (mis. Home Assistant) butuh centang Izinkan alamat lokal/LAN.',
+      'Alamat metadata cloud selalu ditolak, dan redirect tidak diikuti — pakai URL tujuan akhir.',
+      'Tes Webhook mengirim kejadian test dan hasil pengiriman terakhir tampil di kartu.',
+    ]],
+  ] },
+  'webdav': { title: 'WebDAV', help: 'Pengaturan & Akun', sections: [
+    ['Folder HP dibuka ke klien WebDAV', 'p', 'WebDAV membagikan satu folder di dalam folder utama Berkas ke aplikasi yang mendukung WebDAV — pengelola berkas, aplikasi sinkron, atau komputer di jaringan yang sama — tanpa memasang aplikasi server tambahan.'],
+    ['Menyalakan dengan aman', 'ol', [
+      'Pilih folder root yang memang mau dibagikan, bukan seluruh folder utama bila tidak perlu.',
+      'Buat nama pengguna dan password khusus WebDAV, terpisah dari akun panel.',
+      'Biarkan hanya-baca menyala bila klien cukup membaca/mengunduh.',
+      'Ketuk Start, lalu sambungkan klien ke alamat yang tampil di kartu.',
+    ]],
+    ['LAN berarti HTTP polos', 'p', 'Bawaannya WebDAV hanya mendengarkan 127.0.0.1, jadi hanya aplikasi di HP ini yang dapat menyambung. Mode LAN membuka ke WiFi yang sama, tetapi sambungannya tidak terenkripsi: password dan isi berkas dapat dibaca pihak lain di jaringan. Gunakan password kuat, jangan buka LAN di WiFi publik, dan Stop bila selesai.'],
+    ['Yang tidak pernah terbuka', 'ul', [
+      'Folder config/ dan data/ KeiNode selalu tertutup, termasuk lewat symlink yang menunjuk ke sana.',
+      'Symlink yang kabur dari folder root ditolak.',
+      'Salah password berulang mengunci sementara per alamat klien.',
+      'Port atau LAN yang diganti berlaku sesudah Stop lalu Start; folder, kredensial, dan hanya-baca berlaku langsung.',
+    ]],
+  ] },
+  'telegram': { title: 'Peringatan Telegram', help: 'Pengaturan & Akun', sections: [
+    ['Bot milikmu sendiri yang mengabari', 'p', 'Peringatan Telegram dikirim lewat bot yang kamu buat sendiri di BotFather, bukan bot bersama. Proses berhenti, baterai rendah, dan penyimpanan hampir penuh masuk sebagai pesan ke chat pilihanmu.'],
+    ['Menyiapkan bot dan chat ID', 'ol', [
+      'Buat bot lewat @BotFather dan salin token bot-nya.',
+      'Ajak bot itu bicara sekali (atau masukkan ke grup tujuan) supaya Telegram mengizinkan bot mengirim ke chat itu.',
+      'Isi token bot + chat ID di kartu ini, simpan, lalu ketuk Tes Telegram sampai pesan tes masuk.',
+    ]],
+    ['Ambang dan cooldown anti banjir', 'p', 'Baterai dan penyimpanan diperingatkan saat menyebrangi ambang yang kamu atur, bukan setiap menit selama masih rendah/penuh. Kejadian yang sama juga ditahan cooldown pilihanmu, jadi proses yang berhenti berulang tidak membanjiri chat.'],
+    ['Token tidak pernah ditampilkan lagi', 'ul', [
+      'Sesudah disimpan, token bot dan chat ID tidak dikembalikan ke halaman ini — kolom kosong saat menyimpan berarti memakai nilai tersimpan.',
+      'Tes gagal 401: token bot salah. Chat tidak ditemukan: chat ID salah atau bot belum diajak bicara. 403: bot diblokir atau dikeluarkan dari grup.',
+      'Hapus Token/Chat ID Tersimpan mematikan nilainya; sesudah itu peringatan berhenti sampai diisi lagi.',
+    ]],
   ] },
 };
 function guideBtn(topic) {
@@ -764,6 +901,160 @@ async function loadHistory() {
   } catch (e) { /* sesi habis dsb — abaikan */ }
 }
 
+
+// ---------- Speed test + riwayat jaringan (v0.31.0, khusus pemilik) ----------
+// Satu jalan memakai sekitar 15 MB kuota (unduh 10 MB + unggah 5 MB
+// ke speed.cloudflare.com) — peringatan itu tertulis permanen di
+// kartu, bukan hanya toast sesudah terlanjur jalan.
+let speedRunning = false;
+function fmtMbps(v) { return v == null ? '—' : (Math.round(v * 10) / 10) + ' Mbps'; }
+function renderSpeedtest(d) {
+  const history = d.history || [];
+  const last = history[history.length - 1];
+  $('speedScheduleSel').value = d.schedule || 'off';
+  if (!last) {
+    $('speedLatest').innerHTML = '<p class="muted">Belum pernah dijalankan. Ketuk Jalankan Speed Test untuk pengukuran pertama.</p>';
+  } else if (!last.ok) {
+    $('speedLatest').innerHTML = `<p><span class="badge error">Gagal</span> <span class="muted">${esc(new Date(last.t).toLocaleString('id-ID'))} · ${last.trigger === 'schedule' ? 'terjadwal' : 'manual'}</span></p>`
+      + `<p class="muted">${esc(last.error || 'Speed test gagal')}${last.pingMs != null ? ` Ping terakhir terbaca ${esc(last.pingMs)} ms.` : ''}</p>`;
+  } else {
+    $('speedLatest').innerHTML = `<div class="row"><strong>Ping ${esc(last.pingMs)} ms</strong><strong>Unduh ${esc(fmtMbps(last.downloadMbps))}</strong><strong>Unggah ${esc(fmtMbps(last.uploadMbps))}</strong></div>`
+      + `<p class="muted">Terakhir ${esc(new Date(last.t).toLocaleString('id-ID'))} · ${last.trigger === 'schedule' ? 'terjadwal' : 'manual'} · data terpakai ${esc(fmtBytes((last.downBytes || 0) + (last.upBytes || 0)))}</p>`;
+  }
+  // Grafik dua garis (unduh kuning/focus, unggah pink/active) dari
+  // entri yang berhasil; entri gagal dilewati, bukan digambar nol.
+  const okPts = history.filter((e) => e.ok && e.downloadMbps != null);
+  const svg = $('speedChart');
+  if (okPts.length < 2) {
+    svg.innerHTML = '';
+    $('speedChartMeta').textContent = okPts.length ? 'Satu hasil — grafik butuh minimal dua' : 'Belum ada data';
+  } else {
+    const W = 300, H = 60, PAD = 5;
+    const max = Math.max(...okPts.flatMap((e) => [e.downloadMbps || 0, e.uploadMbps || 0]), 1);
+    const t0 = okPts[0].t, t1 = okPts[okPts.length - 1].t || t0 + 1;
+    const line = (key, color) => {
+      const pts = okPts.filter((e) => e[key] != null).map((e) => {
+        const x = PAD + ((e.t - t0) / Math.max(1, t1 - t0)) * (W - 2 * PAD);
+        const y = H - PAD - (e[key] / max) * (H - 2 * PAD);
+        return x.toFixed(1) + ',' + y.toFixed(1);
+      });
+      return pts.length > 1 ? `<polyline points="${pts.join(' ')}" fill="none" style="stroke:${color}" stroke-width="2" stroke-linejoin="round"/>` : '';
+    };
+    svg.innerHTML = line('downloadMbps', 'var(--focus)') + line('uploadMbps', 'var(--active)');
+    $('speedChartMeta').textContent = `${okPts.length} hasil · tertinggi ${fmtMbps(max)}`;
+  }
+  $('speedHistory').innerHTML = history.slice(-8).reverse().map((e) => e.ok
+    ? `<div class="row"><span>${esc(new Date(e.t).toLocaleString('id-ID'))}</span><span class="muted">${e.trigger === 'schedule' ? 'terjadwal' : 'manual'}</span><strong>${esc(fmtMbps(e.downloadMbps))} ↓ · ${esc(fmtMbps(e.uploadMbps))} ↑ · ${esc(e.pingMs)} ms</strong></div>`
+    : `<div class="row"><span>${esc(new Date(e.t).toLocaleString('id-ID'))}</span><span class="badge error">Gagal</span><span class="muted">${esc(e.error || '')}</span></div>`
+  ).join('');
+  $('speedClearBtn').disabled = !history.length;
+}
+async function loadSpeedtest() {
+  if (!isOwner()) return;
+  try { renderSpeedtest(await api('/api/speedtest')); } catch { /* dicoba lagi saat Dashboard dibuka */ }
+}
+$('speedRunBtn').onclick = async () => {
+  if (speedRunning) return;
+  speedRunning = true;
+  $('speedRunBtn').disabled = true;
+  $('speedMsg').textContent = 'Mengukur ping, unduh 10 MB, lalu unggah 5 MB — jangan tutup halaman ini…';
+  try {
+    const d = await api('/api/speedtest/run', { method: 'POST', body: '{}' });
+    renderSpeedtest(d);
+    $('speedMsg').textContent = d.entry && d.entry.ok
+      ? `Selesai: unduh ${fmtMbps(d.entry.downloadMbps)}, unggah ${fmtMbps(d.entry.uploadMbps)}, ping ${d.entry.pingMs} ms.`
+      : 'Gagal: ' + ((d.entry && d.entry.error) || 'tidak diketahui');
+    if (d.entry && d.entry.ok) toast('Speed test selesai', 'success');
+  } catch (e) { $('speedMsg').textContent = e.message; toast(e.message, 'error'); }
+  finally { speedRunning = false; $('speedRunBtn').disabled = false; }
+};
+$('speedScheduleSel').onchange = async () => {
+  const v = $('speedScheduleSel').value;
+  if (v !== 'off' && !confirm(`Jalankan speed test otomatis tiap ${v.replace('h', ' jam')}? Tiap jalan memakai sekitar 15 MB kuota data, termasuk di data seluler.`)) {
+    loadSpeedtest(); // kembalikan pilihan ke keadaan tersimpan
+    return;
+  }
+  try {
+    renderSpeedtest(await api('/api/speedtest/schedule', { method: 'POST', body: JSON.stringify({ schedule: v }) }));
+    toast(v === 'off' ? 'Jadwal speed test dimatikan' : 'Jadwal speed test disimpan', 'success');
+  } catch (e) { toast(e.message, 'error'); loadSpeedtest(); }
+};
+$('speedClearBtn').onclick = async () => {
+  if (!confirm('Hapus seluruh riwayat speed test? Hasil pengukuran tidak dapat dikembalikan.')) return;
+  try { await api('/api/speedtest/history', { method: 'DELETE' }); loadSpeedtest(); toast('Riwayat speed test dihapus', 'success'); }
+  catch (e) { toast(e.message, 'error'); }
+};
+
+// ---------- Plugin (v0.31.0, khusus pemilik) ----------
+// Kartu/menu plugin dirender sebagai TEKS yang di-escape — plugin
+// tidak pernah menyuntikkan HTML/JS ke panel lewat API resmi. (Kode
+// plugin sendiri tetap berjalan seproses dengan hak panel; itu
+// peringatan trust di kartu Pengaturan, bukan sesuatu yang bisa
+// diselesaikan escaping.)
+async function loadPluginCards() {
+  if (!isOwner()) return;
+  try {
+    const d = await api('/api/plugins/cards');
+    const cards = d.cards || [];
+    const menu = d.menu || [];
+    $('pluginCard').classList.toggle('hidden', !cards.length && !menu.length);
+    $('pluginCards').innerHTML = cards.map((c) => `
+      <div class="plugin-card-item">
+        <h4>${esc(c.title)} <span class="badge">${esc(c.pluginName)}</span></h4>
+        <p class="${c.error ? 'error' : 'muted'}">${esc(c.error || c.body || '')}</p>
+      </div>`).join('');
+    $('pluginMenu').innerHTML = menu.map((m) =>
+      `<button class="btn small" data-plugin-menu="${esc(m.pluginId)}" data-plugin-path="${esc(m.path)}">${esc(m.label)}</button>`).join('');
+    $('pluginMenu').querySelectorAll('[data-plugin-menu]').forEach((b) => b.onclick = async () => {
+      $('pluginMenuOut').textContent = 'Memanggil rute plugin…';
+      try {
+        const r = await api(`/api/plugins/${encodeURIComponent(b.dataset.pluginMenu)}/${b.dataset.pluginPath.split('/').map(encodeURIComponent).join('/')}`);
+        $('pluginMenuOut').textContent = typeof r.text === 'string' ? r.text : JSON.stringify(r);
+      } catch (e) { $('pluginMenuOut').textContent = e.message; }
+    });
+  } catch { /* plugin mati semua / sesi habis — kartu tetap tersembunyi */ }
+}
+const PLUGIN_STATUS_LABEL = { active: 'Aktif', disabled: 'Mati', error: 'Error', invalid: 'Tidak valid' };
+function renderPlugins(d) {
+  const plugins = d.plugins || [];
+  $('pluginList').innerHTML = plugins.map((pl) => `
+    <div class="plugin-row">
+      <h4>${esc(pl.name)} <span class="badge ${pl.status === 'active' ? 'ok' : pl.status === 'error' || pl.status === 'invalid' ? 'error' : 'planned'}">${esc(PLUGIN_STATUS_LABEL[pl.status] || pl.status)}</span>
+      ${pl.version ? `<span class="muted">v${esc(pl.version)}</span>` : ''} <span class="muted">data/plugins/${esc(pl.id)}/</span></h4>
+      ${pl.description ? `<p class="muted">${esc(pl.description)}</p>` : ''}
+      <p class="muted">Izin API resmi: ${pl.permissions.length ? pl.permissions.map((x) => `<span class="badge">${esc(x)}</span>`).join(' ') : 'tidak ada'}${pl.status === 'active' ? ` · ${pl.cards} kartu · ${pl.menu.length} menu · ${pl.routes.length} rute` : ''}</p>
+      ${pl.error ? `<p class="error">${esc(pl.error)}</p>` : ''}
+      <div class="row">
+        ${pl.status === 'invalid'
+          ? '<span class="muted">Perbaiki folder/manifest-nya lewat Terminal, lalu Pindai Ulang.</span>'
+          : `<button class="btn small ${pl.enabled ? '' : 'yellow'}" data-plugin-toggle="${esc(pl.id)}" data-plugin-enabled="${pl.enabled ? '1' : '0'}">${pl.enabled ? 'Nonaktifkan' : 'Aktifkan'}</button>`}
+      </div>
+      ${pl.logs && pl.logs.length ? `<details><summary>Log plugin (${pl.logs.length})</summary><pre class="plugin-log">${esc(pl.logs.join('\n'))}</pre></details>` : ''}
+    </div>`).join('') || emptyState('code', 'Belum ada plugin di data/plugins/. Salin folder plugin lewat Terminal, lalu Pindai Ulang.');
+  $('pluginList').querySelectorAll('[data-plugin-toggle]').forEach((b) => b.onclick = async () => {
+    const enable = b.dataset.pluginEnabled !== '1';
+    if (enable && !confirm('Aktifkan plugin ini? Kodenya akan berjalan di dalam KeiNode dengan hak panel itu sendiri — ini bukan sandbox. Aktifkan hanya bila kamu sudah membaca dan mempercayai kodenya.')) return;
+    b.disabled = true;
+    try {
+      await api(`/api/plugins/${encodeURIComponent(b.dataset.pluginToggle)}/enable`, { method: 'POST', body: JSON.stringify({ enabled: enable }) });
+      toast(enable ? 'Plugin diaktifkan' : 'Plugin dinonaktifkan', 'success');
+      loadPlugins(); loadPluginCards();
+    } catch (e) { toast(e.message, 'error'); b.disabled = false; }
+  });
+}
+async function loadPlugins() {
+  try { renderPlugins(await api('/api/plugins')); } catch { /* dicoba lagi saat Pengaturan dibuka */ }
+}
+$('pluginRescanBtn').onclick = async () => {
+  $('pluginRescanBtn').disabled = true;
+  try {
+    renderPlugins(await api('/api/plugins/rescan', { method: 'POST', body: '{}' }));
+    $('pluginMsg').textContent = 'Folder data/plugins/ dipindai ulang; plugin yang aktif dimuat ulang dari disk.';
+    loadPluginCards();
+  } catch (e) { toast(e.message, 'error'); }
+  finally { $('pluginRescanBtn').disabled = false; }
+};
+
 // ---------- Wake Lock & Mode LAN (Aksi Cepat) ----------
 async function loadWakelock() {
   try {
@@ -936,12 +1227,12 @@ function fileRowHtml(e) {
       <span class="muted">${e.type === 'file' ? fmtBytes(e.size) : ''}</span>
       <span class="fileactions">
         ${e.type === 'file' ? `${kind ? `<button class="btn small" data-act="preview" data-path="${esc(e.path)}" data-size="${e.size == null ? '' : e.size}">${faIcon('eye', 'ic ic-inline')} Pratinjau</button>` : ''}
-        ${canEdit ? `<button class="btn small" data-act="edit" data-path="${esc(e.path)}">${faIcon('pen', 'ic ic-inline')} Edit</button>` : ''}
+        ${canEdit && hasPerm('filesWrite') ? `<button class="btn small" data-act="edit" data-path="${esc(e.path)}">${faIcon('pen', 'ic ic-inline')} Edit</button>` : ''}
         <a class="btn small" href="/api/files/download?path=${encodeURIComponent(e.path)}">${faIcon('download', 'ic ic-inline')} Unduh</a>
-        <button class="btn small" data-act="share" data-path="${esc(e.path)}">${faIcon('link', 'ic ic-inline')} Bagikan</button>` : `<a class="btn small" href="/api/files/zip?path=${encodeURIComponent(e.path)}">${faIcon('file-zipper', 'ic ic-inline')} ZIP</a>`}
-        ${isArchive ? `<button class="btn small" data-act="extract" data-path="${esc(e.path)}">${faIcon('file-zipper', 'ic ic-inline')} Ekstrak</button>` : ''}
-        <button class="btn small" data-act="compress" data-path="${esc(e.path)}">${faIcon('file-zipper', 'ic ic-inline')} Kompres</button>
-        <button class="btn small danger" data-act="del" data-path="${esc(e.path)}">${faIcon('trash', 'ic ic-inline')} Hapus</button>
+        ${isOwner() ? `<button class="btn small" data-act="share" data-path="${esc(e.path)}">${faIcon('link', 'ic ic-inline')} Bagikan</button>` : ''}` : `<a class="btn small" href="/api/files/zip?path=${encodeURIComponent(e.path)}">${faIcon('file-zipper', 'ic ic-inline')} ZIP</a>`}
+        ${isArchive && hasPerm('filesWrite') ? `<button class="btn small" data-act="extract" data-path="${esc(e.path)}">${faIcon('file-zipper', 'ic ic-inline')} Ekstrak</button>` : ''}
+        ${hasPerm('filesWrite') ? `<button class="btn small" data-act="compress" data-path="${esc(e.path)}">${faIcon('file-zipper', 'ic ic-inline')} Kompres</button>
+        <button class="btn small danger" data-act="del" data-path="${esc(e.path)}">${faIcon('trash', 'ic ic-inline')} Hapus</button>` : ''}
       </span>
       </div>
     </div>`;
@@ -1147,14 +1438,14 @@ async function loadTrash() {
         <span class="name">${faIcon(i.isDir ? 'folder' : 'file', i.isDir ? 'ic ic-folder' : 'ic ic-file')} ${esc(i.name)}</span>
         <div class="filemeta">
           <span class="muted">dari /${esc(i.originalPath)} · dihapus ${esc(new Date(i.deletedAt).toLocaleString('id-ID'))} · ${fmtBytes(i.size)}</span>
-          <span class="fileactions">
+          ${hasPerm('filesWrite') ? `<span class="fileactions">
             <button class="btn small" data-trash-restore="${esc(i.id)}">${faIcon('rotate-right', 'ic ic-inline')} Pulihkan</button>
             <button class="btn small danger" data-trash-del="${esc(i.id)}" data-trash-name="${esc(i.name)}">${faIcon('trash', 'ic ic-inline')} Hapus permanen</button>
-          </span>
+          </span>` : ''}
         </div>
       </div>`).join('') || emptyState('trash', 'Tong sampah kosong. Berkas yang dihapus dari Berkas akan muncul di sini.');
     $('trashInfo').textContent = items.length ? items.length + ' isi · ' + fmtBytes(data.totalSize) : '';
-    $('trashEmptyBtn').classList.toggle('hidden', !items.length);
+    $('trashEmptyBtn').classList.toggle('hidden', !items.length || !hasPerm('filesWrite'));
     $('trashList').querySelectorAll('[data-trash-restore]').forEach((b) => b.onclick = async () => {
       try {
         const d = await api('/api/files/trash/restore', { method: 'POST', body: JSON.stringify({ id: b.dataset.trashRestore }) });
@@ -1180,12 +1471,42 @@ $('trashEmptyBtn').onclick = async () => {
     loadTrash();
   } catch (e) { toast(e.message, 'error'); }
 };
+// ---------- Kode QR link berbagi (v0.30.0) ----------
+// Matriks modul datang dari server (encoder lokal lib/qrcode.js);
+// di sini hanya digambar jadi SVG dengan quiet zone 4 modul.
+function qrSvgHtml(qr) {
+  const size = qr.size;
+  let d = '';
+  (qr.rows || []).forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) if (row[x] === '1') d += `M${x} ${y}h1v1h-1z`;
+  });
+  return `<svg viewBox="-4 -4 ${size + 8} ${size + 8}" role="img" aria-label="Kode QR link berbagi">`
+    + `<rect x="-4" y="-4" width="${size + 8}" height="${size + 8}" fill="#ffffff"/>`
+    + `<path d="${d}" fill="#16130e"/></svg>`;
+}
+async function fetchShareQr(token) {
+  return api('/api/shares/' + token + '/qr?origin=' + encodeURIComponent(location.origin));
+}
+async function openQrDialog(token) {
+  try {
+    const qr = await fetchShareQr(token);
+    $('qrDialogBox').innerHTML = qrSvgHtml(qr);
+    $('qrDialogUrl').textContent = qr.url;
+    const dlg = $('qrDialog');
+    if (typeof dlg.showModal === 'function') dlg.showModal();
+    else dlg.classList.remove('hidden');
+  } catch (e) { toast(e.message, 'error'); }
+}
+$('qrClose').onclick = () => { const dlg = $('qrDialog'); if (dlg.close) dlg.close(); };
+
 // ---------- Link Berbagi per berkas (v0.10.0) ----------
 let shareTargetPath = '';
 function openSharePanel(p) {
   shareTargetPath = p;
   $('shareTarget').textContent = p;
   $('shareResult').classList.add('hidden');
+  $('shareQrBox').classList.add('hidden');
+  $('shareQrBox').innerHTML = '';
   $('sharePanel').classList.remove('hidden');
   $('sharePanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
@@ -1205,11 +1526,21 @@ $('shareCreate').onclick = async () => {
       }),
     });
     $('shareUrl').value = location.origin + d.url;
+    $('shareResult').dataset.token = d.token;
     $('shareResult').classList.remove('hidden');
     toast('Link berbagi dibuat', 'success');
+    try {
+      const qr = await fetchShareQr(d.token);
+      $('shareQrBox').innerHTML = qrSvgHtml(qr);
+      $('shareQrBox').classList.remove('hidden');
+    } catch { /* QR gagal tidak menggagalkan linknya; tombol Kode QR mencoba lagi */ }
     loadShares();
   } catch (e) { toast(e.message, 'error'); }
   finally { $('shareCreate').disabled = false; }
+};
+$('shareQrBtn').onclick = () => {
+  const token = $('shareResult').dataset.token;
+  if (token) openQrDialog(token);
 };
 $('shareCopy').onclick = async (e) => {
   const url = $('shareUrl').value;
@@ -1220,6 +1551,7 @@ $('shareCopy').onclick = async (e) => {
 };
 const SHARE_STATUS_LABEL = { aktif: 'Aktif', kedaluwarsa: 'Kedaluwarsa', habis: 'Kuota habis', dicabut: 'Dicabut' };
 async function loadShares() {
+  if (!isOwner()) return;
   try {
     const list = await api('/api/shares');
     $('shareList').innerHTML = (list || []).map((s) => `
@@ -1228,10 +1560,18 @@ async function loadShares() {
         <div class="filemeta">
           <span class="muted">${esc(SHARE_STATUS_LABEL[s.status] || 'Tidak diketahui')} · diunduh ${s.downloads}${s.maxDownloads != null ? ' / ' + s.maxDownloads : ''} · ${s.expiresAt ? 'sampai ' + esc(new Date(s.expiresAt).toLocaleString('id-ID')) : 'tanpa batas waktu'}</span>
           <span class="fileactions">
-            ${s.status === 'aktif' ? `<button class="btn small danger" data-revoke="${esc(s.token)}">${faIcon('xmark', 'ic ic-inline')} Cabut</button>` : ''}
+            ${s.status === 'aktif' ? `<button class="btn small" data-share-copy="${esc(s.token)}">${faIcon('copy', 'ic ic-inline')} Salin</button>
+            <button class="btn small" data-share-qr="${esc(s.token)}">Kode QR</button>
+            <button class="btn small danger" data-revoke="${esc(s.token)}">${faIcon('xmark', 'ic ic-inline')} Cabut</button>` : ''}
           </span>
         </div>
       </div>`).join('') || emptyState('link', 'Belum ada link berbagi. Pakai tombol Bagikan pada berkas untuk membuat yang pertama.');
+    $('shareList').querySelectorAll('[data-share-qr]').forEach((b) => b.onclick = () => openQrDialog(b.dataset.shareQr));
+    $('shareList').querySelectorAll('[data-share-copy]').forEach((b) => b.onclick = async () => {
+      const url = location.origin + '/s/' + b.dataset.shareCopy;
+      try { await navigator.clipboard.writeText(url); } catch { await copyTextFallback(url); }
+      toast('Alamat link tersalin', 'success');
+    });
     $('shareList').querySelectorAll('[data-revoke]').forEach((b) => b.onclick = async () => {
       if (!confirm('Cabut link berbagi ini? Link langsung berhenti bekerja.')) return;
       try { await api('/api/shares/' + b.dataset.revoke, { method: 'DELETE' }); toast('Link dicabut', 'success'); loadShares(); }
@@ -2399,16 +2739,16 @@ async function loadProcesses() {
   anyInstallingRendered = list.some((pr) => pr.installing);
   $('procList').innerHTML = list.map((pr) => `
     <div class="card"><div class="row"><strong>${esc(pr.name)}</strong> <span class="badge ${esc(pr.status)}">${esc(PROCESS_STATUS_LABEL[pr.status] || 'Tidak diketahui')}${pr.pid ? ' · pid ' + pr.pid : ''}</span>${pr.installing ? ' <span class="badge installing">Memasang…</span>' : ''}${pr.autostart ? ' <span class="badge flag">Autostart</span>' : ''}${pr.watchdog ? ' <span class="badge flag">Watchdog</span>' : ''}${pr.memLimitMB > 0 ? ` <span class="badge flag">Batas RAM lunak ${pr.memLimitMB} MB${pr.limitAction === 'restart' ? ' · jalankan ulang' : ''}</span>` : ''}${pr.restartCount ? ` <span class="badge">Dijalankan ulang ${pr.restartCount}×</span>` : ''}${healthBadgeHtml(pr.health, pr.status === 'running')}</div>
-    <div class="muted proc-meta">${esc(pr.command.join(' '))} · folder: ${esc(pr.cwd)} · ${faIcon('hard-drive', 'ic ic-inline')} Penyimpanan: ${pr.diskMB == null ? (pr.diskPartial ? '— (terlalu banyak berkas)' : '—') : pr.diskMB + ' MB'}${pr.installCommand ? ` · perintah pasang: ${esc(pr.installCommand.join(' '))}` : ''}${pr.envKeys && pr.envKeys.length ? ` · variabel: ${esc(pr.envKeys.join(', '))}` : ''}${pr.lastExit ? ` · terakhir berhenti (kode ${pr.lastExit.code == null ? 'tidak diketahui' : pr.lastExit.code}${pr.lastExit.signal ? ', sinyal ' + esc(pr.lastExit.signal) : ''})` : ''}</div>
+    <div class="muted proc-meta">${pr.command ? esc(pr.command.join(' ')) + ' · folder: ' + esc(pr.cwd) + ' · ' : ''} ${faIcon('hard-drive', 'ic ic-inline')} Penyimpanan: ${pr.diskMB == null ? (pr.diskPartial ? '— (terlalu banyak berkas)' : '—') : pr.diskMB + ' MB'}${pr.installCommand ? ` · perintah pasang: ${esc(pr.installCommand.join(' '))}` : ''}${pr.envKeys && pr.envKeys.length ? ` · variabel: ${esc(pr.envKeys.join(', '))}` : ''}${pr.lastExit ? ` · terakhir berhenti (kode ${pr.lastExit.code == null ? 'tidak diketahui' : pr.lastExit.code}${pr.lastExit.signal ? ', sinyal ' + esc(pr.lastExit.signal) : ''})` : ''}</div>
     ${procStatsHtml(pr)}
     ${healthLineHtml(pr.health, pr.status === 'running')}
     <div class="act-main">
-      <button class="btn small yellow" data-act="start" data-name="${esc(pr.name)}" ${pr.installing || pr.status === 'running' ? 'disabled' : ''}>${faIcon('play', 'ic ic-inline')} Start</button>
+      ${hasPerm('serversControl') ? `<button class="btn small yellow" data-act="start" data-name="${esc(pr.name)}" ${pr.installing || pr.status === 'running' ? 'disabled' : ''}>${faIcon('play', 'ic ic-inline')} Start</button>
       <button class="btn small" data-act="stop" data-name="${esc(pr.name)}" ${pr.status === 'running' ? '' : 'disabled'}>${faIcon('stop', 'ic ic-inline')} Stop</button>
-      <button class="btn small" data-act="restart" data-name="${esc(pr.name)}" ${pr.status === 'running' ? '' : 'disabled'}>${faIcon('rotate-right', 'ic ic-inline')} Restart</button>
+      <button class="btn small" data-act="restart" data-name="${esc(pr.name)}" ${pr.status === 'running' ? '' : 'disabled'}>${faIcon('rotate-right', 'ic ic-inline')} Restart</button>` : ''}
       <button class="btn small" data-act="logs" data-name="${esc(pr.name)}">${faIcon('terminal', 'ic ic-inline')} Konsol</button>
     </div>
-    <div class="act-sub">
+    ${isOwner() ? `<div class="act-sub">
       ${pr.installCommand ? `<button class="btn small" data-act="install" data-name="${esc(pr.name)}" ${pr.installing || pr.status === 'running' ? 'disabled' : ''}>${faIcon('download', 'ic ic-inline')} Pasang</button>` : ''}
       <button class="btn small" data-act="backup" data-name="${esc(pr.name)}">${faIcon('file-zipper', 'ic ic-inline')} Backup</button>
       <button class="btn small" data-act="edit" data-name="${esc(pr.name)}">${faIcon('pen', 'ic ic-inline')} Edit</button>
@@ -2418,8 +2758,8 @@ async function loadProcesses() {
       <button class="btn small${pr.autostart ? ' active' : ''}" data-act="autostart" data-name="${esc(pr.name)}" data-on="${pr.autostart ? '1' : ''}">${pr.autostart ? 'Autostart: Aktif' : 'Autostart: Mati'}</button>
       <button class="btn small${pr.watchdog ? ' active' : ''}" data-act="watchdog" data-name="${esc(pr.name)}" data-on="${pr.watchdog ? '1' : ''}">${pr.watchdog ? 'Watchdog: Aktif' : 'Watchdog: Mati'}</button>
     </div>
-    ${pr.health ? `<div class="act-sub"><button class="btn small" data-act="health" data-name="${esc(pr.name)}" ${pr.status === 'running' ? '' : 'disabled'}>${faIcon('gauge-high', 'ic ic-inline')} Cek sekarang</button></div>` : ''}
-    </div>`).join('') || '<div class="card">' + emptyState('server', 'Belum ada server terdaftar. Buat server lewat formulir di atas.') + '</div>';
+    ${pr.health ? `<div class="act-sub"><button class="btn small" data-act="health" data-name="${esc(pr.name)}" ${pr.status === 'running' ? '' : 'disabled'}>${faIcon('gauge-high', 'ic ic-inline')} Cek sekarang</button></div>` : ''}` : ''}
+    </div>`).join('') || '<div class="card">' + emptyState('server', isOwner() ? 'Belum ada server terdaftar. Buat server lewat formulir di atas.' : 'Belum ada server terdaftar.') + '</div>';
   $('procList').querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
     const name = b.dataset.name;
     try {
@@ -2443,7 +2783,7 @@ async function loadProcesses() {
     loadProcesses();
   });
   loadIncidents();
-  loadSchedules();
+  if (isOwner()) loadSchedules();
 }
 // ---------- Backup tersimpan per server (v0.14.0) ----------
 // POST /backup kini MENYIMPAN zip di server (retensi 5); panel ini
@@ -3950,6 +4290,7 @@ async function loadDatabases() {
     box.innerHTML = '<p class="muted">Status database tidak termuat. Ketuk Muat Ulang Status di atas untuk mencoba lagi.</p>';
   }
   loadSqlite();
+  if (!queryTargetsLoaded) { queryTargetsLoaded = true; loadQueryTargets(); }
 }
 async function loadSqlite() {
   const box = $('sqliteList');
@@ -3989,6 +4330,174 @@ $('sqliteCreate').onclick = async () => {
     loadSqlite();
   } catch (e) { toast(e.message, 'error'); }
 };
+
+
+// ---------- Konsol Query SQL (v0.29.0) ----------
+let queryTargetsLoaded = false;
+function queryTargetHint() {
+  const engine = $('queryEngine').value;
+  $('queryTargetLabel').textContent = engine === 'sqlite' ? 'Berkas SQLite' : 'Nama database';
+  $('queryTarget').placeholder = engine === 'sqlite' ? 'Contoh: proyekku/toko.db' : 'Contoh: toko';
+}
+async function loadQueryTargets() {
+  queryTargetHint();
+  const engine = $('queryEngine').value;
+  const list = $('queryTargetList');
+  list.innerHTML = '';
+  try {
+    if (engine === 'sqlite') {
+      const d = await api('/api/databases/sqlite');
+      list.innerHTML = (d.files || []).map((f) => `<option value="${esc(f.path)}"></option>`).join('');
+    } else {
+      const d = await api('/api/databases/list?engine=' + encodeURIComponent(engine));
+      list.innerHTML = (d.databases || []).filter((x) => !x.system)
+        .map((x) => `<option value="${esc(x.name)}"></option>`).join('');
+    }
+  } catch { /* mesin mati/belum siap: kolom tetap bisa diisi manual, error jujur saat query dijalankan */ }
+}
+$('queryEngine').onchange = loadQueryTargets;
+$('queryReadOnly').onchange = () => {
+  const box = $('queryReadOnly');
+  if (!box.checked) {
+    const ok = confirm('Buka mode tulis konsol query? Pernyataan INSERT/UPDATE/DELETE/DROP akan benar-benar mengubah database dan tidak dapat dibatalkan dari sini.');
+    if (!ok) { box.checked = true; return; }
+  }
+  $('queryWriteWarn').classList.toggle('hidden', box.checked);
+};
+$('queryRun').onclick = async () => {
+  const engine = $('queryEngine').value;
+  const target = $('queryTarget').value.trim();
+  const sql = $('querySql').value.trim();
+  const readOnly = $('queryReadOnly').checked;
+  const out = $('queryResult');
+  if (!target) { toast(engine === 'sqlite' ? 'Lokasi berkas SQLite wajib diisi' : 'Nama database wajib diisi', 'error'); return; }
+  if (!sql) { toast('SQL kosong — tulis satu pernyataan dulu', 'error'); return; }
+  const body = { engine, sql, readOnly };
+  if (engine === 'sqlite') body.path = target; else body.database = target;
+  // Konfirmasi kedua khusus pernyataan tulis: kata pertama bukan
+  // SELECT/PRAGMA/EXPLAIN murni dianggap berpotensi mengubah data.
+  const firstWord = (sql.replace(/^\(+/, '').match(/^[A-Za-z]+/) || [''])[0].toUpperCase();
+  if (!readOnly && !['SELECT', 'PRAGMA', 'EXPLAIN', 'WITH'].includes(firstWord)) {
+    if (!confirm(`Jalankan pernyataan ${firstWord || 'tulis'} ini ke ${target}? Perubahan tidak dapat dibatalkan dari konsol.`)) return;
+    body.confirmWrite = true;
+  }
+  const btn = $('queryRun');
+  btn.disabled = true;
+  out.innerHTML = '<p class="muted">Menjalankan query…</p>';
+  try {
+    const d = await api('/api/databases/query', { method: 'POST', body: JSON.stringify(body) });
+    const meta = `${esc(d.keyword)} · ${d.readOnly ? 'hanya-baca' : 'tulis'} · ${d.durationMs} ms`
+      + (d.columns.length ? ` · menampilkan ${d.returnedRows} dari ${d.rowCount} baris terbaca` : '');
+    let html = `<p class="muted">${meta}</p>`;
+    if (d.message) html += `<p>${esc(d.message)}</p>`;
+    if (d.note) html += `<p class="muted">${faIcon('triangle-exclamation', 'ic ic-inline')} ${esc(d.note)}</p>`;
+    if (d.columns.length) {
+      html += '<div class="query-result-wrap"><table class="query-result"><thead><tr>'
+        + d.columns.map((c) => `<th>${esc(c)}</th>`).join('')
+        + '</tr></thead><tbody>'
+        + (d.rows.length
+          ? d.rows.map((row) => '<tr>' + row.map((cell) => (cell === null
+            ? '<td class="query-null">NULL</td>'
+            : `<td>${esc(String(cell))}</td>`)).join('') + '</tr>').join('')
+          : `<tr><td colspan="${d.columns.length}" class="muted">0 baris.</td></tr>`)
+        + '</tbody></table></div>';
+    } else if (!d.message) {
+      html += '<p class="muted">Tidak ada baris hasil.</p>';
+    }
+    out.innerHTML = html;
+  } catch (e) {
+    out.innerHTML = `<p class="error">${esc(e.message)}</p>`;
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+// ---------- WebDAV (v0.29.0, Pengaturan) ----------
+let webdavLoaded = false;
+function renderWebdav(d) {
+  const state = d.running
+    ? `Berjalan di ${d.boundHost}:${d.boundPort} · ${d.readOnly ? 'hanya-baca' : 'baca-tulis'} · root ${d.root || 'folder utama'}`
+    : 'Berhenti';
+  const addr = d.lan && d.lanUrl ? ` · alamat LAN ${d.lanUrl}` : ` · alamat ${d.url}`;
+  $('webdavState').textContent = state + addr
+    + (d.hasPassword ? ` · pengguna ${d.username}` : ' · kredensial belum diatur')
+    + (d.restartRequired ? ' · port/LAN baru berlaku sesudah Stop lalu Start' : '')
+    + (!d.rootValid && d.rootError ? ' · ' + d.rootError : '')
+    + (d.lastError && !d.running ? ' · ' + d.lastError : '');
+  $('webdavStartBtn').disabled = d.running;
+  $('webdavStopBtn').disabled = !d.running;
+  // Jangan menimpa ketikan pemilik saat render ulang.
+  const ae = document.activeElement;
+  const typing = ae && ['webdavRoot', 'webdavUsername', 'webdavPassword', 'webdavPort'].includes(ae.id);
+  if (!typing) {
+    $('webdavRoot').value = d.root || '';
+    $('webdavUsername').value = d.username || '';
+    $('webdavPort').value = d.port;
+    $('webdavReadOnly').checked = d.readOnly;
+    $('webdavLan').checked = d.lan;
+  }
+}
+async function loadWebdav() {
+  try {
+    renderWebdav(await api('/api/settings/webdav'));
+    if (!webdavLoaded) {
+      webdavLoaded = true;
+      try {
+        const d = await api('/api/files?path=');
+        $('webdavFolderList').innerHTML = (d.entries || []).filter((e) => e.type === 'dir')
+          .map((e) => `<option value="${esc(e.path)}"></option>`).join('');
+      } catch { /* pemilih folder tetap bisa diketik manual */ }
+    }
+  } catch { /* abaikan — dicoba lagi saat Pengaturan dibuka */ }
+}
+async function saveWebdav() {
+  const lan = $('webdavLan').checked;
+  const body = {
+    root: $('webdavRoot').value.trim(),
+    username: $('webdavUsername').value.trim(),
+    password: $('webdavPassword').value,
+    port: Number($('webdavPort').value),
+    readOnly: $('webdavReadOnly').checked,
+    lan,
+  };
+  const d = await api('/api/settings/webdav', { method: 'POST', body: JSON.stringify(body) });
+  $('webdavPassword').value = '';
+  renderWebdav(d);
+  return d;
+}
+$('webdavSaveBtn').onclick = async () => {
+  const msg = $('webdavMsg');
+  if ($('webdavLan').checked
+    && !confirm('Izinkan WebDAV diakses perangkat lain di WiFi yang sama? Sambungannya HTTP polos: password dan isi berkas tidak terenkripsi di jaringan.')) return;
+  try {
+    await saveWebdav();
+    msg.textContent = 'Pengaturan WebDAV disimpan. Port/LAN baru berlaku sesudah Stop lalu Start; folder, kredensial, dan hanya-baca berlaku langsung.';
+    msg.className = '';
+    toast('Pengaturan WebDAV disimpan', 'success');
+  } catch (e) { msg.textContent = e.message; msg.className = 'error'; }
+};
+$('webdavStartBtn').onclick = async () => {
+  const msg = $('webdavMsg');
+  try {
+    await saveWebdav();
+    const d = await api('/api/settings/webdav/start', { method: 'POST', body: '{}' });
+    renderWebdav(d);
+    msg.textContent = `WebDAV berjalan di ${d.lan && d.lanUrl ? d.lanUrl : d.url} (${d.readOnly ? 'hanya-baca' : 'baca-tulis'}). Sambungkan klien WebDAV dengan nama pengguna dan password WebDAV.`;
+    msg.className = '';
+    toast('WebDAV berjalan', 'success');
+  } catch (e) { msg.textContent = e.message; msg.className = 'error'; loadWebdav(); }
+};
+$('webdavStopBtn').onclick = async () => {
+  const msg = $('webdavMsg');
+  try {
+    const d = await api('/api/settings/webdav/stop', { method: 'POST', body: '{}' });
+    renderWebdav(d);
+    msg.textContent = 'WebDAV dihentikan.';
+    msg.className = '';
+    toast('WebDAV dihentikan', 'success');
+  } catch (e) { msg.textContent = e.message; msg.className = 'error'; }
+};
+
 
 let appsSeq = 0;
 async function loadApps() {
@@ -4247,7 +4756,94 @@ async function loadSettings() {
   loadBackups();
   loadSessions();
   loadTotp();
+  loadApiTokens();
+  loadAlerts();
+  loadWebdav();
+  loadUsers();
+  loadPlugins();
 }
+// Pengguna terbatas (v0.30.0, Pengaturan; rute API khusus pemilik).
+const USER_PERM_LABELS = [
+  ['dashboard', 'Lihat Dashboard'],
+  ['filesRead', 'Baca berkas'],
+  ['filesWrite', 'Tulis berkas (termasuk baca)'],
+  ['serversView', 'Lihat Panel Server'],
+  ['serversControl', 'Start/Stop/Restart server (termasuk lihat)'],
+];
+function readPermCheckboxes(prefix) {
+  const out = {};
+  for (const [name] of USER_PERM_LABELS) {
+    const el = $(prefix + name.charAt(0).toUpperCase() + name.slice(1));
+    out[name] = !!(el && el.checked);
+  }
+  return out;
+}
+async function loadUsers() {
+  try {
+    const d = await api('/api/settings/users');
+    const users = d.users || [];
+    $('userList').innerHTML =
+      `<div class="user-row"><h4>${esc(d.owner.username)} <span class="badge flag">Pemilik</span></h4>`
+      + '<p class="muted">Akses penuh. Akun pemilik tidak dapat diubah atau dihapus dari daftar ini.</p></div>'
+      + (users.map((u) => `
+      <div class="user-row" data-user-row="${esc(u.username)}">
+        <h4>${esc(u.username)} <span class="badge">Pengguna terbatas</span></h4>
+        <div class="user-perms">
+          ${USER_PERM_LABELS.map(([name, label]) => `<label class="checkrow"><input type="checkbox" data-user-perm="${name}" ${u.permissions && u.permissions[name] ? 'checked' : ''}> ${esc(label)}</label>`).join('')}
+        </div>
+        <label>Password baru (kosongkan bila tidak diganti) <input type="password" data-user-pass autocomplete="new-password"></label>
+        <div class="row">
+          <button class="btn small yellow" data-user-save="${esc(u.username)}">Simpan Izin</button>
+          <button class="btn small danger" data-user-del="${esc(u.username)}">${faIcon('trash', 'ic ic-inline')} Hapus Pengguna</button>
+        </div>
+      </div>`).join('')
+      || emptyState('user', 'Belum ada pengguna terbatas. Tambah lewat formulir di bawah.'));
+    $('userList').querySelectorAll('[data-user-save]').forEach((b) => b.onclick = async () => {
+      const row = b.closest('[data-user-row]');
+      const permissions = {};
+      row.querySelectorAll('[data-user-perm]').forEach((c) => { permissions[c.dataset.userPerm] = c.checked; });
+      const password = row.querySelector('[data-user-pass]').value;
+      try {
+        await api('/api/settings/users/' + encodeURIComponent(b.dataset.userSave), {
+          method: 'PUT',
+          body: JSON.stringify(password ? { permissions, password } : { permissions }),
+        });
+        toast('Izin "' + b.dataset.userSave + '" disimpan — sesinya diputuskan, ia masuk lagi dengan izin terbaru', 'success');
+        loadUsers();
+      } catch (e) { toast(e.message, 'error'); }
+    });
+    $('userList').querySelectorAll('[data-user-del]').forEach((b) => b.onclick = async () => {
+      if (!confirm('Hapus pengguna "' + b.dataset.userDel + '"? Sesinya langsung diputuskan dan ia tidak dapat masuk lagi.')) return;
+      try {
+        await api('/api/settings/users/' + encodeURIComponent(b.dataset.userDel), { method: 'DELETE' });
+        toast('Pengguna "' + b.dataset.userDel + '" dihapus', 'success');
+        loadUsers();
+      } catch (e) { toast(e.message, 'error'); }
+    });
+  } catch { /* abaikan — dicoba lagi saat Pengaturan dibuka */ }
+}
+$('newUserBtn').onclick = async () => {
+  const msg = $('userMsg');
+  if ($('newUserBtn').disabled) return;
+  $('newUserBtn').disabled = true;
+  try {
+    const d = await api('/api/settings/users', {
+      method: 'POST',
+      body: JSON.stringify({
+        username: $('newUserName').value.trim(),
+        password: $('newUserPass').value,
+        permissions: readPermCheckboxes('newUserPerm'),
+      }),
+    });
+    $('newUserName').value = '';
+    $('newUserPass').value = '';
+    msg.textContent = 'Pengguna "' + d.username + '" dibuat. Beri tahu nama pengguna dan passwordnya lewat jalur aman.';
+    msg.className = '';
+    toast('Pengguna terbatas dibuat', 'success');
+    loadUsers();
+  } catch (e) { msg.textContent = e.message; msg.className = 'error'; }
+  finally { $('newUserBtn').disabled = false; }
+};
 // Sesi aktif + verifikasi dua langkah (v0.21.0).
 async function loadSessions() {
   try {
@@ -4522,6 +5118,208 @@ $('logoutAllBtn').onclick = async () => {
   if (!confirm('Keluar dari semua sesi, termasuk perangkat lain? Kamu harus masuk lagi.')) return;
   try { await api('/api/logout-all', { method: 'POST' }); } catch { /* sesi memang diputus */ }
   location.reload();
+};
+
+// ---------- Token API, webhook, Telegram (v0.28.0) ----------
+function deliveryText(d) {
+  if (!d) return 'Belum ada pengiriman.';
+  const when = d.at ? new Date(d.at).toLocaleString('id-ID') : 'waktu tidak diketahui';
+  return d.ok
+    ? `Pengiriman terakhir berhasil (${d.event || 'kejadian'}${d.status ? ', HTTP ' + d.status : ''}) · ${when}`
+    : `Pengiriman terakhir gagal (${d.event || 'kejadian'}): ${d.error || 'tidak diketahui'} · ${when}`;
+}
+async function copyOnceValue(inputId, msgId) {
+  const v = $(inputId).value;
+  try { await navigator.clipboard.writeText(v); }
+  catch { await copyTextFallback(v); }
+  $(msgId).textContent = 'Tersalin. Simpan di tempat aman.';
+  $(msgId).className = '';
+}
+async function loadApiTokens() {
+  try {
+    const d = await api('/api/settings/api-tokens');
+    $('apiTokenList').innerHTML = (d.tokens || []).map((t) => `
+      <div class="filerow">
+        <span class="name">${faIcon('lock', 'ic ic-file')} ${esc(t.name)} <span class="badge flag">${esc(t.scope)}</span></span>
+        <div class="filemeta">
+          <span class="muted session-meta">${esc(t.prefix)} · dibuat ${esc(t.createdAt ? new Date(t.createdAt).toLocaleString('id-ID') : '—')} · terakhir dipakai ${esc(t.lastUsedAt ? fmtRelative(t.lastUsedAt) : 'belum pernah')}</span>
+          <span class="fileactions">
+            <button class="btn small" data-token-scope="${esc(t.id)}" data-scope="${esc(t.scope)}">${t.scope === 'read' ? 'Jadikan control' : 'Jadikan read'}</button>
+            <button class="btn small danger" data-token-revoke="${esc(t.id)}">${faIcon('xmark', 'ic ic-inline')} Cabut</button>
+          </span>
+        </div>
+      </div>`).join('')
+      || emptyState('lock', 'Belum ada token API. Buat token pertama di bawah untuk skrip atau aplikasi lain.');
+    $('apiTokenList').querySelectorAll('[data-token-revoke]').forEach((b) => b.onclick = async () => {
+      if (!confirm('Cabut token ini? Skrip yang memakainya langsung ditolak.')) return;
+      try {
+        await api('/api/settings/api-tokens', { method: 'DELETE', body: JSON.stringify({ id: b.dataset.tokenRevoke }) });
+        toast('Token API dicabut', 'success');
+        loadApiTokens();
+      } catch (e) { toast(e.message, 'error'); }
+    });
+    $('apiTokenList').querySelectorAll('[data-token-scope]').forEach((b) => b.onclick = async () => {
+      const next = b.dataset.scope === 'read' ? 'control' : 'read';
+      try {
+        await api('/api/settings/api-tokens', { method: 'PUT', body: JSON.stringify({ id: b.dataset.tokenScope, scope: next }) });
+        toast('Scope token: ' + next, 'success');
+        loadApiTokens();
+      } catch (e) { toast(e.message, 'error'); }
+    });
+  } catch { /* abaikan — dicoba lagi saat Pengaturan dibuka */ }
+}
+$('apiTokenCreateBtn').onclick = async () => {
+  const msg = $('apiTokenMsg');
+  try {
+    const d = await api('/api/settings/api-tokens', {
+      method: 'POST',
+      body: JSON.stringify({ name: $('apiTokenName').value.trim(), scope: $('apiTokenScope').value }),
+    });
+    $('apiTokenName').value = '';
+    $('apiTokenOnce').value = d.token;
+    $('apiTokenOnceBox').classList.remove('hidden');
+    msg.textContent = 'Token "' + d.name + '" (' + d.scope + ') dibuat. Salin sekarang.';
+    msg.className = '';
+    loadApiTokens();
+  } catch (e) { msg.textContent = e.message; msg.className = 'error'; }
+};
+$('apiTokenCopyBtn').onclick = () => copyOnceValue('apiTokenOnce', 'apiTokenMsg');
+$('apiTokenOnceCloseBtn').onclick = () => { $('apiTokenOnce').value = ''; $('apiTokenOnceBox').classList.add('hidden'); };
+
+let alertsLoaded = false;
+function renderAlerts(d) {
+  alertsLoaded = true;
+  const w = d.webhook || {};
+  const t = d.telegram || {};
+  $('webhookUrl').value = w.url || '';
+  $('webhookEnabled').checked = !!w.enabled;
+  $('webhookAllowPrivate').checked = !!w.allowPrivate;
+  const events = w.events || [];
+  $('webhookEvDown').checked = events.includes('process.down');
+  $('webhookEvUp').checked = events.includes('process.up');
+  $('webhookEvBackup').checked = events.includes('backup.done');
+  $('webhookState').textContent = (w.url
+    ? `Webhook ${w.enabled ? 'aktif' : 'nonaktif'} · secret ${w.hasSecret ? 'tersimpan' : 'belum ada'} · `
+    : 'Webhook belum diatur. ') + deliveryText(w.lastDelivery);
+  $('telegramEnabled').checked = !!t.enabled;
+  const rules = t.rules || {};
+  $('telegramRuleDown').checked = rules.processDown !== false;
+  $('telegramRuleBattery').checked = rules.batteryLow !== false;
+  $('telegramBatteryThreshold').value = rules.batteryThreshold ?? 20;
+  $('telegramRuleDisk').checked = rules.diskFull !== false;
+  $('telegramDiskThreshold').value = rules.diskThreshold ?? 90;
+  $('telegramCooldown').value = String(t.cooldownMinutes ?? 60);
+  $('telegramState').textContent = `Peringatan Telegram ${t.enabled ? 'aktif' : 'nonaktif'} · token bot ${t.hasBotToken ? 'tersimpan' : 'belum diisi'} · chat ID ${t.hasChatId ? 'tersimpan' : 'belum diisi'} · `
+    + deliveryText(t.lastDelivery);
+}
+async function loadAlerts() {
+  try { renderAlerts(await api('/api/settings/alerts')); } catch { /* abaikan */ }
+}
+function showWebhookSecret(d) {
+  if (!d || !d.webhookSecret) return false;
+  $('webhookSecretOnce').value = d.webhookSecret;
+  $('webhookSecretBox').classList.remove('hidden');
+  return true;
+}
+$('webhookSaveBtn').onclick = async () => {
+  const msg = $('webhookMsg');
+  const events = [];
+  if ($('webhookEvDown').checked) events.push('process.down');
+  if ($('webhookEvUp').checked) events.push('process.up');
+  if ($('webhookEvBackup').checked) events.push('backup.done');
+  try {
+    const d = await api('/api/settings/alerts/webhook', {
+      method: 'POST',
+      body: JSON.stringify({
+        url: $('webhookUrl').value.trim(),
+        enabled: $('webhookEnabled').checked,
+        allowPrivate: $('webhookAllowPrivate').checked,
+        events,
+      }),
+    });
+    renderAlerts(d);
+    msg.textContent = showWebhookSecret(d)
+      ? 'Webhook tersimpan. Salin secret penanda tangannya sekarang.'
+      : 'Pengaturan webhook tersimpan.';
+    msg.className = '';
+    toast('Webhook tersimpan', 'success');
+  } catch (e) { msg.textContent = e.message; msg.className = 'error'; }
+};
+$('webhookRotateBtn').onclick = async () => {
+  const msg = $('webhookMsg');
+  if (!confirm('Ganti secret webhook? Penerima yang masih memakai secret lama akan menolak tanda tangan berikutnya.')) return;
+  try {
+    const d = await api('/api/settings/alerts/webhook/rotate-secret', { method: 'POST', body: '{}' });
+    renderAlerts(d);
+    showWebhookSecret(d);
+    msg.textContent = 'Secret baru dibuat. Salin sekarang dan perbarui penerima.';
+    msg.className = '';
+  } catch (e) { msg.textContent = e.message; msg.className = 'error'; }
+};
+$('webhookSecretCopyBtn').onclick = () => copyOnceValue('webhookSecretOnce', 'webhookMsg');
+$('webhookSecretCloseBtn').onclick = () => { $('webhookSecretOnce').value = ''; $('webhookSecretBox').classList.add('hidden'); };
+$('webhookTestBtn').onclick = async () => {
+  const msg = $('webhookMsg');
+  msg.textContent = 'Mengirim tes webhook…';
+  msg.className = '';
+  try {
+    const d = await api('/api/settings/alerts/webhook/test', { method: 'POST', body: '{}' });
+    msg.textContent = d.ok ? `Tes webhook terkirim (HTTP ${d.status}).` : 'Tes webhook gagal: ' + (d.error || 'tidak diketahui');
+    msg.className = d.ok ? '' : 'error';
+    loadAlerts();
+  } catch (e) { msg.textContent = e.message; msg.className = 'error'; }
+};
+$('telegramSaveBtn').onclick = async () => {
+  const msg = $('telegramMsg');
+  try {
+    const d = await api('/api/settings/alerts/telegram', {
+      method: 'POST',
+      body: JSON.stringify({
+        botToken: $('telegramBotToken').value.trim(),
+        chatId: $('telegramChatId').value.trim(),
+        enabled: $('telegramEnabled').checked,
+        cooldownMinutes: Number($('telegramCooldown').value),
+        rules: {
+          processDown: $('telegramRuleDown').checked,
+          batteryLow: $('telegramRuleBattery').checked,
+          batteryThreshold: Number($('telegramBatteryThreshold').value),
+          diskFull: $('telegramRuleDisk').checked,
+          diskThreshold: Number($('telegramDiskThreshold').value),
+        },
+      }),
+    });
+    $('telegramBotToken').value = '';
+    $('telegramChatId').value = '';
+    renderAlerts(d);
+    msg.textContent = 'Pengaturan Telegram tersimpan. Ketuk Tes Telegram untuk memastikan.';
+    msg.className = '';
+    toast('Telegram tersimpan', 'success');
+  } catch (e) { msg.textContent = e.message; msg.className = 'error'; }
+};
+$('telegramTestBtn').onclick = async () => {
+  const msg = $('telegramMsg');
+  msg.textContent = 'Mengirim tes Telegram…';
+  msg.className = '';
+  try {
+    const d = await api('/api/settings/alerts/telegram/test', { method: 'POST', body: '{}' });
+    msg.textContent = d.ok ? 'Tes Telegram terkirim — periksa chat tujuan.' : 'Tes Telegram gagal: ' + (d.error || 'tidak diketahui');
+    msg.className = d.ok ? '' : 'error';
+    loadAlerts();
+  } catch (e) { msg.textContent = e.message; msg.className = 'error'; }
+};
+$('telegramClearTokenBtn').onclick = async () => {
+  if (!confirm('Hapus token bot Telegram tersimpan? Peringatan berhenti sampai token baru diisi.')) return;
+  try {
+    renderAlerts(await api('/api/settings/alerts/telegram', { method: 'POST', body: JSON.stringify({ clearBotToken: true, enabled: false }) }));
+    toast('Token bot Telegram dihapus', 'success');
+  } catch (e) { toast(e.message, 'error'); }
+};
+$('telegramClearChatBtn').onclick = async () => {
+  if (!confirm('Hapus chat ID Telegram tersimpan? Peringatan berhenti sampai chat ID baru diisi.')) return;
+  try {
+    renderAlerts(await api('/api/settings/alerts/telegram', { method: 'POST', body: JSON.stringify({ clearChatId: true, enabled: false }) }));
+    toast('Chat ID Telegram dihapus', 'success');
+  } catch (e) { toast(e.message, 'error'); }
 };
 
 checkAuth();

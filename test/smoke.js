@@ -32,6 +32,7 @@ const testEnv = {
   KEINODE_TEST: '1',
   KEINODE_NOTIFY_LOG: notifyLog,
   PATH: stubBinDir + path.delimiter + (process.env.PATH || ''),
+  KEINODE_WEBDAV_LOCKOUT_MS: '1200',
 };
 
 let passed = 0, failed = 0;
@@ -102,8 +103,43 @@ function wsCollector(socket) {
 }
 
 async function main() {
+  // Stub webhook + Telegram (v0.28.0): server tes diarahkan ke sini lewat
+  // KEINODE_TELEGRAM_API_BASE (hanya dihormati saat KEINODE_TEST=1) dan
+  // URL webhook loopback dengan izin alamat lokal eksplisit. Tidak ada
+  // permintaan keluar ke internet/Telegram asli selama smoke test.
+  const stubHits = [];
+  const stubServer = http.createServer((rq, rs) => {
+    const chunks = [];
+    rq.on('data', (c) => chunks.push(c));
+    rq.on('end', () => {
+      const bodyBuf = Buffer.concat(chunks);
+      const body = bodyBuf.toString('utf8');
+      stubHits.push({ url: rq.url, headers: rq.headers, body, bodyBytes: bodyBuf.length });
+      // Stub speed test Cloudflare (v0.31.0): __down?bytes=N membalas
+      // N byte (unduhan besar diberi jeda supaya tes konkurensi 409
+      // deterministik), __up menerima unggahan. Server tes diarahkan
+      // ke sini lewat KEINODE_SPEEDTEST_BASE (hanya mode tes) — tidak
+      // ada trafik ke speed.cloudflare.com sungguhan selama smoke.
+      const stubUrl = new URL(rq.url, 'http://127.0.0.1');
+      if (stubUrl.pathname === '/__down') {
+        const n = Math.max(0, parseInt(stubUrl.searchParams.get('bytes') || '0', 10) || 0);
+        const send = () => { rs.writeHead(200, { 'Content-Type': 'application/octet-stream' }); rs.end(Buffer.alloc(n, 0x62)); };
+        if (n > 0) setTimeout(send, 300); else send();
+        return;
+      }
+      if (stubUrl.pathname === '/__up') {
+        rs.writeHead(200, { 'Content-Type': 'text/plain' });
+        rs.end('ok');
+        return;
+      }
+      rs.writeHead(200, { 'Content-Type': 'application/json' });
+      rs.end(JSON.stringify({ ok: true, result: {} }));
+    });
+  });
+  await new Promise((resolve) => stubServer.listen(0, '127.0.0.1', resolve));
+  const stubBase = `http://127.0.0.1:${stubServer.address().port}`;
   const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, ...testEnv, PORT: String(PORT), KEINODE_ROOT: rootDir, KEINODE_CONFIG_DIR: configDir, KEINODE_DATA_DIR: dataDir, KEINODE_HOME_DIR: rootDir },
+    env: { ...process.env, ...testEnv, KEINODE_TELEGRAM_API_BASE: stubBase, KEINODE_SPEEDTEST_BASE: stubBase, PORT: String(PORT), KEINODE_ROOT: rootDir, KEINODE_CONFIG_DIR: configDir, KEINODE_DATA_DIR: dataDir, KEINODE_HOME_DIR: rootDir },
     stdio: 'pipe',
   });
   try {
@@ -1112,7 +1148,7 @@ async function main() {
       check('pratinjau v0.17.0: sandbox persis allow-scripts, tanpa izin berbahaya', html.includes('sandbox="allow-scripts"') && !html.includes('allow-same-origin') && !appJs.includes('allow-same-origin') && !html.includes('allow-top-navigation') && !appJs.includes('allow-top-navigation') && !html.includes('allow-forms') && !appJs.includes('allow-forms') && html.includes('referrerpolicy="no-referrer"'));
       check('pratinjau v0.17.0: render srcdoc dari isi editor saat ini, bukan innerHTML', appJs.includes("$('editorPreviewFrame').srcdoc = $('editorText').value") && appJs.includes('function renderEditorPreview(') && appJs.includes('function setEditorPreview(') && !appJs.includes("editorPreviewFrame').innerHTML") && !appJs.includes('editorPreviewWrap\').innerHTML'));
       check('pratinjau v0.17.0: hanya HTML, reset saat ganti/tutup berkas, kontrol kode nonaktif', appJs.includes("editorState.lang === 'html'") && appJs.includes('function isEditorHtml(') && appJs.includes('function resetEditorPreview(') && appJs.includes('preview: false') && appJs.includes("$('editorFindToggle').disabled = on") && appJs.includes("$('editorWrapToggle').disabled = on") && appJs.includes("$('editorFontMinus').disabled = on") && appJs.includes("faIcon(on ? 'code' : 'eye'") && appJs.includes("' Kode' : ' Pratinjau'") && appJs.includes('aria-pressed'));
-      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.27.6');
+      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.31.0');
       // --- v0.18.0: pratinjau Markdown + gambar/PDF ---
       check('pratinjau v0.18.0: Markdown ikut tombol Pratinjau, wadah + catatan sendiri', html.includes('id="editorMarkdownPreview"') && html.includes('id="editorPreviewNote"') && appJs.includes('function isEditorMarkdown(') && appJs.includes("editorState.lang === 'markdown'") && appJs.includes('function isEditorPreviewable(') && appJs.includes('tautan atau gambar relatif mungkin tidak termuat') && html.includes('<strong>Pratinjau Markdown:</strong>'));
       check('pratinjau v0.18.0: renderer Markdown escape HTML mentah + saring URL berbahaya', appJs.includes('function renderMarkdown(') && appJs.includes('function renderMarkdownInline(') && appJs.includes('function mdSafeUrl(') && appJs.includes('/^https?:/i') && appJs.includes('/^mailto:/i') && appJs.includes('/^[a-z][a-z0-9+.-]*:/i') && appJs.includes('/^[/\\\\][/\\\\]/.test(u)') && appJs.includes('esc(text.slice(last, m.index))') && appJs.includes("esc(buf.join('\\n'))") && appJs.includes('rel="noopener noreferrer"') && !appJs.includes('renderMarkdown($(\'editorText\').value).replace'));
@@ -1172,7 +1208,14 @@ async function main() {
     {
       const pres = await fetch(BASE + '/s/' + shareToken); // TANPA cookie — rute publik
       const ptext = await pres.text();
-      check('shares: GET publik tanpa login -> 200 + isi file benar', pres.status === 200 && ptext.includes('halo keinode'), 'status=' + pres.status);
+      check('shares v0.30.0: GET publik = halaman unduh (nama+ukuran+tombol, tanpa isi berkas)',
+        pres.status === 200 && ptext.includes('hello.txt') && ptext.includes('Unduh Berkas')
+        && ptext.includes('/download') && !ptext.includes('halo keinode')
+        && (pres.headers.get('content-security-policy') || '').includes("default-src 'none'"),
+        'status=' + pres.status);
+      const dl = await fetch(BASE + '/s/' + shareToken + '/download');
+      const dlText = await dl.text();
+      check('shares v0.30.0: /download publik -> isi berkas benar', dl.status === 200 && dlText.includes('halo keinode'), 'status=' + dl.status);
     }
     r = await req('GET', '/api/shares');
     const sh1 = (Array.isArray(r.data) ? r.data : []).find((x) => x.token === shareToken);
@@ -1180,11 +1223,17 @@ async function main() {
     r = await req('POST', '/api/shares', { path: 'hello.txt', maxDownloads: 1 });
     const onceToken = r.data.token;
     {
-      const g1 = await fetch(BASE + '/s/' + onceToken);
+      const land1 = await fetch(BASE + '/s/' + onceToken);
+      await land1.text();
+      const g1 = await fetch(BASE + '/s/' + onceToken + '/download');
       await g1.text();
-      const g2 = await fetch(BASE + '/s/' + onceToken);
+      const g2 = await fetch(BASE + '/s/' + onceToken + '/download');
       await g2.text();
-      check('shares: maxDownloads=1 -> unduhan kedua 404', g1.status === 200 && g2.status === 404, `g1=${g1.status} g2=${g2.status}`);
+      const land2 = await fetch(BASE + '/s/' + onceToken);
+      await land2.text();
+      check('shares v0.30.0: halaman unduh tidak membakar kuota, maxDownloads=1 -> unduhan kedua + halaman 404',
+        land1.status === 200 && g1.status === 200 && g2.status === 404 && land2.status === 404,
+        `land1=${land1.status} g1=${g1.status} g2=${g2.status} land2=${land2.status}`);
     }
     r = await req('POST', '/api/shares', { path: 'hello.txt', ttlHours: 0 });
     const expToken = r.data.token;
@@ -1755,7 +1804,7 @@ async function main() {
         && app20.includes('const TERM_MAX_TABS = 5') && app20.includes('Cek sekarang')
         && app20.includes('>Sehat</span>') && app20.includes('>Bermasalah</span>')
         && require('../lib/terminal').MAX_SESSIONS === 5
-        && require('../package.json').version === '0.27.6');
+        && require('../package.json').version === '0.31.0');
 
       // Tab terminal: 5 sesi bersamaan diterima, sesi ke-6 ditolak 429.
       const tabSockets = [];
@@ -1987,7 +2036,7 @@ async function main() {
         && html.includes('tidak ada merge paksa') && html.includes('config/auth.json')
         && appJs.includes('/api/git/status') && appJs.includes('needTotp')
         && appJs.includes('/api/auth/sessions/revoke')
-        && require('../package.json').version === '0.27.6');
+        && require('../package.json').version === '0.31.0');
 
       // TOTP: vektor dikenal RFC 4226 (secret ASCII baku, counter 0/1).
       const totp = require('../lib/totp');
@@ -2195,7 +2244,7 @@ async function main() {
         && html22.includes('id="cloneUrl"') && html22.includes('data-starter="node"')
         && !html22.includes('data-starter="php"')
         && appJs22.includes('loadRuntimes') && appJs22.includes('prefillProjectForm')
-        && require('../package.json').version === '0.27.6');
+        && require('../package.json').version === '0.31.0');
     }
 
     // --- v0.23.0: manajer database MariaDB/PostgreSQL/SQLite ---
@@ -2285,7 +2334,7 @@ async function main() {
         && html23.includes('id="sqliteCreate"') && html23.includes('<strong>Database:</strong>')
         && appJs23.includes('loadDatabases') && appJs23.includes('data-db-create')
         && appJs23.includes('hanya ditampilkan sekali')
-        && require('../package.json').version === '0.27.6');
+        && require('../package.json').version === '0.31.0');
     }
 
     // --- v0.24.0: rute Cloudflare Tunnel + reverse proxy hostname lokal ---
@@ -2456,7 +2505,7 @@ async function main() {
         && html24.includes('id="proxyList"') && html24.includes('<strong>Rute hostname publik</strong>')
         && appJs24.includes('loadCfRoutes') && appJs24.includes('renderProxy')
         && appJs24.includes('startTunnelMode')
-        && require('../package.json').version === '0.27.6');
+        && require('../package.json').version === '0.31.0');
     }
 
     // --- v0.21.1: bug layout Pengaturan (user-agent sesi melebar) ---
@@ -2475,7 +2524,7 @@ async function main() {
         && appJs.includes("'Browser lain'")
         && appJs.includes('esc(friendlyUserAgent(x.userAgent))')
         && !appJs.includes('esc(x.userAgent)')
-        && require('../package.json').version === '0.27.6');
+        && require('../package.json').version === '0.31.0');
     }
 
     // --- v0.25.0: SSH server + pembaruan + diagnostik + rotasi log ---
@@ -2573,8 +2622,8 @@ async function main() {
 
       r = await req('GET', '/api/updates');
       check('v0.25.0: changelog terbundel tersedia tanpa jaringan',
-        r.status === 200 && r.data.currentVersion === '0.27.6'
-        && Array.isArray(r.data.changelog) && r.data.changelog[0].version === '0.27.6'
+        r.status === 200 && r.data.currentVersion === '0.31.0'
+        && Array.isArray(r.data.changelog) && r.data.changelog[0].version === '0.31.0'
         && r.data.changelog.length >= 8);
 
       // Tanam token palsu di config + log server: unduhan diagnostik
@@ -2604,7 +2653,7 @@ async function main() {
         && html25.includes('Periksa Pembaruan') && html25.includes('Unduh Diagnostik')
         && html25.includes('Rotasi Log') && html25.includes('Catatan Versi')
         && appJs25.includes("api('/api/ssh')") && appJs25.includes("api('/api/updates/check'")
-        && require('../package.json').version === '0.27.6');
+        && require('../package.json').version === '0.31.0');
     }
 
     // --- v0.25.1: panduan hostname reverse proxy + tombol Tes ---
@@ -2648,7 +2697,7 @@ async function main() {
         && html251.includes('menjawab 502') && html251.includes('placeholder="Contoh: blogku.localhost"')
         && appJs251.includes('Langsung bisa dibuka di HP ini') && appJs251.includes('Butuh DNS/hosts')
         && appJs251.includes('data-proxytest') && appJs251.includes("api('/api/proxy/mappings/test'")
-        && require('../package.json').version === '0.27.6');
+        && require('../package.json').version === '0.31.0');
     }
 
     // --- v0.25.2: konsistensi + microcopy panduan/Bantuan ---
@@ -2683,7 +2732,7 @@ async function main() {
       check('v0.25.2: glosarium maksimal/Folder kerja + versi',
         !libText252.includes('(maks 512') && !libText252.includes('(maks 40') && !libText252.includes('Folder Kerja harus')
         && libText252.includes('maksimal 512 KB')
-        && require('../package.json').version === '0.27.6');
+        && require('../package.json').version === '0.31.0');
     }
 
 
@@ -2700,8 +2749,8 @@ async function main() {
         && html260.includes('id="guideHelpBtn"') && appJs260.includes('showModal')
         && appJs260.includes("addEventListener('close'") && appJs260.includes('guideOpener.focus()')
         && css260.includes('.guide-dialog::backdrop') && css260.includes('.guide-btn{margin-left:auto'));
-      check('v0.26.3: 35 topik panduan (Terminal dicabut), semua terpakai tombol',
-        topics260.length === 35 && topics260.every((t) => used260.has(t))
+      check('v0.31.0: 41 topik panduan (Terminal dicabut, +api-webhook/telegram/webdav/pengguna/speedtest/plugin), semua terpakai tombol',
+        topics260.length === 41 && topics260.every((t) => used260.has(t))
         && ['proxy', 'rute', 'database', 'runtime', 'ssh', 'totp', 'editor', 'konsol', 'backup-server'].every((t) => topics260.includes(t)));
       check('v0.26.2: isi panduan per topik (sections) + lompat Bantuan',
         appJs260.includes('g.sections.map') && appJs260.includes("showView('bantuan')")
@@ -2711,7 +2760,7 @@ async function main() {
         (html260.match(/data-guide=/g) || []).length >= 33
         && !html260.includes('Panduan</button>')
         && html260.includes('data-fa="circle-question"')
-        && require('../package.json').version === '0.27.6');
+        && require('../package.json').version === '0.31.0');
       check('v0.26.1: posisi Panduan satu aturan pojok kanan, tidak turun baris',
         css260.includes('.card h3:has(> .guide-btn),.card h4:has(> .guide-btn){display:flex;align-items:flex-start;gap:var(--sp-2);flex-wrap:nowrap;overflow-wrap:anywhere;min-width:0}')
         && css260.includes('.btn.small.guide-btn{margin-left:auto;flex:0 0 auto;width:44px;height:44px')
@@ -2733,8 +2782,8 @@ async function main() {
         && appJs260.includes('keinode.localhost'));
       {
         const headings262 = [...appJs260.matchAll(/\['([^']+)', '(?:p|ul|ol)'/g)].map((m) => m[1]);
-        check('v0.26.3: 35 topik x 3-4 bagian, semua judul bagian unik (tanpa set identik)',
-          headings262.length >= 105 && headings262.length <= 140
+        check('v0.31.0: 41 topik x 3-4 bagian, semua judul bagian unik (tanpa set identik)',
+          headings262.length >= 123 && headings262.length <= 164
           && new Set(headings262).size === headings262.length
           && !appJs260.includes('Tidak ada syarat khusus')
           && !appJs260.includes('Mendaftarkan program sebagai'));
@@ -3118,9 +3167,9 @@ async function main() {
           pv.status === 200 && (pv.headers.get('content-disposition') || '').includes("filename*=UTF-8''"));
         r = await req('POST', '/api/shares', { path: unicodeName, maxDownloads: 1 });
         const uniToken = r.data.token;
-        const s1 = await fetch(BASE + '/s/' + uniToken);
+        const s1 = await fetch(BASE + '/s/' + uniToken + '/download');
         const s1Text = await s1.text();
-        const s2 = await fetch(BASE + '/s/' + uniToken);
+        const s2 = await fetch(BASE + '/s/' + uniToken + '/download');
         await s2.text();
         check('hardening api: share nama non-Latin1 -> 200 filename*, kuota 1 ditegakkan',
           s1.status === 200 && s1Text === 'isi unicode'
@@ -3135,7 +3184,7 @@ async function main() {
         const listAfterFail = await req('GET', '/api/shares');
         const quotaShare = (listAfterFail.data || []).find((x) => x.token === quotaToken);
         fs.writeFileSync(path.join(rootDir, 'kuota.txt'), 'kuota lagi');
-        const q2 = await fetch(BASE + '/s/' + quotaToken); await q2.text();
+        const q2 = await fetch(BASE + '/s/' + quotaToken + '/download'); await q2.text();
         check('hardening api: kuota share tidak dikonsumsi kegagalan, unduhan berikutnya tetap bisa',
           q1.status === 404 && quotaShare && quotaShare.downloads === 0 && q2.status === 200,
           JSON.stringify(quotaShare || {}));
@@ -3771,7 +3820,7 @@ async function main() {
         && appJs265.includes('token tersimpan tidak diubah. Pakai Hapus Token API')
         && appJs265.includes("body: JSON.stringify({ connectorToken: '' })")
         && appJs265.includes("body: JSON.stringify({ apiToken: '' })")
-        && require('../package.json').version === '0.27.6');
+        && require('../package.json').version === '0.31.0');
       check('v0.26.5: editor tangkap isi sebelum simpan + penjaga in-flight Ctrl+S',
         appJs265.includes('editorState.saving')
         && appJs265.includes('if (!editorState.open || editorState.saving) return;')
@@ -3891,8 +3940,8 @@ async function main() {
         && app266.includes("pr.installing || pr.status === 'running' ? 'disabled'")
         && html266.indexOf('drawer-item" data-nav="apps"') < html266.indexOf('drawer-item" data-nav="hosting"'));
       check('v0.26.6: versi package + changelog terbundel teratas mengikuti rilis',
-        require('../package.json').version === '0.27.6'
-        && require('../lib/changelog').CHANGELOG[0].version === '0.27.6');
+        require('../package.json').version === '0.31.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.31.0');
       check('v0.26.6: SQLite menolak folder terlindungi + placeholder tidak mengarah ke data/',
         fs.readFileSync(path.join(__dirname, '..', 'lib', 'databases.js'), 'utf8').includes('isInProtectedSubtree(abs)')
         && html266.includes('Contoh: proyekku/toko.db'));
@@ -3983,8 +4032,8 @@ async function main() {
         && !app267.includes('Math.max(10, Math.min(20,')
         && html267.includes('rentang 5–20'));
       check('v0.27.2: versi 0.27.2 di package + changelog terbundel teratas',
-        require('../package.json').version === '0.27.6'
-        && require('../lib/changelog').CHANGELOG[0].version === '0.27.6');
+        require('../package.json').version === '0.31.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.31.0');
       const termLib = require('../lib/terminal');
       check('v0.27.6: banner ASCII smslant persis hijau + baris versi + prompt user@keinode',
         JSON.stringify(termLib.BANNER_LINES) === JSON.stringify([
@@ -4002,6 +4051,962 @@ async function main() {
         && termLib.PROMPTS.zsh === '%F{green}user@keinode ❯%f '
         && termLib.PROMPTS.sh.includes('user@keinode ❯')
         && fs.readFileSync(path.join(__dirname, '..', 'lib', 'terminal.js'), 'utf8').includes('ws.send(terminalBanner())'));
+    }
+
+    // --- v0.28.0: token API + webhook + Telegram ---
+    {
+      const bearer = async (method, pth, token) => {
+        const res = await fetch(BASE + pth, {
+          method,
+          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+          body: method === 'POST' ? '{}' : undefined,
+        });
+        return { status: res.status, data: await res.json().catch(() => ({})) };
+      };
+      // Proses fixture untuk scope control.
+      let r = await req('POST', '/api/processes', { name: 'v1uji', command: ['node', '-e', 'setInterval(()=>{},1000)'], cwd: '' });
+      const regOk = r.status === 201;
+      r = await req('POST', '/api/processes/start', { name: 'v1uji' });
+      const startOk = r.status === 200 && r.data.status === 'running';
+
+      const readTok = await req('POST', '/api/settings/api-tokens', { name: 'uji-read', scope: 'read' });
+      const ctrlTok = await req('POST', '/api/settings/api-tokens', { name: 'uji-control', scope: 'control' });
+      const listTok = await req('GET', '/api/settings/api-tokens');
+      const tokFile = path.join(configDir, 'api-tokens.json');
+      const tokRaw = fs.existsSync(tokFile) ? fs.readFileSync(tokFile, 'utf8') : '';
+      check('v0.28.0: token API dibuat sekali-tampil, daftar tanpa token/hash, berkas 0600 tanpa plaintext',
+        regOk && startOk
+        && readTok.status === 201 && /^kn_[A-Za-z0-9_-]{43}$/.test(readTok.data.token || '')
+        && ctrlTok.status === 201 && ctrlTok.data.scope === 'control'
+        && listTok.data.tokens.length === 2
+        && !JSON.stringify(listTok.data).includes(readTok.data.token)
+        && !JSON.stringify(listTok.data).includes('hash')
+        && !tokRaw.includes(readTok.data.token) && !tokRaw.includes(ctrlTok.data.token)
+        && (fs.statSync(tokFile).mode & 0o777) === 0o600,
+        JSON.stringify(listTok.data).slice(0, 200));
+
+      const noTok = await bearer('GET', '/api/v1/status', null);
+      const badTok = await bearer('GET', '/api/v1/status', 'kn_' + 'A'.repeat(43));
+      const readStatus = await bearer('GET', '/api/v1/status', readTok.data.token);
+      const readProcs = await bearer('GET', '/api/v1/processes', readTok.data.token);
+      const v1Entry = (readProcs.data.processes || []).find((x) => x.name === 'v1uji');
+      check('v0.28.0: /api/v1 Bearer — tanpa/salah token 401, read status+proses tersanitasi',
+        noTok.status === 401 && badTok.status === 401
+        && readStatus.status === 200 && readStatus.data.version === '0.31.0' && !!readStatus.data.system
+        && readProcs.status === 200 && !!v1Entry && v1Entry.status === 'running'
+        && !('command' in v1Entry) && !('env' in v1Entry) && !('cwd' in v1Entry),
+        JSON.stringify({ noTok: noTok.status, badTok: badTok.status, readStatus: readStatus.status }).slice(0, 200));
+
+      const readRestart = await bearer('POST', '/api/v1/processes/v1uji/restart', readTok.data.token);
+      const ctrlRestart = await bearer('POST', '/api/v1/processes/v1uji/restart', ctrlTok.data.token);
+      const ctrlMissing = await bearer('POST', '/api/v1/processes/tidakada/start', ctrlTok.data.token);
+      check('v0.28.0: scope read ditolak restart 403, control restart 200, proses tak dikenal 404',
+        readRestart.status === 403
+        && ctrlRestart.status === 200 && ctrlRestart.data.process.status === 'running'
+        && ctrlMissing.status === 404,
+        JSON.stringify({ readRestart: readRestart.status, ctrlRestart: ctrlRestart.status }).slice(0, 200));
+
+      // Ubah scope lalu cabut: token read jadi control, lalu dicabut -> 401.
+      const upd = await req('PUT', '/api/settings/api-tokens', { id: readTok.data.id, scope: 'control' });
+      const afterUpd = await bearer('POST', '/api/v1/processes/v1uji/stop', readTok.data.token);
+      const rev = await req('DELETE', '/api/settings/api-tokens', { id: readTok.data.id });
+      const afterRev = await bearer('GET', '/api/v1/status', readTok.data.token);
+      check('v0.28.0: ubah scope token berlaku langsung, cabut token langsung 401',
+        upd.status === 200 && upd.data.scope === 'control'
+        && afterUpd.status === 200 && afterUpd.data.process.status === 'stopped'
+        && rev.status === 200 && afterRev.status === 401,
+        JSON.stringify({ upd, afterUpd, rev, afterRev }).slice(0, 300));
+      await req('DELETE', '/api/processes', { name: 'v1uji' });
+
+      // Webhook: penolakan SSRF sebelum konfigurasi sah.
+      const metaHook = await req('POST', '/api/settings/alerts/webhook', { url: 'http://169.254.169.254/latest/meta-data/', enabled: true, allowPrivate: true, events: ['process.down'] });
+      const lanHook = await req('POST', '/api/settings/alerts/webhook', { url: stubBase + '/hook', enabled: true, allowPrivate: false, events: ['process.down'] });
+      const credHook = await req('POST', '/api/settings/alerts/webhook', { url: 'https://user:pass@example.com/hook', enabled: true, allowPrivate: false, events: ['process.down'] });
+      check('v0.28.0: webhook metadata/LAN-tanpa-izin/kredensial-di-URL ditolak',
+        metaHook.status === 400 && /metadata/.test(metaHook.data.error || '')
+        && lanHook.status === 400 && /lokal\/LAN/.test(lanHook.data.error || '')
+        && credHook.status === 400 && /nama pengguna/.test(credHook.data.error || ''),
+        JSON.stringify({ metaHook: metaHook.data, lanHook: lanHook.data }).slice(0, 240));
+
+      const tgToken = '123456789:' + 'A'.repeat(35);
+      const hookSave = await req('POST', '/api/settings/alerts/webhook', {
+        url: stubBase + '/hook', enabled: true, allowPrivate: true,
+        events: ['process.down', 'process.up', 'backup.done'],
+      });
+      const tgSave = await req('POST', '/api/settings/alerts/telegram', {
+        botToken: tgToken, chatId: '424242', enabled: true, cooldownMinutes: 60,
+        rules: { processDown: true, batteryLow: true, batteryThreshold: 20, diskFull: true, diskThreshold: 90 },
+      });
+      const alertsGet = await req('GET', '/api/settings/alerts');
+      const alertsRaw = fs.readFileSync(path.join(configDir, 'alerts.json'), 'utf8');
+      check('v0.28.0: secret webhook sekali-tampil, token bot/chat ID tidak pernah dikembalikan API, alerts.json 0600',
+        hookSave.status === 200 && /^whsec_/.test(hookSave.data.webhookSecret || '')
+        && tgSave.status === 200 && tgSave.data.telegram.hasBotToken === true && tgSave.data.telegram.hasChatId === true
+        && !JSON.stringify(alertsGet.data).includes(hookSave.data.webhookSecret)
+        && !JSON.stringify(alertsGet.data).includes(tgToken)
+        && !JSON.stringify(alertsGet.data).includes('424242')
+        && alertsGet.data.webhook.hasSecret === true
+        && (fs.statSync(path.join(configDir, 'alerts.json')).mode & 0o777) === 0o600
+        && alertsRaw.includes(tgToken),
+        JSON.stringify(alertsGet.data).slice(0, 240));
+
+      const hookTest = await req('POST', '/api/settings/alerts/webhook/test', {});
+      const hookHit = stubHits.filter((h) => h.url === '/hook').pop();
+      const expectedSig = hookHit
+        ? 'sha256=' + crypto.createHmac('sha256', hookSave.data.webhookSecret).update(hookHit.body).digest('hex')
+        : '';
+      check('v0.28.0: tes webhook terkirim ke stub dengan tanda tangan HMAC yang benar',
+        hookTest.status === 200 && hookTest.data.ok === true && hookTest.data.status === 200
+        && !!hookHit && hookHit.headers['x-keinode-event'] === 'test'
+        && hookHit.headers['x-keinode-signature'] === expectedSig
+        && JSON.parse(hookHit.body).event === 'test');
+
+      const tgTest = await req('POST', '/api/settings/alerts/telegram/test', {});
+      const tgHit = stubHits.filter((h) => h.url.includes('/sendMessage')).pop();
+      check('v0.28.0: tes Telegram terkirim ke stub (chat ID di body, token hanya di jalur stub)',
+        tgTest.status === 200 && tgTest.data.ok === true
+        && !!tgHit && tgHit.url === `/bot${tgToken}/sendMessage`
+        && JSON.parse(tgHit.body).chat_id === '424242'
+        && /tes peringatan Telegram/.test(JSON.parse(tgHit.body).text)
+        && !JSON.stringify(tgTest.data).includes(tgToken));
+
+      // Kejadian asli: proses yang langsung keluar -> webhook process.down
+      // + Telegram proses berhenti (dedupe/cooldown menjaga satu pesan).
+      const hookBefore = stubHits.filter((h) => h.url === '/hook').length;
+      const tgBefore = stubHits.filter((h) => h.url.includes('/sendMessage')).length;
+      await req('POST', '/api/processes', { name: 'v1crash', command: ['node', '-e', 'process.exit(3)'], cwd: '' });
+      await req('POST', '/api/processes/start', { name: 'v1crash' });
+      let downHit = null, tgDownHit = null;
+      for (let i = 0; i < 30 && (!downHit || !tgDownHit); i++) {
+        await sleep(200);
+        downHit = stubHits.filter((h) => h.url === '/hook').slice(hookBefore)
+          .find((h) => { try { const b = JSON.parse(h.body); return b.event === 'process.down' && b.data.name === 'v1crash'; } catch { return false; } });
+        tgDownHit = stubHits.filter((h) => h.url.includes('/sendMessage')).slice(tgBefore)
+          .find((h) => /v1crash/.test(h.body));
+      }
+      check('v0.28.0: proses berhenti memicu webhook process.down + Telegram',
+        !!downHit && !!tgDownHit,
+        `hook=${stubHits.filter((h) => h.url === '/hook').length - hookBefore} tg=${stubHits.filter((h) => h.url.includes('/sendMessage')).length - tgBefore}`);
+      await req('DELETE', '/api/processes', { name: 'v1crash' });
+
+      // Unit: klasifikasi IP, validasi URL, ambang+cooldown, error jujur.
+      const alertsLib = require('../lib/alerts');
+      const unitDir = fs.mkdtempSync(path.join(os.tmpdir(), 'keinode-alerts-'));
+      let fakeNow = 1000000;
+      const sent = [];
+      const unit = alertsLib.createAlerts(unitDir, {
+        version: '0.28.0', now: () => fakeNow,
+        postJsonImpl: async (url, body) => {
+          sent.push({ url, body: JSON.parse(body) });
+          if (url.includes('sendMessage') && sent.length === 1) {
+            return { status: 401, text: JSON.stringify({ ok: false, description: 'Unauthorized' }) };
+          }
+          return { status: 200, text: JSON.stringify({ ok: true, result: {} }) };
+        },
+      });
+      unit.setTelegram({
+        botToken: tgToken, chatId: '424242', enabled: true, cooldownMinutes: 60,
+        rules: { processDown: true, batteryLow: true, batteryThreshold: 20, diskFull: true, diskThreshold: 90 },
+      });
+      const tg401 = await unit.testTelegram();
+      const lowStatus = { battery: { available: true, percentage: 15, status: 'DISCHARGING' }, disk: { usedPercent: 95 } };
+      const firstEval = await unit.evaluateThresholds(lowStatus);
+      const secondEval = await unit.evaluateThresholds(lowStatus); // masih aktif: tidak mengulang
+      await unit.evaluateThresholds({ battery: { available: true, percentage: 80, status: 'CHARGING' }, disk: { usedPercent: 40 } });
+      fakeNow += 5 * 60 * 1000; // pulih lalu rendah lagi, masih dalam cooldown 60 mnt
+      const cooldownEval = await unit.evaluateThresholds(lowStatus);
+      const batteryMsgs = sent.filter((x) => /baterai \d+%/.test(x.body.text || '')).length;
+      const diskMsgs = sent.filter((x) => /penyimpanan terpakai/.test(x.body.text || '')).length;
+      check('v0.28.0: ambang baterai/disk sekali per penyeberangan + cooldown, error Telegram 401 jujur tanpa token',
+        tg401.ok === false && /token bot \(401\)/.test(tg401.error || '') && !tg401.error.includes(tgToken)
+        && firstEval.length === 2 && firstEval.every((x) => x.ok)
+        && secondEval.length === 0
+        && cooldownEval.length === 2 && cooldownEval.every((x) => x.skipped && x.reason === 'cooldown')
+        && batteryMsgs === 1 && diskMsgs === 1,
+        JSON.stringify({ firstEval, cooldownEval, batteryMsgs, diskMsgs }).slice(0, 240));
+      fs.rmSync(unitDir, { recursive: true, force: true });
+
+      check('v0.28.0: klasifikasi IP anti-SSRF (metadata selalu, privat butuh izin)',
+        alertsLib.classifyIp('169.254.169.254') === 'metadata'
+        && alertsLib.classifyIp('100.100.100.200') === 'metadata'
+        && alertsLib.classifyIp('fd00:ec2::254') === 'metadata'
+        && alertsLib.classifyIp('192.168.1.1') === 'private'
+        && alertsLib.classifyIp('127.0.0.1') === 'private'
+        && alertsLib.classifyIp('::ffff:127.0.0.1') === 'private'
+        && alertsLib.classifyIp('8.8.8.8') === 'public'
+        && alertsLib.classifyIp('0.0.0.0') === 'blocked');
+
+      const html28 = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      const app28 = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+      const mock28 = fs.readFileSync(path.join(__dirname, '..', 'demo', 'mock.js'), 'utf8');
+      check('v0.28.0: UI Pengaturan token/webhook/Telegram + panduan + mock demo',
+        html28.includes('id="apiTokenCreateBtn"') && html28.includes('id="webhookTestBtn"')
+        && html28.includes('id="telegramTestBtn"') && html28.includes('data-guide="api-webhook"')
+        && html28.includes('data-guide="telegram"')
+        && app28.includes("'api-webhook': { title: 'Token API & Webhook'")
+        && app28.includes("'telegram': { title: 'Peringatan Telegram'")
+        && app28.includes("api('/api/settings/api-tokens'")
+        && app28.includes("api('/api/settings/alerts/webhook/test'")
+        && app28.includes("api('/api/settings/alerts/telegram/test'")
+        && mock28.includes("'/api/settings/api-tokens'")
+        && mock28.includes("'/api/settings/alerts'")
+        && mock28.includes("'/api/settings/alerts/webhook/test'")
+        && mock28.includes("'/api/settings/alerts/telegram/test'"));
+    }
+
+    // --- v0.29.0: WebDAV + konsol query SQL ---
+    {
+      const dbLib29 = require('../lib/databases');
+      const classify = (q) => { try { return dbLib29.classifyQuery(q).kind; } catch (e) { return 'err' + e.statusCode; } };
+      check('v0.29.0: penggolong query — SELECT/PRAGMA/EXPLAIN baca, tulis terdeteksi, fungsi berkas + multi-pernyataan ditolak',
+        classify('SELECT * FROM t') === 'read'
+        && classify('WITH x AS (SELECT 1) SELECT * FROM x') === 'read'
+        && classify('PRAGMA table_info(t)') === 'read'
+        && classify('EXPLAIN SELECT 1') === 'read'
+        && classify('INSERT INTO t VALUES (1)') === 'write'
+        && classify('WITH x AS (DELETE FROM t RETURNING *) SELECT * FROM x') === 'write'
+        && classify('EXPLAIN ANALYZE SELECT 1') === 'write'
+        && classify('PRAGMA user_version = 2') === 'write'
+        && classify("SELECT LOAD_FILE('/etc/passwd')") === 'err403'
+        && classify("SELECT * FROM t INTO OUTFILE '/tmp/x'") === 'err403'
+        && classify('ATTACH DATABASE \'x.db\' AS x') === 'err403'
+        && classify('SELECT 1; SELECT 2') === 'err400'
+        && classify("SELECT ';'") === 'read'
+        && classify('.shell ls') === 'err400'
+        && classify("SELECT * FROM t /*!50000 INTO OUTFILE '/tmp/x' */") === 'err403'
+        && classify("SELECT readfile('/etc/passwd')") === 'err403'
+        && classify("SELECT writefile('/tmp/x', 'y')") === 'err403'
+        && classify('SELECT pg_terminate_backend(123)') === 'write'
+        && classify("SELECT nextval('seq')") === 'write');
+      check('v0.29.0: parser hasil query CSV/batch-tab/JSON SQLite + plafon 200 baris',
+        JSON.stringify(dbLib29.parseCsv('a,b\n1,"x,y"\n2,NULL')) === JSON.stringify([['a', 'b'], ['1', 'x,y'], ['2', 'NULL']])
+        && dbLib29.parseTabBatch('a\tb\n1\tx\\ty\n2\tNULL').rows[0][1] === 'x\ty'
+        && dbLib29.parseTabBatch('a\tb\n1\tx\n2\tNULL').rows[1][1] === null
+        && dbLib29.parseSqliteJson('[{"a":1},{"a":null}]').rows.length === 2
+        && dbLib29.capQueryRows(['x'], Array.from({ length: 250 }, (_, i) => [i])).truncated === true
+        && dbLib29.capQueryRows(['x'], Array.from({ length: 250 }, (_, i) => [i])).returnedRows === 200);
+
+      // Fixture root WebDAV + symlink jahat ke config dan ke luar jail.
+      const davRoot = path.join(rootDir, 'webdav-uji');
+      fs.mkdirSync(davRoot, { recursive: true });
+      fs.writeFileSync(path.join(davRoot, 'halo.txt'), 'halo webdav');
+      try { fs.symlinkSync(configDir, path.join(davRoot, 'ke-config')); } catch { /* abaikan */ }
+      try { fs.symlinkSync(tmp, path.join(davRoot, 'ke-luar')); } catch { /* abaikan */ }
+      const davSave = await req('POST', '/api/settings/webdav', {
+        root: 'webdav-uji', username: 'davuji', password: 'password-dav-uji', port: 18083, readOnly: true, lan: false,
+      });
+      const davFile = path.join(configDir, 'webdav.json');
+      const davRaw = fs.existsSync(davFile) ? fs.readFileSync(davFile, 'utf8') : '';
+      check('v0.29.0: kredensial WebDAV tersimpan hash 0600 tanpa plaintext, status tanpa hash/password',
+        davSave.status === 200 && davSave.data.hasPassword === true && davSave.data.username === 'davuji'
+        && davSave.data.readOnly === true && davSave.data.lan === false
+        && !JSON.stringify(davSave.data).includes('hash') && !JSON.stringify(davSave.data).includes('password-dav-uji')
+        && !davRaw.includes('password-dav-uji')
+        && (fs.statSync(davFile).mode & 0o777) === 0o600,
+        JSON.stringify(davSave.data).slice(0, 200));
+
+      const davStart = await req('POST', '/api/settings/webdav/start', {});
+      const davAuth = 'Basic ' + Buffer.from('davuji:password-dav-uji').toString('base64');
+      const davReq = async (method, pth, body, headers = {}, auth = davAuth) => {
+        const res = await fetch('http://127.0.0.1:18083' + pth, {
+          method, headers: { ...(auth ? { Authorization: auth } : {}), ...headers }, body,
+        });
+        return { status: res.status, headers: res.headers, text: await res.text() };
+      };
+      const davNoAuth = await davReq('PROPFIND', '/', null, { Depth: '1' }, null);
+      const davWrong = await davReq('GET', '/halo.txt', null, {}, 'Basic ' + Buffer.from('davuji:salah').toString('base64'));
+      check('v0.29.0: WebDAV Start loopback, tanpa/salah kredensial 401 + tantangan Basic',
+        davStart.status === 200 && davStart.data.running === true && davStart.data.boundHost === '127.0.0.1'
+        && davNoAuth.status === 401 && String(davNoAuth.headers.get('www-authenticate') || '').includes('Basic')
+        && davWrong.status === 401,
+        JSON.stringify({ start: davStart.status, noAuth: davNoAuth.status, wrong: davWrong.status }));
+
+      const davProp = await davReq('PROPFIND', '/', null, { Depth: '1' });
+      check('v0.29.0: PROPFIND 207 mendaftar berkas, symlink ke config/luar jail disembunyikan',
+        davProp.status === 207 && davProp.text.includes('<D:href>/halo.txt</D:href>')
+        && !davProp.text.includes('ke-config') && !davProp.text.includes('ke-luar')
+        && davProp.text.includes('<D:collection/>'),
+        davProp.text.slice(0, 200));
+
+      const davGet = await davReq('GET', '/halo.txt');
+      const davSymlink = await davReq('GET', '/ke-config/auth.json');
+      const davTraversal = await new Promise((resolve) => {
+        const rq = http.request({
+          host: '127.0.0.1', port: 18083, method: 'GET',
+          path: '/..%2f..%2fconfig%2fauth.json', headers: { Authorization: davAuth },
+        }, (rs) => { let t = ''; rs.on('data', (c) => { t += c; }); rs.on('end', () => resolve({ status: rs.statusCode, text: t })); });
+        rq.on('error', () => resolve({ status: 0, text: '' }));
+        rq.end();
+      });
+      check('v0.29.0: GET berkas jalan, symlink config + traversal terkode ditolak 403 tanpa isi rahasia',
+        davGet.status === 200 && davGet.text === 'halo webdav'
+        && davSymlink.status === 403 && davTraversal.status === 403
+        && !davSymlink.text.includes('hash') && !davTraversal.text.includes('hash'),
+        JSON.stringify({ get: davGet.status, symlink: davSymlink.status, traversal: davTraversal.status }));
+
+      const davPutRo = await davReq('PUT', '/baru.txt', 'baru');
+      const davDelRo = await davReq('DELETE', '/halo.txt');
+      check('v0.29.0: mode hanya-baca menolak PUT/DELETE 403',
+        davPutRo.status === 403 && davDelRo.status === 403 && fs.existsSync(path.join(davRoot, 'halo.txt')));
+
+      await req('POST', '/api/settings/webdav', { readOnly: false });
+      const davPut = await davReq('PUT', '/baru.txt', 'isi baru');
+      const davMkcol = await davReq('MKCOL', '/folder');
+      const davMove = await davReq('MOVE', '/baru.txt', null, { Destination: 'http://127.0.0.1:18083/folder/pindah.txt' });
+      const davMoved = fs.existsSync(path.join(davRoot, 'folder', 'pindah.txt'))
+        && fs.readFileSync(path.join(davRoot, 'folder', 'pindah.txt'), 'utf8') === 'isi baru';
+      const davDelete = await davReq('DELETE', '/folder/pindah.txt');
+      check('v0.29.0: mode baca-tulis PUT 201 + MKCOL 201 + MOVE + DELETE 204',
+        davPut.status === 201 && davMkcol.status === 201 && davMove.status === 201
+        && davMoved && davDelete.status === 204
+        && !fs.existsSync(path.join(davRoot, 'folder', 'pindah.txt')),
+        JSON.stringify({ put: davPut.status, mkcol: davMkcol.status, move: davMove.status, del: davDelete.status }));
+
+      const davMoveEscape = await davReq('MOVE', '/halo.txt', null,
+        { Destination: 'http://127.0.0.1:18083/..%2fkeluar.txt' });
+      const davPutSymlink = await davReq('PUT', '/ke-config/jahat.txt', 'jahat');
+      check('v0.29.0: MOVE tujuan kabur + PUT lewat symlink config ditolak, berkas asal utuh',
+        davMoveEscape.status === 403 && davPutSymlink.status === 403
+        && fs.existsSync(path.join(davRoot, 'halo.txt'))
+        && !fs.existsSync(path.join(configDir, 'jahat.txt'))
+        && !fs.existsSync(path.join(rootDir, 'keluar.txt')));
+
+      // Lockout: 5 gagal berurutan -> 429, kredensial benar pun ditahan,
+      // sesudah masa kunci tes (1,2 dtk) bisa masuk lagi.
+      let davLockStatus = 0;
+      for (let i = 0; i < 5; i++) {
+        const bad = await davReq('GET', '/halo.txt', null, {},
+          'Basic ' + Buffer.from('davuji:salah-' + i).toString('base64'));
+        davLockStatus = bad.status;
+      }
+      const davLockedCorrect = await davReq('GET', '/halo.txt');
+      await sleep(1400);
+      const davAfterLock = await davReq('GET', '/halo.txt');
+      check('v0.29.0: lockout autentikasi WebDAV 429 sesudah 5 gagal, pulih sesudah masa kunci',
+        davLockStatus === 429 && davLockedCorrect.status === 429 && davAfterLock.status === 200,
+        JSON.stringify({ lock: davLockStatus, correct: davLockedCorrect.status, after: davAfterLock.status }));
+
+      const davStop = await req('POST', '/api/settings/webdav/stop', {});
+      let davClosed = false;
+      try { await fetch('http://127.0.0.1:18083/', { headers: { Authorization: davAuth } }); }
+      catch { davClosed = true; }
+      check('v0.29.0: WebDAV Stop menutup port dan status jujur berhenti',
+        davStop.status === 200 && davStop.data.running === false && davClosed);
+
+      // Konsol query SQLite ujung-ke-ujung (atau jujur bila CLI absen).
+      const engines29 = await req('GET', '/api/databases');
+      const sqlite29 = (engines29.data || []).find((e) => e.id === 'sqlite');
+      const sqliteReady = !!(sqlite29 && sqlite29.installed);
+      await req('POST', '/api/databases/sqlite/create', { path: 'query-uji.db' });
+      const qNoConfirm = await req('POST', '/api/databases/query', {
+        engine: 'sqlite', path: 'query-uji.db', sql: 'CREATE TABLE toko (id INTEGER, nama TEXT)', readOnly: false,
+      });
+      const qCreate = await req('POST', '/api/databases/query', {
+        engine: 'sqlite', path: 'query-uji.db', sql: 'CREATE TABLE toko (id INTEGER, nama TEXT)', readOnly: false, confirmWrite: true,
+      });
+      const qInsert = await req('POST', '/api/databases/query', {
+        engine: 'sqlite', path: 'query-uji.db', sql: "INSERT INTO toko VALUES (1, 'kopi'), (2, NULL)", readOnly: false, confirmWrite: true,
+      });
+      check('v0.29.0: konsol query tulis butuh konfirmasi, CREATE+INSERT jalan dengan baris terpengaruh',
+        sqliteReady
+          ? qNoConfirm.status === 400 && qCreate.status === 200
+            && qInsert.status === 200 && qInsert.data.affectedRows === 2
+          : qCreate.status === 400 && String(qCreate.data.error || '').includes('sqlite3 belum terpasang'),
+        JSON.stringify({ noConfirm: qNoConfirm.status, create: qCreate.status, insert: qInsert.data }).slice(0, 200));
+
+      const qSelect = await req('POST', '/api/databases/query', {
+        engine: 'sqlite', path: 'query-uji.db', sql: 'SELECT id, nama FROM toko ORDER BY id',
+      });
+      const qReadInsert = await req('POST', '/api/databases/query', {
+        engine: 'sqlite', path: 'query-uji.db', sql: "INSERT INTO toko VALUES (3, 'teh')",
+      });
+      const qError = await req('POST', '/api/databases/query', {
+        engine: 'sqlite', path: 'query-uji.db', sql: 'SELECT * FROM tabel_tidak_ada',
+      });
+      check('v0.29.0: konsol hanya-baca SELECT bertabel, INSERT ditolak 403, error mesin jujur',
+        sqliteReady
+          ? qSelect.status === 200 && qSelect.data.columns.join(',') === 'id,nama'
+            && qSelect.data.rows.length === 2 && qSelect.data.rows[0][1] === 'kopi'
+            && qSelect.data.rows[1][1] === null && qSelect.data.readOnly === true
+            && qReadInsert.status === 403
+            && qError.status === 400 && String(qError.data.error || '').includes('tabel_tidak_ada')
+          : qSelect.status === 400 && qReadInsert.status === 403,
+        JSON.stringify({ select: qSelect.data, readInsert: qReadInsert.status, error: qError.data }).slice(0, 250));
+
+      await req('POST', '/api/databases/query', {
+        engine: 'sqlite', path: 'query-uji.db', sql: 'CREATE TABLE angka (x INTEGER)', readOnly: false, confirmWrite: true,
+      });
+      await req('POST', '/api/databases/query', {
+        engine: 'sqlite', path: 'query-uji.db',
+        sql: 'WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 250) INSERT INTO angka SELECT x FROM c',
+        readOnly: false, confirmWrite: true,
+      });
+      const qCap = await req('POST', '/api/databases/query', {
+        engine: 'sqlite', path: 'query-uji.db', sql: 'SELECT x FROM angka ORDER BY x',
+      });
+      check('v0.29.0: hasil query dibatasi 200 baris dengan catatan pemotongan',
+        sqliteReady
+          ? qCap.status === 200 && qCap.data.returnedRows === 200 && qCap.data.rowCount === 250
+            && qCap.data.truncated === true && String(qCap.data.note || '').includes('200')
+          : qCap.status === 400,
+        JSON.stringify(qCap.data).slice(0, 200));
+
+      const html29 = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      const app29 = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+      const mock29 = fs.readFileSync(path.join(__dirname, '..', 'demo', 'mock.js'), 'utf8');
+      check('v0.29.0: UI WebDAV + konsol query, panduan webdav, mock demo, versi 0.30.0',
+        html29.includes('id="webdavStartBtn"') && html29.includes('id="webdavRoot"')
+        && html29.includes('data-guide="webdav"') && html29.includes('id="queryRun"')
+        && html29.includes('id="queryReadOnly"') && html29.includes('Konsol Query SQL')
+        && app29.includes("'webdav': { title: 'WebDAV'")
+        && app29.includes("api('/api/settings/webdav/start'")
+        && app29.includes("api('/api/databases/query'")
+        && mock29.includes("'/api/settings/webdav'")
+        && mock29.includes("'/api/databases/query'")
+        && require('../package.json').version === '0.31.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.31.0');
+    }
+
+    // --- v0.30.0 Stage C: multi-pengguna + QR/landing link berbagi ---
+    {
+      // Dekoder QR independen untuk tes: baca bit format dari matriks,
+      // unmask, baca codeword zigzag, deinterleave, periksa sindrom
+      // Reed–Solomon tiap blok = 0, lalu parse segmen byte-nya.
+      const qrTable = {
+        1: { ec: 10, groups: [[1, 16]], align: [] }, 2: { ec: 16, groups: [[1, 28]], align: [6, 18] },
+        3: { ec: 26, groups: [[1, 44]], align: [6, 22] }, 4: { ec: 18, groups: [[2, 32]], align: [6, 26] },
+        5: { ec: 24, groups: [[2, 43]], align: [6, 30] }, 6: { ec: 16, groups: [[4, 27]], align: [6, 34] },
+        7: { ec: 18, groups: [[4, 31]], align: [6, 22, 38] }, 8: { ec: 22, groups: [[2, 38], [2, 39]], align: [6, 24, 42] },
+        9: { ec: 22, groups: [[3, 36], [2, 37]], align: [6, 26, 46] }, 10: { ec: 26, groups: [[4, 43], [1, 44]], align: [6, 28, 50] },
+      };
+      const gfExp = []; const gfLog = [];
+      { let x = 1; for (let i = 0; i < 255; i++) { gfExp[i] = x; gfLog[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; } }
+      const gfMul = (a, b) => (!a || !b ? 0 : gfExp[(gfLog[a] + gfLog[b]) % 255]);
+      function decodeQrRows(rows) {
+        const size = rows.length;
+        const version = (size - 17) / 4;
+        const spec = qrTable[version];
+        if (!spec) return null;
+        const at = (x, y) => rows[y][x] === '1' ? 1 : 0;
+        // Bit format salinan pertama -> mask + indikator EC (M = 00).
+        let fb = 0;
+        const pos = [];
+        for (let i = 0; i <= 5; i++) pos.push([8, i]);
+        pos.push([8, 7], [8, 8], [7, 8]);
+        for (let i = 9; i < 15; i++) pos.push([14 - i, 8]);
+        pos.forEach(([x, y], i) => { fb |= at(x, y) << i; });
+        const fmtData = ((fb ^ 0x5412) >> 10) & 0x1f;
+        const mask = fmtData & 7;
+        if ((fmtData >> 3) !== 0) return null; // bukan EC level M
+        // Peta modul fungsi.
+        const fn = Array.from({ length: size }, () => new Array(size).fill(false));
+        const mark = (x, y) => { if (x >= 0 && x < size && y >= 0 && y < size) fn[y][x] = true; };
+        for (let i = 0; i < size; i++) { mark(6, i); mark(i, 6); }
+        for (const [cx, cy] of [[3, 3], [size - 4, 3], [3, size - 4]])
+          for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) mark(cx + dx, cy + dy);
+        spec.align.forEach((cy, i) => spec.align.forEach((cx, j) => {
+          const corner = (i === 0 && j === 0) || (i === 0 && j === spec.align.length - 1) || (i === spec.align.length - 1 && j === 0);
+          if (corner) return;
+          for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) mark(cx + dx, cy + dy);
+        }));
+        for (let i = 0; i <= 5; i++) mark(8, i);
+        mark(8, 7); mark(8, 8); mark(7, 8);
+        for (let i = 9; i < 15; i++) mark(14 - i, 8);
+        for (let i = 0; i < 8; i++) mark(size - 1 - i, 8);
+        for (let i = 8; i < 15; i++) mark(8, size - 15 + i);
+        mark(8, size - 8);
+        if (version >= 7) for (let i = 0; i < 18; i++) { mark(size - 11 + (i % 3), Math.floor(i / 3)); mark(Math.floor(i / 3), size - 11 + (i % 3)); }
+        const maskBit = (x, y) => [
+          (x + y) % 2 === 0, y % 2 === 0, x % 3 === 0, (x + y) % 3 === 0,
+          (Math.floor(y / 2) + Math.floor(x / 3)) % 2 === 0,
+          (x * y) % 2 + (x * y) % 3 === 0,
+          ((x * y) % 2 + (x * y) % 3) % 2 === 0,
+          ((x + y) % 2 + (x * y) % 3) % 2 === 0,
+        ][mask];
+        const bits = [];
+        for (let right = size - 1; right >= 1; right -= 2) {
+          if (right === 6) right = 5;
+          for (let vert = 0; vert < size; vert++) {
+            for (let j = 0; j < 2; j++) {
+              const x = right - j;
+              const y = ((right + 1) & 2) === 0 ? size - 1 - vert : vert;
+              if (!fn[y][x]) bits.push(at(x, y) ^ (maskBit(x, y) ? 1 : 0));
+            }
+          }
+        }
+        const codewords = [];
+        for (let i = 0; i + 8 <= bits.length; i += 8) {
+          let v = 0; for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j];
+          codewords.push(v);
+        }
+        // Deinterleave blok data + EC.
+        const blocks = [];
+        for (const [count, per] of spec.groups) for (let i = 0; i < count; i++) blocks.push({ data: [], ec: [], per });
+        let idx = 0;
+        const maxPer = Math.max(...blocks.map((b) => b.per));
+        for (let i = 0; i < maxPer; i++) for (const b of blocks) if (i < b.per) b.data.push(codewords[idx++]);
+        for (let i = 0; i < spec.ec; i++) for (const b of blocks) b.ec.push(codewords[idx++]);
+        // Sindrom RS: evaluasi polinom blok di alpha^0..alpha^(ec-1) = 0.
+        for (const b of blocks) {
+          const poly = [...b.data, ...b.ec];
+          for (let i = 0; i < spec.ec; i++) {
+            let acc = 0;
+            for (const c of poly) acc = gfMul(acc, gfExp[i]) ^ c;
+            if (acc !== 0) return null;
+          }
+        }
+        const data = blocks.flatMap((b) => b.data);
+        const dbits = [];
+        for (const c of data) for (let i = 7; i >= 0; i--) dbits.push((c >>> i) & 1);
+        let p = 0;
+        const take = (n) => { let v = 0; for (let i = 0; i < n; i++) v = (v << 1) | dbits[p++]; return v; };
+        if (take(4) !== 0b0100) return null; // mode byte
+        const len = take(version <= 9 ? 8 : 16);
+        const bytes = [];
+        for (let i = 0; i < len; i++) bytes.push(take(8));
+        return Buffer.from(bytes).toString('utf8');
+      }
+      const { encodeQr, MAX_BYTES, _internals: qrIn } = require('../lib/qrcode');
+      const formatVectors = ['101010000010010', '101000100100101', '101111001111100', '101101101001011',
+        '100010111111001', '100000011001110', '100111110010111', '100101010100000'];
+      const versionVectors = { 7: '000111110010010100', 8: '001000010110111100', 9: '001001101010011001', 10: '001010010011010011' };
+      const qrTexts = ['HELLO WORLD', 'https://keinode.example.com/s/0123456789abcdef0123456789abcdef',
+        'x'.repeat(130), 'y'.repeat(213), 'halo-✓-unicode-日本語'];
+      let qrOk = MAX_BYTES === 213
+        && formatVectors.every((v, m) => qrIn.formatBits(m).toString(2).padStart(15, '0') === v)
+        && Object.entries(versionVectors).every(([v, bits]) => qrIn.versionBits(Number(v)).toString(2).padStart(18, '0') === bits)
+        && qrIn.rsGenerator(10).map((c) => qrIn.GF_LOG[c]).join(',') === '0,251,67,46,61,118,70,64,94,32,45'
+        && [14, 26, 42, 62, 84, 106, 122, 152, 180, 213].every((cap, i) => qrIn.byteCapacity(i + 1) === cap);
+      const qrVersions = [];
+      for (const t of qrTexts) {
+        const q = encodeQr(t);
+        qrVersions.push(q.version);
+        if (decodeQrRows(q.rows) !== t) qrOk = false;
+      }
+      let qrTooLong = false;
+      try { encodeQr('z'.repeat(214)); } catch { qrTooLong = true; }
+      check('v0.30.0 QR: vektor format/versi/generator/kapasitas + dekode independen v1/v4/v8/v10/unicode + terlalu panjang ditolak',
+        qrOk && qrTooLong && qrVersions.join(',') === '1,4,8,10,2', 'versions=' + qrVersions.join(','));
+
+      // Matriks izin (unit): default-deny untuk pengguna terbatas.
+      const { canAccess, normalizePermissions } = require('../lib/permissions');
+      const limited = (permissions) => ({ role: 'user', permissions: normalizePermissions(permissions) });
+      const reader = limited({ dashboard: true, filesRead: true, serversView: true });
+      const writer = limited({ filesWrite: true, serversControl: true });
+      const none = limited({});
+      const ownerU = { role: 'owner', permissions: {} };
+      const matrix = [
+        [reader, 'GET', '/api/status', true], [reader, 'GET', '/api/history', true],
+        [reader, 'GET', '/api/files', true], [reader, 'GET', '/api/files/download', true],
+        [reader, 'GET', '/api/processes', true], [reader, 'GET', '/api/processes/logs', true],
+        [reader, 'POST', '/api/files/write', false], [reader, 'POST', '/api/files/upload', false],
+        [reader, 'POST', '/api/processes/start', false],
+        [writer, 'GET', '/api/files/read', true], // filesWrite mencakup filesRead
+        [writer, 'POST', '/api/files/write', true], [writer, 'POST', '/api/files/trash/empty', true],
+        [writer, 'GET', '/api/processes', true], // serversControl mencakup serversView
+        [writer, 'POST', '/api/processes/restart', true],
+        [writer, 'GET', '/api/status', false],
+        [none, 'GET', '/api/system/info', true], [none, 'POST', '/api/change-password', true],
+        [none, 'GET', '/api/status', false], [none, 'GET', '/api/files', false],
+        // Selalu khusus pemilik, izin apa pun:
+        [writer, 'GET', '/api/settings/users', false], [writer, 'POST', '/api/settings/users', false],
+        [writer, 'GET', '/api/settings/api-tokens', false], [writer, 'GET', '/api/backup/list', false],
+        [writer, 'POST', '/api/backup/restore', false], [writer, 'GET', '/api/shares', false],
+        [writer, 'POST', '/api/shares', false], [writer, 'GET', '/api/gallery', false],
+        [writer, 'GET', '/api/notes', false], [writer, 'POST', '/api/processes', false],
+        [writer, 'PUT', '/api/processes', false], [writer, 'DELETE', '/api/processes', false],
+        [writer, 'POST', '/api/processes/uji/console', false],
+        [writer, 'POST', '/api/processes/uji/install', false],
+        [writer, 'POST', '/api/processes/uji/backup', false],
+        [writer, 'GET', '/api/auth/sessions', false], [writer, 'POST', '/api/auth/totp/setup', false],
+        [writer, 'POST', '/api/logout-all', false], [writer, 'GET', '/api/logs', false],
+        [writer, 'GET', '/api/tunnel', false], [writer, 'GET', '/api/sites', false],
+        [writer, 'GET', '/api/apps', false], [writer, 'GET', '/api/databases', false],
+        [writer, 'POST', '/api/system/restart', false], [writer, 'GET', '/api/rute-baru-apa-pun', false],
+        [ownerU, 'GET', '/api/settings/users', true], [ownerU, 'POST', '/api/rute-baru-apa-pun', true],
+        [null, 'GET', '/api/status', false],
+      ];
+      check('v0.30.0 izin: matriks rute x izin (default-deny, khusus pemilik, implikasi tulis/kendali)',
+        matrix.every(([u, m, p, want]) => canAccess(u, m, p) === want),
+        JSON.stringify(matrix.filter(([u, m, p, want]) => canAccess(u, m, p) !== want)));
+
+      // Auth unit: migrasi auth.json lama + CRUD + revokasi + TOTP pemilik saja.
+      const { createAuth } = require('../lib/auth');
+      const muDir = fs.mkdtempSync(path.join(tmp, 'multiuser-'));
+      const mu = createAuth(muDir);
+      mu.setup('pemilik', 'password-pemilik');
+      const muFile = path.join(muDir, 'auth.json');
+      const beforeRaw = fs.readFileSync(muFile, 'utf8');
+      const ownerTok = await mu.login('pemilik', 'password-pemilik', '10.0.0.9');
+      check('v0.30.0 auth: auth.json lama tanpa users valid apa adanya (tidak ditulis ulang)',
+        !beforeRaw.includes('"users"') && fs.readFileSync(muFile, 'utf8') === beforeRaw
+        && mu.listUsers().users.length === 0 && mu.listUsers().owner.username === 'pemilik');
+      const created = mu.createUser({ username: 'tamu', password: 'password-tamu', permissions: { filesWrite: true } });
+      const afterRaw = JSON.parse(fs.readFileSync(muFile, 'utf8'));
+      check('v0.30.0 auth: tambah pengguna mempertahankan field pemilik, hash scrypt, berkas 0600, izin ternormalisasi',
+        afterRaw.username === 'pemilik' && !!afterRaw.salt && !!afterRaw.hash
+        && afterRaw.users.length === 1 && !JSON.stringify(afterRaw).includes('password-tamu')
+        && (fs.statSync(muFile).mode & 0o777) === 0o600
+        && created.permissions.filesWrite === true && created.permissions.filesRead === true
+        && created.permissions.dashboard === false);
+      let dupStatus = 0; let ownerDelStatus = 0;
+      try { mu.createUser({ username: 'PEMILIK', password: 'password-lain' }); } catch (e) { dupStatus = e.statusCode || 400; }
+      try { mu.deleteUser('pemilik'); } catch (e) { ownerDelStatus = e.statusCode || 400; }
+      const tamuTok = await mu.login('tamu', 'password-tamu', '10.0.0.9');
+      const tamuSess = mu.sessionUser({ token: tamuTok, username: 'tamu', role: 'user' });
+      mu.updateUser('tamu', { permissions: { dashboard: true } });
+      const revokedAfterUpdate = mu.sessionUser({ token: tamuTok, username: 'tamu', role: 'user' }) === null;
+      const tamuTok2 = await mu.login('tamu', 'password-tamu', '10.0.0.9');
+      await mu.changePassword(tamuTok2, 'password-tamu', 'password-tamu-baru');
+      const ownerStillOk = !!(await mu.login('pemilik', 'password-pemilik', '10.0.0.9'));
+      mu.deleteUser('tamu');
+      check('v0.30.0 auth: nama pemilik/duplikat ditolak, sesi terikat role, update/hapus mencabut sesi, ganti password sendiri, pemilik utuh',
+        dupStatus === 409 && ownerDelStatus === 403
+        && tamuSess.role === 'user' && tamuSess.permissions.filesWrite === true
+        && revokedAfterUpdate && ownerStillOk
+        && mu.sessionUser({ token: tamuTok2, username: 'tamu', role: 'user' }) === null
+        && !!mu.sessionUser({ token: ownerTok, username: 'pemilik', role: 'owner' }));
+      // TOTP hanya pemilik: aktifkan untuk pemilik, pengguna terbatas
+      // tetap masuk tanpa kode, pemilik diminta kode.
+      const totpLib = require('../lib/totp');
+      mu.createUser({ username: 'tamu2', password: 'password-tamu2', permissions: {} });
+      const muSetup = await mu.beginTotpSetup(ownerTok, 'password-pemilik');
+      await mu.enableTotp(ownerTok, 'password-pemilik', totpLib.codeAt(muSetup.secret));
+      const ownerNeed = await mu.login('pemilik', 'password-pemilik', '10.0.0.10');
+      const tamu2Tok = await mu.login('tamu2', 'password-tamu2', '10.0.0.10');
+      let lockStatus = 0;
+      for (let i = 0; i < 5; i++) {
+        try { await mu.login('tamu2', 'password-salah', '10.0.0.11'); } catch (e) { lockStatus = e.statusCode || 400; }
+      }
+      check('v0.30.0 auth: TOTP hanya pemilik (pengguna terbatas tanpa kode), lockout berlaku untuk pengguna terbatas',
+        !!(ownerNeed && ownerNeed.needTotp) && typeof tamu2Tok === 'string' && lockStatus === 429,
+        'lock=' + lockStatus);
+      // Berkas users rusak = fail-closed.
+      const badDir = fs.mkdtempSync(path.join(tmp, 'multiuser-bad-'));
+      fs.writeFileSync(path.join(badDir, 'auth.json'), JSON.stringify({
+        username: 'pemilik', salt: 'aa', hash: 'bb',
+        users: [{ username: 'pemilik', salt: 'cc', hash: 'dd' }],
+      }));
+      const badAuth = createAuth(badDir);
+      let badCode = '';
+      try { badAuth.listUsers(); } catch (e) { badCode = e.code || ''; }
+      check('v0.30.0 auth: users duplikat menabrak pemilik = fail-closed AUTH_CORRUPT',
+        badCode === 'AUTH_CORRUPT' && badAuth.isSetup() === true);
+
+      // Integrasi API: pengguna terbatas sungguhan lewat HTTP.
+      const reqAs = async (cookieValue, method, p, body) => {
+        const res = await fetch(BASE + p, {
+          method,
+          headers: { 'Content-Type': 'application/json', ...(cookieValue ? { Cookie: cookieValue } : {}) },
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        const data = await res.json().catch(() => ({}));
+        return { status: res.status, data, setCookie: (res.headers.get('set-cookie') || '').split(';')[0] };
+      };
+      r = await req('POST', '/api/settings/users', {
+        username: 'tamu', password: 'password-tamu',
+        permissions: { dashboard: true, filesRead: true, serversView: true },
+      });
+      const tamuCreated = r.status === 201 && r.data.username === 'tamu';
+      r = await req('POST', '/api/settings/users', {
+        username: 'operator', password: 'password-operator',
+        permissions: { filesWrite: true, serversControl: true },
+      });
+      const operatorCreated = r.status === 201;
+      r = await req('POST', '/api/processes', { name: 'uji-izin', command: ['sleep', '30'] });
+      const procRegistered = r.status === 201;
+      const tamuLogin = await reqAs('', 'POST', '/api/login', { username: 'tamu', password: 'password-tamu' });
+      const tamuCookie = tamuLogin.setCookie;
+      const tamuStatus = await reqAs(tamuCookie, 'GET', '/api/setup/status');
+      const tamuDash = await reqAs(tamuCookie, 'GET', '/api/status');
+      const tamuFiles = await reqAs(tamuCookie, 'GET', '/api/files?path=');
+      const tamuProcs = await reqAs(tamuCookie, 'GET', '/api/processes');
+      const tamuWrite = await reqAs(tamuCookie, 'POST', '/api/files/write', { path: 'hello.txt', content: 'x' });
+      const tamuStart = await reqAs(tamuCookie, 'POST', '/api/processes/start', { name: 'uji-izin' });
+      const tamuUsers = await reqAs(tamuCookie, 'GET', '/api/settings/users');
+      const tamuShares = await reqAs(tamuCookie, 'GET', '/api/shares');
+      const tamuBackup = await reqAs(tamuCookie, 'GET', '/api/backup/list');
+      const tamuTokens = await reqAs(tamuCookie, 'GET', '/api/settings/api-tokens');
+      const tamuNotes = await reqAs(tamuCookie, 'GET', '/api/notes');
+      const ownerCookieSaved = cookie;
+      cookie = tamuCookie;
+      const tamuWs = await wsConnect(true);
+      cookie = ownerCookieSaved;
+      if (tamuWs.socket) tamuWs.socket.destroy();
+      check('v0.30.0 API: tamu (dashboard+baca+lihat server) boleh yang diizinkan, 403 tulis/kendali/settings/shares/backup/token/notes/terminal, proses tersanitasi',
+        tamuCreated && operatorCreated && procRegistered && tamuLogin.status === 200
+        && tamuStatus.data.role === 'user' && tamuStatus.data.permissions.filesRead === true
+        && tamuDash.status === 200 && tamuFiles.status === 200 && tamuProcs.status === 200
+        && Array.isArray(tamuProcs.data) && tamuProcs.data.every((x) => !('command' in x) && !('cwd' in x) && !('envKeys' in x))
+        && tamuWrite.status === 403 && tamuStart.status === 403 && tamuUsers.status === 403
+        && tamuShares.status === 403 && tamuBackup.status === 403 && tamuTokens.status === 403
+        && tamuNotes.status === 403 && tamuWs.status === 403,
+        JSON.stringify({ tamuWrite: tamuWrite.status, tamuStart: tamuStart.status, tamuWs: tamuWs.status }));
+      const opLogin = await reqAs('', 'POST', '/api/login', { username: 'operator', password: 'password-operator' });
+      const opCookie = opLogin.setCookie;
+      const opCreate = await reqAs(opCookie, 'POST', '/api/files/create', { path: 'operator-uji.txt' });
+      const opStart = await reqAs(opCookie, 'POST', '/api/processes/start', { name: 'uji-izin' });
+      const opStop = await reqAs(opCookie, 'POST', '/api/processes/stop', { name: 'uji-izin' });
+      const opConsole = await reqAs(opCookie, 'POST', '/api/processes/uji-izin/console', { input: 'halo' });
+      const opRegister = await reqAs(opCookie, 'POST', '/api/processes', { name: 'jahat', command: ['sleep', '1'] });
+      const opUsers = await reqAs(opCookie, 'POST', '/api/settings/users', { username: 'x1', password: 'password-x1' });
+      const opDash = await reqAs(opCookie, 'GET', '/api/status');
+      check('v0.30.0 API: operator (tulis berkas+kendali server) bisa tulis/start/stop, 403 konsol/daftar server/users/dashboard',
+        opLogin.status === 200 && opCreate.status === 201
+        && opStart.status === 200 && opStop.status === 200
+        && opConsole.status === 403 && opRegister.status === 403
+        && opUsers.status === 403 && opDash.status === 403,
+        JSON.stringify({ opCreate: opCreate.status, opStart: opStart.status, opStop: opStop.status }));
+      // Update izin mencabut sesi tamu; hapus operator mencabut sesinya;
+      // pemilik tidak dapat dihapus; duplikat 409.
+      r = await req('PUT', '/api/settings/users/tamu', { permissions: { dashboard: true } });
+      const tamuAfterUpdate = await reqAs(tamuCookie, 'GET', '/api/status');
+      r = await req('DELETE', '/api/settings/users/operator');
+      const opAfterDelete = await reqAs(opCookie, 'GET', '/api/processes');
+      const delOwner = await req('DELETE', '/api/settings/users/keika');
+      const dupUser = await req('POST', '/api/settings/users', { username: 'TAMU', password: 'password-lain' });
+      const listUsers = await req('GET', '/api/settings/users');
+      check('v0.30.0 API: update izin + hapus pengguna mencabut sesi (401), pemilik terlindungi 403, duplikat 409, daftar tanpa hash',
+        tamuAfterUpdate.status === 401 && opAfterDelete.status === 401
+        && delOwner.status === 403 && dupUser.status === 409
+        && listUsers.status === 200 && listUsers.data.owner.username === 'keika'
+        && !JSON.stringify(listUsers.data).includes('hash') && !JSON.stringify(listUsers.data).includes('salt'),
+        JSON.stringify({ tamuAfterUpdate: tamuAfterUpdate.status, opAfterDelete: opAfterDelete.status, delOwner: delOwner.status, dupUser: dupUser.status }));
+      await req('DELETE', '/api/processes', { name: 'uji-izin' });
+
+      // QR API + landing tidak membocorkan path.
+      fs.mkdirSync(path.join(rootDir, 'folder-rahasia'), { recursive: true });
+      fs.writeFileSync(path.join(rootDir, 'folder-rahasia', 'laporan.txt'), 'isi laporan');
+      r = await req('POST', '/api/shares', { path: 'folder-rahasia/laporan.txt', ttlHours: 24, maxDownloads: 3 });
+      const qrToken = r.data.token;
+      const qrRes = await req('GET', '/api/shares/' + qrToken + '/qr?origin=' + encodeURIComponent(BASE));
+      const qrBadOrigin = await req('GET', '/api/shares/' + qrToken + '/qr?origin=' + encodeURIComponent('javascript:alert(1)'));
+      const landing = await fetch(BASE + '/s/' + qrToken);
+      const landingText = await landing.text();
+      check('v0.30.0 QR API + landing: QR terdekode ke URL share, origin jahat 400, landing hanya nama/ukuran/berlaku/sisa tanpa path',
+        qrRes.status === 200 && qrRes.data.url === BASE + '/s/' + qrToken
+        && decodeQrRows(qrRes.data.rows) === BASE + '/s/' + qrToken
+        && qrBadOrigin.status === 400
+        && landing.status === 200 && landingText.includes('laporan.txt')
+        && landingText.includes('Sisa unduhan') && landingText.includes('3 kali lagi')
+        && !landingText.includes('folder-rahasia') && !landingText.includes('isi laporan'),
+        JSON.stringify({ qr: qrRes.status, bad: qrBadOrigin.status, landing: landing.status }));
+
+      const html30 = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      const app30 = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+      const mock30 = fs.readFileSync(path.join(__dirname, '..', 'demo', 'mock.js'), 'utf8');
+      check('v0.30.0: UI pengguna terbatas + QR + sembunyi view terlarang, panduan pengguna, mock demo, versi 0.30.0',
+        html30.includes('id="usersCard"') && html30.includes('data-guide="pengguna"')
+        && html30.includes('id="qrDialog"') && html30.includes('id="shareQrBtn"')
+        && app30.includes('function applyPermissionUi') && app30.includes('function viewAllowed')
+        && app30.includes("api('/api/settings/users'") && app30.includes('function qrSvgHtml')
+        && app30.includes("'pengguna': { title: 'Pengguna Terbatas'")
+        && mock30.includes("'/api/settings/users'") && mock30.includes('demoQr')
+        && mock30.includes("role: 'owner'")
+        && require('../package.json').version === '0.31.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.31.0');
+    }
+
+
+    // --- v0.31.0: speed test + riwayat jaringan, sistem plugin ---
+    {
+      // Unit speedtest: mode tes tanpa stub menolak jalan (tidak ada
+      // trafik sungguhan), jadwal tidak dikenal ditolak, riwayat
+      // dipotong ke plafon 100 saat dimuat.
+      const { createSpeedtest } = require('../lib/speedtest');
+      const stDir = fs.mkdtempSync(path.join(tmp, 'speedtest-'));
+      fs.writeFileSync(path.join(stDir, 'speedtest.json'), JSON.stringify({
+        schedule: '24h',
+        history: Array.from({ length: 105 }, (_, i) => ({ t: 1000 + i, trigger: 'manual', ok: true, pingMs: 1, downloadMbps: 2, uploadMbps: 3, downBytes: 4, upBytes: 5, error: null })),
+      }));
+      const stUnit = createSpeedtest({ dataDir: stDir, testMode: true });
+      let stRefused = 0;
+      try { await stUnit.run('manual'); } catch (e) { stRefused = e.statusCode || 400; }
+      let stBadSchedule = false;
+      try { stUnit.setSchedule('1h'); } catch { stBadSchedule = true; }
+      check('v0.31.0 speedtest unit: mode tes tanpa stub menolak (503), jadwal asing ditolak, riwayat plafon 100',
+        stRefused === 503 && stBadSchedule
+        && stUnit.status().schedule === '24h' && stUnit.status().history.length === 100
+        && stUnit.status().estimateBytes === 15000000);
+
+      // API speed test melawan stub lokal: ping 5x bytes=0, unduh
+      // tepat 10 MB, unggah tepat 5 MB — plafon byte terbukti dari
+      // yang diterima stub, bukan klaim klien.
+      const speedBefore = stubHits.length;
+      r = await req('GET', '/api/speedtest');
+      const speedInitial = r.status === 200 && r.data.schedule === 'off'
+        && Array.isArray(r.data.history) && r.data.history.length === 0
+        && r.data.estimateBytes === 15000000 && r.data.endpoint === 'speed.cloudflare.com';
+      const runPromise = req('POST', '/api/speedtest/run', {});
+      await sleep(80);
+      const concurrent = await req('POST', '/api/speedtest/run', {});
+      const runRes = await runPromise;
+      const speedHits = stubHits.slice(speedBefore);
+      const pingHits = speedHits.filter((h) => h.url === '/__down?bytes=0');
+      const downHits = speedHits.filter((h) => h.url === '/__down?bytes=10000000');
+      const upHits = speedHits.filter((h) => h.url === '/__up');
+      check('v0.31.0 speedtest API: jalan manual ke stub (ping median, unduh 10MB, unggah 5MB), hasil + riwayat jujur',
+        speedInitial && runRes.status === 200 && runRes.data.entry.ok === true
+        && runRes.data.entry.pingMs >= 0 && runRes.data.entry.downloadMbps > 0 && runRes.data.entry.uploadMbps > 0
+        && runRes.data.entry.downBytes === 10000000 && runRes.data.entry.upBytes === 5000000
+        && runRes.data.history.length === 1
+        && pingHits.length === 5 && downHits.length === 1
+        && upHits.length === 1 && upHits[0].bodyBytes === 5000000,
+        JSON.stringify({ run: runRes.status, entry: runRes.data.entry, hits: speedHits.map((h) => h.url) }));
+      check('v0.31.0 speedtest API: jalan kedua saat masih berjalan ditolak 409',
+        concurrent.status === 409, 'status=' + concurrent.status);
+      r = await req('POST', '/api/speedtest/schedule', { schedule: '6h' });
+      const schedOk = r.status === 200 && r.data.schedule === '6h';
+      const schedBad = await req('POST', '/api/speedtest/schedule', { schedule: '1h' });
+      r = await req('POST', '/api/speedtest/schedule', { schedule: 'off' });
+      const speedFile = JSON.parse(fs.readFileSync(path.join(dataDir, 'speedtest.json'), 'utf8'));
+      const cleared = await req('DELETE', '/api/speedtest/history');
+      const afterClear = await req('GET', '/api/speedtest');
+      check('v0.31.0 speedtest API: jadwal 6h tersimpan, jadwal asing 400, riwayat persisten lalu dapat dihapus',
+        schedOk && schedBad.status === 400 && r.data.schedule === 'off'
+        && speedFile.history.length === 1 && speedFile.schedule === 'off'
+        && cleared.status === 200 && cleared.data.cleared === 1
+        && afterClear.data.history.length === 0);
+
+      // Plugin contoh tersemai mati sebagai bawaan; kartu/rute tertutup.
+      r = await req('GET', '/api/plugins');
+      const helloSeed = (r.data.plugins || []).find((x) => x.id === 'hello');
+      const cardsBefore = await req('GET', '/api/plugins/cards');
+      const routeBefore = await req('GET', '/api/plugins/hello/status');
+      check('v0.31.0 plugin: contoh hello tersemai di data/plugins dalam keadaan mati, kartu + rute tertutup',
+        r.status === 200 && !!helloSeed && helloSeed.enabled === false && helloSeed.status === 'disabled'
+        && helloSeed.permissions.join(',') === 'card,menu,route,log'
+        && fs.existsSync(path.join(dataDir, 'plugins', 'hello', 'manifest.json'))
+        && cardsBefore.data.cards.length === 0 && routeBefore.status === 404,
+        JSON.stringify(helloSeed));
+      r = await req('POST', '/api/plugins/hello/enable', { enabled: true });
+      const cardsAfter = await req('GET', '/api/plugins/cards');
+      const routeAfter = await req('GET', '/api/plugins/hello/status');
+      check('v0.31.0 plugin: aktifkan hello -> kartu Dashboard + menu + rute status + log, keadaan persisten',
+        r.status === 200 && r.data.plugin.status === 'active' && r.data.plugin.cards === 1
+        && r.data.plugin.menu.length === 1 && r.data.plugin.routes.includes('GET status')
+        && r.data.plugin.logs.some((l) => l.includes('plugin contoh dimuat'))
+        && cardsAfter.data.cards.length === 1 && cardsAfter.data.cards[0].title === 'Halo dari plugin'
+        && cardsAfter.data.menu.length === 1
+        && routeAfter.status === 200 && routeAfter.data.ok === true && routeAfter.data.plugin === 'hello'
+        && JSON.parse(fs.readFileSync(path.join(dataDir, 'plugins-state.json'), 'utf8')).enabled.hello === true,
+        JSON.stringify(r.data.plugin));
+
+      // Plugin tidak valid: manifest rusak, izin asing, main traversal,
+      // folder symlink — semua invalid sesudah Pindai Ulang, tidak
+      // dapat diaktifkan, panel tetap hidup.
+      const mkPlugin = (id, manifest, code) => {
+        const dir = path.join(dataDir, 'plugins', id);
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, 'manifest.json'), typeof manifest === 'string' ? manifest : JSON.stringify(manifest));
+        if (code != null) fs.writeFileSync(path.join(dir, 'index.js'), code);
+      };
+      mkPlugin('rusak', '{bukan json', 'module.exports = () => {};');
+      mkPlugin('izin-asing', { name: 'Izin Asing', version: '1', permissions: ['root'] }, 'module.exports = () => {};');
+      mkPlugin('traversal', { name: 'Traversal', version: '1', main: '../evil.js', permissions: [] }, null);
+      try { fs.symlinkSync(path.join(dataDir, 'plugins', 'hello'), path.join(dataDir, 'plugins', 'tautan')); } catch { /* FS tanpa symlink */ }
+      r = await req('POST', '/api/plugins/rescan', {});
+      const byId = Object.fromEntries((r.data.plugins || []).map((x) => [x.id, x]));
+      const enableInvalid = await req('POST', '/api/plugins/rusak/enable', { enabled: true });
+      const panelAlive1 = await req('GET', '/api/status');
+      check('v0.31.0 plugin: manifest rusak/izin asing/main traversal/folder symlink = invalid, aktivasi 400, panel hidup',
+        r.status === 200
+        && byId.rusak.status === 'invalid' && byId['izin-asing'].status === 'invalid'
+        && byId.traversal.status === 'invalid'
+        && (!byId.tautan || byId.tautan.status === 'invalid')
+        && byId.hello.status === 'active'
+        && enableInvalid.status === 400 && panelAlive1.status === 200,
+        JSON.stringify(Object.values(byId).map((x) => x.id + ':' + x.status)));
+
+      // Error muat + gerbang izin API resmi terisolasi per plugin.
+      mkPlugin('meledak', { name: 'Meledak', version: '1', permissions: ['card'] },
+        "module.exports = () => { throw new Error('ledakan tes'); };");
+      mkPlugin('tanpa-izin', { name: 'Tanpa Izin', version: '1', permissions: [] },
+        "module.exports = (api) => { api.registerCard({ title: 'X', body: 'y' }); };");
+      await req('POST', '/api/plugins/rescan', {});
+      const boomEnable = await req('POST', '/api/plugins/meledak/enable', { enabled: true });
+      const permEnable = await req('POST', '/api/plugins/tanpa-izin/enable', { enabled: true });
+      const panelAlive2 = await req('GET', '/api/status');
+      check('v0.31.0 plugin: error saat muat + registerCard tanpa izin card = status error terisolasi, panel hidup',
+        boomEnable.status === 200 && boomEnable.data.plugin.status === 'error'
+        && String(boomEnable.data.plugin.error).includes('ledakan tes')
+        && permEnable.status === 200 && permEnable.data.plugin.status === 'error'
+        && String(permEnable.data.plugin.error).includes('tanpa izin "card"')
+        && panelAlive2.status === 200,
+        JSON.stringify({ boom: boomEnable.data.plugin, perm: permEnable.data.plugin }));
+
+      // Error handler kartu + rute terisolasi: kartu error jujur,
+      // rute 500 generik tanpa membocorkan pesan internal plugin.
+      mkPlugin('error-rute', { name: 'Error Rute', version: '1', permissions: ['card', 'route'] },
+        "module.exports = (api) => { api.registerCard({ title: 'Kartu Rusak', handler: () => { throw new Error('rahasia kartu'); } });"
+        + " api.route('GET', 'boom', () => { throw new Error('rahasia rute'); });"
+        + " api.route('POST', 'echo', (ctx) => ({ ok: true, terima: ctx.body })); };");
+      await req('POST', '/api/plugins/rescan', {});
+      await req('POST', '/api/plugins/error-rute/enable', { enabled: true });
+      const cardsErr = await req('GET', '/api/plugins/cards');
+      const routeErr = await req('GET', '/api/plugins/error-rute/boom');
+      const routeEcho = await req('POST', '/api/plugins/error-rute/echo', { halo: 'dunia' });
+      const panelAlive3 = await req('GET', '/api/status');
+      check('v0.31.0 plugin: handler kartu/rute error terisolasi (500 generik, echo POST jalan), panel hidup',
+        cardsErr.data.cards.some((c) => c.pluginId === 'error-rute' && c.error && !JSON.stringify(c).includes('rahasia kartu'))
+        && cardsErr.data.cards.some((c) => c.pluginId === 'hello' && !c.error)
+        && routeErr.status === 500 && !JSON.stringify(routeErr.data).includes('rahasia rute')
+        && routeEcho.status === 200 && routeEcho.data.terima.halo === 'dunia'
+        && panelAlive3.status === 200,
+        JSON.stringify({ routeErr: routeErr.status, echo: routeEcho.data }));
+
+      // Nonaktifkan mencabut kartu/menu/rute saat itu juga.
+      await req('POST', '/api/plugins/error-rute/enable', { enabled: false });
+      r = await req('POST', '/api/plugins/hello/enable', { enabled: false });
+      const cardsOff = await req('GET', '/api/plugins/cards');
+      const routeOff = await req('GET', '/api/plugins/hello/status');
+      check('v0.31.0 plugin: nonaktifkan mencabut kartu + menu + rute, keadaan mati persisten',
+        r.status === 200 && r.data.plugin.status === 'disabled'
+        && cardsOff.data.cards.length === 0 && cardsOff.data.menu.length === 0
+        && routeOff.status === 404
+        && !JSON.parse(fs.readFileSync(path.join(dataDir, 'plugins-state.json'), 'utf8')).enabled.hello);
+
+      // Pengguna terbatas (tamu dari blok v0.30.0, izin Dashboard):
+      // speed test + plugin khusus pemilik, termasuk rute plugin.
+      const tamuLogin31 = await fetch(BASE + '/api/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'tamu', password: 'password-tamu' }),
+      });
+      const tamuCookie31 = (tamuLogin31.headers.get('set-cookie') || '').split(';')[0];
+      const asTamu31 = async (method, pth, body) => {
+        const res = await fetch(BASE + pth, {
+          method, headers: { 'Content-Type': 'application/json', Cookie: tamuCookie31 },
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        return { status: res.status, data: await res.json().catch(() => ({})) };
+      };
+      const tamuSpeed = await asTamu31('GET', '/api/speedtest');
+      const tamuSpeedRun = await asTamu31('POST', '/api/speedtest/run', {});
+      const tamuPlugins = await asTamu31('GET', '/api/plugins');
+      const tamuPluginCards = await asTamu31('GET', '/api/plugins/cards');
+      const tamuPluginEnable = await asTamu31('POST', '/api/plugins/hello/enable', { enabled: true });
+      const tamuPluginRoute = await asTamu31('GET', '/api/plugins/hello/status');
+      check('v0.31.0 izin: pengguna terbatas 403 speed test (lihat/jalan) + plugin (daftar/kartu/aktifkan/rute)',
+        tamuLogin31.status === 200 && tamuCookie31.includes('keinode_session=')
+        && tamuSpeed.status === 403 && tamuSpeedRun.status === 403
+        && tamuPlugins.status === 403 && tamuPluginCards.status === 403
+        && tamuPluginEnable.status === 403 && tamuPluginRoute.status === 403,
+        JSON.stringify({ tamuSpeed: tamuSpeed.status, tamuPlugins: tamuPlugins.status }));
+
+      const html31 = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      const app31 = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+      const mock31 = fs.readFileSync(path.join(__dirname, '..', 'demo', 'mock.js'), 'utf8');
+      check('v0.31.0: UI speed test + plugin (peringatan kuota + bukan sandbox), panduan, mock demo, versi 0.31.0',
+        html31.includes('id="speedtestCard"') && html31.includes('15 MB kuota data')
+        && html31.includes('id="pluginsCard"') && html31.includes('Plugin bukan sandbox')
+        && html31.includes('data-guide="speedtest"') && html31.includes('data-guide="plugin"')
+        && app31.includes("'speedtest': { title: 'Speed Test Jaringan'")
+        && app31.includes("'plugin': { title: 'Plugin'")
+        && app31.includes("api('/api/speedtest/run'") && app31.includes("api('/api/plugins/cards')")
+        && mock31.includes("'/api/speedtest'") && mock31.includes("'/api/plugins/cards'")
+        && fs.existsSync(path.join(__dirname, '..', 'examples', 'plugins', 'hello', 'index.js'))
+        && require('../package.json').version === '0.31.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.31.0');
     }
 
     // --- Demo statis GitHub Pages: mock + skrip build ada dan konsisten ---
@@ -4027,6 +5032,7 @@ async function main() {
       notifyCalls === '', notifyCalls.slice(0, 300));
   } finally {
     server.kill('SIGTERM');
+    stubServer.close();
     fs.rmSync(tmp, { recursive: true, force: true });
   }
   console.log(`\nHasil: ${passed} PASS, ${failed} FAIL`);

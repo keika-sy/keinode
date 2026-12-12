@@ -11,7 +11,7 @@
 Panel self-hosted yang berjalan di Termux, dibuka dari browser.
 Tanpa root, tanpa sewa server, tanpa dependensi.
 
-[![versi](https://img.shields.io/badge/versi-0.27.6-FFC900?style=flat-square)](CHANGELOG.md)
+[![versi](https://img.shields.io/badge/versi-0.31.0-FFC900?style=flat-square)](CHANGELOG.md)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A518-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![lisensi](https://img.shields.io/badge/lisensi-MIT-blue?style=flat-square)](LICENSE)
 
@@ -38,14 +38,19 @@ KeiNode adalah jawabannya.
 
 ## Fitur
 
-- **Dashboard** — CPU, RAM, penyimpanan, baterai, dan jaringan secara langsung.
+- **Dashboard** — CPU, RAM, penyimpanan, baterai, dan jaringan secara langsung, plus speed test ping/unduh/unggah ke Cloudflare dengan riwayat grafik dan jadwal otomatis (sekitar 15 MB kuota per jalan, bawaan mati).
 - **Berkas & Editor** — pengelola berkas terkurung, editor kode, pratinjau HTML/Markdown.
 - **Terminal** — xterm.js di atas PTY, multi-tab, cubit untuk zoom font.
 - **Panel Server** — jalankan program apa pun: konsol, backup, autostart, watchdog.
 - **Hosting** — situs statis per folder, port otomatis. Hosting PHP sengaja tidak dibuat.
-- **Aplikasi** — Filebrowser, Syncthing, Nextcloud, runtime, dan database MariaDB/PostgreSQL/SQLite.
+- **Aplikasi** — Filebrowser, Syncthing, Nextcloud, runtime, database MariaDB/PostgreSQL/SQLite, dan konsol query SQL hanya-baca sebagai bawaan.
+- **WebDAV** — bagikan satu folder terkurung ke klien WebDAV dengan kredensial terpisah, hanya-baca sebagai bawaan, loopback dan LAN opt-in.
 - **Tunnel & Proxy** — Cloudflare Tunnel manual, reverse proxy `*.localhost`.
 - **Backup** — ZIP lengkap sekali ketuk, jadwal otomatis, pemulihan aman.
+- **Multi-Pengguna** — pengguna terbatas dengan izin per fitur (Dashboard, Berkas baca/tulis, Panel Server lihat/kendali); Pengaturan, Terminal, token, dan backup selalu khusus pemilik.
+- **Link Berbagi + QR** — halaman unduh publik per berkas dengan masa berlaku/kuota, kode QR dibuat lokal.
+- **Plugin** — folder-drop di `data/plugins/` dengan manifest + izin API resmi (kartu/menu/rute/log/notifikasi), mati sebagai bawaan dan khusus pemilik. Bukan sandbox: kode plugin berjalan dengan hak panel itu sendiri.
+- **Token API, Webhook & Telegram** — token Bearer scope `read`/`control` untuk `/api/v1/`, webhook HMAC saat proses berhenti/sehat/backup selesai, peringatan Telegram (proses berhenti, baterai rendah, penyimpanan penuh) dengan ambang dan cooldown.
 
 Detail dan batas jujur tiap fitur: [docs/fitur.md](docs/fitur.md)
 
@@ -80,9 +85,13 @@ Keduanya selalu keputusan sadar pemilik, tidak pernah menyala sendiri.
 
 ## Keamanan
 
-Password disimpan sebagai hash scrypt, sesi cookie HttpOnly yang bisa
-dicabut per perangkat, verifikasi dua langkah TOTP, dan penguncian masuk
-setelah kegagalan berurutan. Folder `config/` dan `data/` tertutup total
+Password pemilik dan pengguna terbatas disimpan sebagai hash scrypt,
+sesi cookie HttpOnly yang bisa dicabut per perangkat, verifikasi dua
+langkah TOTP khusus pemilik, penguncian masuk setelah kegagalan
+berurutan untuk semua akun, dan izin pengguna terbatas ditegakkan di
+server dengan default-deny. Token API hanya disimpan sebagai hash dan
+tampil sekali; secret webhook, token bot Telegram, dan hash password
+WebDAV tersimpan mode `0600` dan tidak pernah dikembalikan API. Folder `config/` dan `data/` tertutup total
 dari pengelola berkas. Model lengkapnya: [docs/keamanan.md](docs/keamanan.md)
 
 ## Dokumentasi
@@ -99,7 +108,7 @@ dari pengelola berkas. Model lengkapnya: [docs/keamanan.md](docs/keamanan.md)
 
 ---
 
-<sub>KeiNode v0.27.6 · 577 pemeriksaan smoke test lolos · rilis publik pertama. Filebrowser sudah terbukti di perangkat nyata;
+<sub>KeiNode v0.31.0 · 630 pemeriksaan smoke test lolos · rilis publik pertama. Filebrowser sudah terbukti di perangkat nyata;
 Syncthing dan Nextcloud belum dibuktikan ujung-ke-ujung.</sub>
 
 ## Pengembangan
@@ -108,7 +117,7 @@ Syncthing dan Nextcloud belum dibuktikan ujung-ke-ujung.</sub>
 npm test
 ```
 
-577 pemeriksaan smoke test, semuanya harus lolos.
+630 pemeriksaan smoke test, semuanya harus lolos.
 
 ## Kontribusi
 

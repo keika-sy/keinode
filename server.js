@@ -32,6 +32,13 @@ const { createRuntimes } = require('./lib/runtime');
 const { createStarter } = require('./lib/starter');
 const { createDatabases } = require('./lib/databases');
 const { createNotifier } = require('./lib/notify');
+const { createApiTokens } = require('./lib/apitokens');
+const { createAlerts } = require('./lib/alerts');
+const { createWebdav } = require('./lib/webdav');
+const { createSpeedtest } = require('./lib/speedtest');
+const { createPlugins } = require('./lib/plugins');
+const { canAccess } = require('./lib/permissions');
+const { encodeQr } = require('./lib/qrcode');
 const { createSsh } = require('./lib/ssh');
 const { checkUpdates } = require('./lib/updates');
 const { CHANGELOG } = require('./lib/changelog');
@@ -48,8 +55,8 @@ const PORT = parseInt(process.env.PORT || '8080', 10);
 // non-internal pertama yang bukan tunnel VPN (tun*). computeLanIp()
 // dipisah dari computeLanUrl() (v0.12.0) supaya fitur Hosting bisa
 // merakit URL LAN per port situs dari IP yang sama.
-function computeLanIp() {
-  if (HOST !== '0.0.0.0') return null;
+function computeLanIp(ignorePanelHost = false) {
+  if (!ignorePanelHost && HOST !== '0.0.0.0') return null;
   const ifaces = require('os').networkInterfaces() || {};
   let fallback = null;
   for (const [name, addrs] of Object.entries(ifaces)) {
@@ -83,10 +90,28 @@ const HOST = process.env.KEINODE_HOST || (settings.get().lanMode ? '0.0.0.0' : '
 
 const auth = createAuth(CONFIG_DIR);
 // Berkas rahasia config tidak pernah ikut ZIP unduhan/kompres dan tidak
-// boleh ditimpa ekstraksi arsip: hash password + secret 2FA (auth.json)
-// dan token tunnel/API Cloudflare (tunnel.json, v0.24.0). Satu helper
-// files.isSecretPath (realpath) menegakkannya di semua jalur.
-const SECRET_CONFIG_FILES = [path.join(CONFIG_DIR, 'auth.json'), path.join(CONFIG_DIR, 'tunnel.json')];
+// boleh ditimpa ekstraksi arsip: hash password + secret 2FA (auth.json),
+// token tunnel/API Cloudflare (tunnel.json, v0.24.0), hash token API
+// (api-tokens.json, v0.28.0), dan secret webhook + token bot Telegram
+// (alerts.json, v0.28.0), dan hash password WebDAV (webdav.json,
+// v0.29.0). Satu helper files.isSecretPath (realpath)
+// menegakkannya di semua jalur; daftar yang sama dipakai penyensor
+// diagnostik supaya nilai rahasianya ikut disensor dari bundel.
+const SECRET_CONFIG_FILES = [
+  path.join(CONFIG_DIR, 'auth.json'),
+  path.join(CONFIG_DIR, 'tunnel.json'),
+  path.join(CONFIG_DIR, 'api-tokens.json'),
+  path.join(CONFIG_DIR, 'alerts.json'),
+  path.join(CONFIG_DIR, 'webdav.json'),
+];
+const apiTokens = createApiTokens(CONFIG_DIR);
+const alerts = createAlerts(CONFIG_DIR, {
+  version: PKG.version,
+  onLog: (line) => console.log(alerts.redact(line)),
+  // Basis API Telegram hanya dapat diganti saat smoke test (stub lokal);
+  // di luar mode tes selalu api.telegram.org.
+  telegramApiBase: process.env.KEINODE_TEST === '1' ? (process.env.KEINODE_TELEGRAM_API_BASE || undefined) : undefined,
+});
 const files = createFiles(ROOT_DIR, { configDir: CONFIG_DIR, dataDir: DATA_DIR, secretPaths: SECRET_CONFIG_FILES });
 // Notifikasi Termux (v0.20.0): bawaan aktif, diam bila termux-notification
 // tidak ada. Kegagalan kirim dicatat ke log insiden (processes dibuat
@@ -104,9 +129,16 @@ const notifier = createNotifier({
 });
 processes = createProcesses(DATA_DIR, ROOT_DIR, {
   onEvent: (type, name, detail) => {
-    if (type === 'auto-restart') notifier.notify(`watchdog-restart:${name}`, `Server "${name}" dijalankan ulang otomatis oleh Watchdog.`);
-    else if (type === 'gave-up') notifier.notify(`watchdog-gave-up:${name}`, `Server "${name}" berhenti berulang kali — Watchdog berhenti mencoba.`);
-    else if (type === 'exit') notifier.notify(`server-exit:${name}`, `Server "${name}" berhenti sendiri. ${detail}.`);
+    if (type === 'auto-restart') {
+      notifier.notify(`watchdog-restart:${name}`, `Server "${name}" dijalankan ulang otomatis oleh Watchdog.`);
+      alerts.emit('process.up', { name, reason: 'watchdog-restart', detail: detail || '' }, name);
+    } else if (type === 'gave-up') {
+      notifier.notify(`watchdog-gave-up:${name}`, `Server "${name}" berhenti berulang kali — Watchdog berhenti mencoba.`);
+      alerts.emit('process.down', { name, reason: 'watchdog-gave-up', detail: detail || '' }, name);
+    } else if (type === 'exit') {
+      notifier.notify(`server-exit:${name}`, `Server "${name}" berhenti sendiri. ${detail}.`);
+      alerts.emit('process.down', { name, reason: 'exit', detail: detail || '' }, name);
+    }
   },
 });
 const tunnel = createTunnel(PORT, { configDir: CONFIG_DIR });
@@ -116,6 +148,17 @@ const tunnel = createTunnel(PORT, { configDir: CONFIG_DIR });
 // mengaktifkan LAN-nya sendiri.
 const proxy = createProxy({ dataDir: DATA_DIR, panelPort: PORT, getSshPort: () => settings.get().sshPort });
 const cfRoutes = createCfRoutes({ tunnel, panelPort: PORT, getProxyPort: () => proxy.status().port, getSshPort: () => settings.get().sshPort });
+// WebDAV (v0.29.0): layanan terkelola di dalam proses (pola proxy),
+// loopback secara bawaan, kredensial terpisah hash scrypt 0600, root
+// terkurung jail Berkas, hanya-baca secara bawaan. Lockout dipercepat
+// hanya saat smoke test (KEINODE_TEST=1), seperti basis API Telegram.
+const webdav = createWebdav({
+  configDir: CONFIG_DIR, files, panelPort: PORT,
+  getProxyPort: () => proxy.status().port,
+  getSshPort: () => settings.get().sshPort,
+  getLanIp: () => computeLanIp(true),
+  lockoutMs: process.env.KEINODE_TEST === '1' ? (Number(process.env.KEINODE_WEBDAV_LOCKOUT_MS) || undefined) : undefined,
+});
 const installer = createInstaller({ dataDir: DATA_DIR, catalogFile: path.join(__dirname, 'apps', 'catalog.json'), processes, filesRoot: files.root, getLogMaxBytes });
 const apps = createApps(path.join(__dirname, 'apps', 'catalog.json'), processes, installer);
 const notes = createNotes(DATA_DIR);
@@ -133,12 +176,40 @@ const history = createHistory(DATA_DIR, async () => {
 history.start();
 scheduler.start();
 
+// Speedtest + riwayat jaringan (v0.31.0, lib/speedtest.js): endpoint
+// Cloudflare tetap, plafon byte/timeout, jadwal otomatis bawaan mati.
+// Basis endpoint hanya dapat diganti ke stub lokal saat smoke test
+// (KEINODE_TEST=1), pola yang sama dengan basis API Telegram; tanpa
+// stub mode tes menolak jalan supaya tidak ada trafik sungguhan.
+const speedtest = createSpeedtest({
+  dataDir: DATA_DIR,
+  testMode: process.env.KEINODE_TEST === '1',
+  baseUrl: process.env.KEINODE_TEST === '1' ? (process.env.KEINODE_SPEEDTEST_BASE || undefined) : undefined,
+  onLog: (line) => console.log(line),
+});
+speedtest.start();
+
+// Plugin (v0.31.0, lib/plugins.js): folder-drop di data/plugins,
+// mati sebagai bawaan, hanya pemilik yang dapat mengaktifkan (rute
+// /api/plugins/* default-deny di lib/permissions.js). Plugin berjalan
+// seproses dengan hak panel — BUKAN sandbox; izin manifest hanya
+// membatasi API resmi. Contoh "hello" disemai sekali saat folder
+// data/plugins belum ada, tetap dalam keadaan mati.
+const plugins = createPlugins({
+  dataDir: DATA_DIR,
+  exampleDir: path.join(__dirname, 'examples', 'plugins', 'hello'),
+  version: PKG.version,
+  notify: (key, msg) => notifier.notify(key, msg),
+  onLog: (line) => console.log(line),
+});
+plugins.start();
+
 // Backup lengkap/restore (v0.10.0) + link berbagi per file.
 const backupSvc = createBackup({ configDir: CONFIG_DIR, dataDir: DATA_DIR, version: PKG.version });
 // Tong sampah Berkas (v0.19.0): hapus = pindah ke data/trash, bukan
 // permanen. config/auth.json dilindungi dari hapus lewat Berkas, dan isi
 // tong sampah berumur >30 hari dibersihkan saat boot + tiap daftar diminta.
-const trash = createTrash({ dataDir: DATA_DIR, files, protectedPaths: [path.join(CONFIG_DIR, 'auth.json'), path.join(CONFIG_DIR, 'tunnel.json')] });
+const trash = createTrash({ dataDir: DATA_DIR, files, protectedPaths: SECRET_CONFIG_FILES });
 try { trash.autoClean(); } catch { /* best-effort */ }
 const shares = createShares(DATA_DIR, files);
 // Manajer Git mini (v0.21.0): status/fetch/pull --ff-only di dalam jail.
@@ -216,8 +287,12 @@ const health = createHealth({
     if (entry.status === 'down') {
       const why = entry.httpCode ? `HTTP ${entry.httpCode}` : entry.error === 'timeout' ? 'tidak menjawab' : 'koneksi ditolak';
       notifier.notify(`health-down:${target.key}`, `Layanan "${target.name}" bermasalah (${why}).`);
+      // Kunci dedupe sama dengan kejadian exit proses (nama), jadi satu
+      // kejadian berhenti tidak menjadi dua webhook/Telegram.
+      alerts.emit('process.down', { name: target.name, kind: target.kind, reason: 'health-down', detail: why }, target.name);
     } else if (entry.status === 'up') {
       notifier.notify(`health-up:${target.key}`, `Layanan "${target.name}" sehat lagi.`);
+      alerts.emit('process.up', { name: target.name, kind: target.kind, reason: 'health-up' }, target.name);
     }
   },
 });
@@ -244,6 +319,7 @@ async function maybeAutoBackup() {
     const name = backupSvc.runAutoBackup();
     console.log(`[backup] backup otomatis (${sched}) dibuat: ${name}`);
     notifier.notify('backup-auto-ok', 'Backup otomatis selesai dibuat.');
+    alerts.emit('backup.done', { kind: 'auto', file: name }, 'auto');
   } catch (e) {
     console.log(`[backup] backup otomatis GAGAL: ${e.message}`);
     notifier.notify('backup-auto-fail', `Backup otomatis gagal: ${e.message}`);
@@ -254,6 +330,24 @@ const autoBackupFirst = setTimeout(maybeAutoBackup, 45000);
 if (autoBackupFirst.unref) autoBackupFirst.unref();
 const autoBackupTimer = setInterval(maybeAutoBackup, 3600 * 1000);
 if (autoBackupTimer.unref) autoBackupTimer.unref();
+
+// Ambang Telegram (v0.28.0): baterai rendah / penyimpanan penuh dicek
+// tiap menit, hanya bila peringatan Telegram aktif. Di mode tes cek
+// otomatis mati (seperti notifikasi Termux) supaya smoke test di HP
+// pemilik tidak pernah mengirim peringatan asli; tombol Tes tetap jalan.
+let thresholdBusy = false;
+async function checkAlertThresholds() {
+  if (thresholdBusy || process.env.KEINODE_TEST === '1') return;
+  let cfg;
+  try { cfg = alerts.publicConfig(); } catch { return; }
+  if (!cfg.telegram.enabled) return;
+  thresholdBusy = true;
+  try { await alerts.evaluateThresholds(await getStatus(files.root)); }
+  catch (e) { console.log(`[telegram] cek ambang gagal: ${alerts.redact(e.message)}`); }
+  thresholdBusy = false;
+}
+const thresholdTimer = setInterval(checkAlertThresholds, 60 * 1000);
+if (thresholdTimer.unref) thresholdTimer.unref();
 
 // --- Wake lock (Termux) — status ASUMSI dari aksi terakhir via dashboard,
 // karena termux-wake-lock tidak menyediakan cara menanyakan status aslinya.
@@ -534,6 +628,98 @@ function getLogLines(source, linesParam) {
   return { source, lines: inc.slice(-lines), note: inc.length ? undefined : 'Belum ada insiden tercatat.' };
 }
 
+// --- API publik v1 (v0.28.0): Bearer token, scope read/control ---
+// Hanya status + proses; tidak ada berkas/terminal/pengaturan di sini.
+// Kegagalan autentikasi dibatasi per klien supaya token tidak bisa
+// ditebak beruntun (tokennya sendiri 256-bit acak, ini lapisan kedua).
+const v1Failures = new Map(); // kunci klien -> { count, firstAt }
+const V1_MAX_FAILS = 20;
+const V1_FAIL_WINDOW_MS = 10 * 60 * 1000;
+function v1RateLimited(key) {
+  const rec = v1Failures.get(key);
+  if (!rec) return false;
+  if (Date.now() - rec.firstAt > V1_FAIL_WINDOW_MS) { v1Failures.delete(key); return false; }
+  return rec.count >= V1_MAX_FAILS;
+}
+function v1RegisterFailure(key) {
+  const now = Date.now();
+  let rec = v1Failures.get(key);
+  if (!rec || now - rec.firstAt > V1_FAIL_WINDOW_MS) { rec = { count: 0, firstAt: now }; v1Failures.set(key, rec); }
+  rec.count++;
+  if (v1Failures.size > 1000) {
+    for (const [k, v] of v1Failures) if (now - v.firstAt > V1_FAIL_WINDOW_MS) v1Failures.delete(k);
+  }
+}
+// Bentuk proses untuk API v1: tanpa perintah, cwd, dan env — token read
+// tidak perlu tahu cara server dijalankan.
+function v1Process(d) {
+  return {
+    name: d.name, status: d.status, port: d.port, pid: d.pid,
+    uptimeSeconds: d.uptimeSeconds, restartCount: d.restartCount,
+    lastExit: d.lastExit,
+    health: d.port && !d.name.startsWith('hosting-') ? health.get(`server:${d.name}`) : null,
+  };
+}
+
+
+// --- Halaman unduh link berbagi (v0.30.0) ---
+// GET /s/<token> kini halaman arahan (neobrutalism, tanpa JS, tanpa
+// aset luar) berisi HANYA nama berkas, ukuran, masa berlaku, dan sisa
+// kuota — tidak pernah path, username, atau info server lain. Kuota
+// baru dikonsumsi tombol Unduh (GET /s/<token>/download). Semua
+// kegagalan (token tak dikenal/dicabut/kedaluwarsa/kuota habis/berkas
+// hilang) menjawab halaman 404 generik yang sama.
+function escapeHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function fmtShareBytes(n) {
+  if (!Number.isFinite(n) || n < 0) return '—';
+  if (n < 1024) return n + ' byte';
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let i = -1;
+  do { n /= 1024; i++; } while (n >= 1024 && i < units.length - 1);
+  return n.toFixed(1) + ' ' + units[i];
+}
+const SHARE_PAGE_CSS = [
+  '*{box-sizing:border-box}',
+  'body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px;',
+  'background:#FFF6E9;color:#16130e;font-family:"Space Grotesk",system-ui,-apple-system,sans-serif}',
+  '.card{width:100%;max-width:440px;background:#fffdf7;border:2px solid #16130e;box-shadow:6px 6px 0 #16130e;padding:28px 24px}',
+  '.brand{display:inline-block;background:#FFC900;border:2px solid #16130e;box-shadow:3px 3px 0 #16130e;',
+  'font-weight:900;letter-spacing:.04em;padding:4px 12px;margin-bottom:20px}',
+  'h1{font-size:22px;line-height:1.25;margin:0 0 6px;word-break:break-word}',
+  '.meta{margin:0 0 4px;color:rgba(22,19,14,.72);font-size:14px}',
+  '.rows{margin:18px 0;border-top:2px dashed #ccc}',
+  '.row{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:2px dashed #ccc;font-size:14px}',
+  '.row b{text-align:right}',
+  '.btn{display:block;text-align:center;background:#FFC900;color:#16130e;text-decoration:none;font-weight:900;',
+  'font-size:16px;border:2px solid #16130e;box-shadow:4px 4px 0 #16130e;padding:14px 16px;margin-top:20px}',
+  '.btn:active{transform:translate(2px,2px);box-shadow:2px 2px 0 #16130e}',
+  '.note{margin:16px 0 0;font-size:13px;color:rgba(22,19,14,.72);text-align:center}',
+].join('');
+function sharePageHtml(title, bodyHtml) {
+  return '<!doctype html><html lang="id"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+    + `<title>${escapeHtml(title)}</title><style>${SHARE_PAGE_CSS}</style></head>`
+    + `<body><main class="card"><span class="brand">KEINODE</span>${bodyHtml}</main></body></html>`;
+}
+function sendSharePage(res, status, title, bodyHtml) {
+  res.writeHead(status, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+  });
+  return res.end(sharePageHtml(title, bodyHtml));
+}
+function shareUnavailable(res) {
+  return sendSharePage(res, 404, 'Link tidak tersedia',
+    '<h1>Link tidak tersedia</h1>'
+    + '<p class="meta">Link berbagi ini tidak tersedia, sudah dicabut, atau sudah kedaluwarsa.</p>'
+    + '<p class="note">Minta link baru ke orang yang membagikannya bila masih dibutuhkan.</p>');
+}
+
 const server = http.createServer(async (req, res) => {
   // Security header di semua respons (audit #6) — writeHead di rute
   // mana pun mewarisi header yang di-set di sini.
@@ -551,13 +737,26 @@ const server = http.createServer(async (req, res) => {
     // state (POST/PUT/DELETE) — termasuk setup/login/logout publik —
     // ditolak 403 bila Origin-nya tidak cocok dengan Host. GET dan
     // rute publik /s/* tidak disentuh (tidak mengubah state).
-    if (p.startsWith('/api/') && (req.method === 'POST' || req.method === 'PUT' || req.method === 'DELETE') && !originAllowed(req)) {
+    // Pengecualian: /api/v1/* dengan header Bearer — kredensialnya bukan
+    // ambient (tidak ikut terkirim otomatis browser), jadi gerbang Origin
+    // anti-CSRF tidak berlaku; autentikasi token di bawah yang menjaga.
+    const bearerV1 = p.startsWith('/api/v1/') && /^Bearer\s+\S+$/i.test(String(req.headers.authorization || ''));
+    if (p.startsWith('/api/') && (req.method === 'POST' || req.method === 'PUT' || req.method === 'DELETE') && !bearerV1 && !originAllowed(req)) {
       return sendJson(res, 403, { error: 'Permintaan ditolak karena asal halaman tidak cocok' });
     }
     // --- Public API (tanpa login): status setup, setup, login ---
     if (p === '/api/setup/status' && req.method === 'GET') {
       const s = auth.getSession(req);
-      return sendJson(res, 200, { setup: auth.isSetup(), authenticated: !!s, username: s ? s.username : null });
+      // Role + izin efektif (v0.30.0) supaya UI menyembunyikan view
+      // terlarang; penegakan sesungguhnya tetap di gerbang /api/*.
+      const user = s ? auth.sessionUser(s) : null;
+      return sendJson(res, 200, {
+        setup: auth.isSetup(),
+        authenticated: !!user,
+        username: user ? user.username : null,
+        role: user ? user.role : null,
+        permissions: user ? user.permissions : null,
+      });
     }
     if (p === '/api/setup' && req.method === 'POST') {
       const b = await readJson(req);
@@ -589,37 +788,111 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true }, { 'Set-Cookie': 'keinode_session=; HttpOnly; Path=/; Max-Age=0' });
     }
 
-    // --- Link berbagi publik (TANPA login): GET /s/<token> ---
-    // Semua kegagalan (token tak dikenal / dicabut / kedaluwarsa / kuota
-    // unduhan habis / file sudah tidak ada) menjawab 404 generik yang sama
-    // — tidak membocorkan alasan mana yang gagal. Path-based, jadi bekerja
-    // sama baiknya lewat localhost, LAN, maupun tunnel.
-    const sharePub = p.match(/^\/s\/([0-9a-f]{32})$/);
+    // --- Link berbagi publik (TANPA login) ---
+    // GET /s/<token> = halaman arahan; GET /s/<token>/download =
+    // berkasnya (kuota dikonsumsi di sini saja). Semua kegagalan
+    // menjawab halaman 404 generik yang sama — tidak membocorkan
+    // alasan mana yang gagal. Path-based, jadi bekerja sama baiknya
+    // lewat localhost, LAN, maupun tunnel.
+    const sharePub = p.match(/^\/s\/([0-9a-f]{32})(\/download)?$/);
     if (sharePub && req.method === 'GET') {
       const served = shares.tryServe(sharePub[1]);
-      if (!served) {
-        res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
-        return res.end('<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Link tidak tersedia</title></head><body style="font-family:system-ui,sans-serif;text-align:center;padding:48px 16px"><h1>Link tidak tersedia</h1><p>Link berbagi ini tidak tersedia, sudah dicabut, atau sudah kedaluwarsa.</p></body></html>');
-      }
+      if (!served) return shareUnavailable(res);
       const st = fs.statSync(served.abs);
+      if (!sharePub[2]) {
+        const name = path.basename(served.abs);
+        const expires = served.share.expiresAt
+          ? new Date(served.share.expiresAt).toLocaleString('id-ID')
+          : 'Tanpa batas waktu';
+        const remaining = served.share.maxDownloads != null
+          ? `${Math.max(0, served.share.maxDownloads - served.share.downloads)} kali lagi`
+          : 'Tanpa batas';
+        return sendSharePage(res, 200, 'Unduh ' + name,
+          '<h1>' + escapeHtml(name) + '</h1>'
+          + '<p class="meta">Berkas dibagikan lewat KeiNode.</p>'
+          + '<div class="rows">'
+          + `<div class="row"><span>Ukuran</span><b>${escapeHtml(fmtShareBytes(st.size))}</b></div>`
+          + `<div class="row"><span>Berlaku sampai</span><b>${escapeHtml(expires)}</b></div>`
+          + `<div class="row"><span>Sisa unduhan</span><b>${escapeHtml(remaining)}</b></div>`
+          + '</div>'
+          + `<a class="btn" href="/s/${sharePub[1]}/download">Unduh Berkas</a>`
+          + '<p class="note">Link ini berhenti bekerja saat masa berlaku atau kuota unduhannya habis.</p>');
+      }
       return streamFile(req, res, served.abs, {
         'Content-Type': SHARE_MIME[path.extname(served.abs).toLowerCase()] || 'application/octet-stream',
         'Content-Disposition': contentDisposition('attachment', path.basename(served.abs)),
         'Content-Length': st.size,
+        'Cache-Control': 'no-store',
       }, {
         // Kuota dikonsumsi hanya sesudah berkas berhasil dibuka.
         beforeStart: () => shares.consume(sharePub[1]),
-        onAbort: () => {
-          res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
-          res.end('<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Link tidak tersedia</title></head><body style="font-family:system-ui,sans-serif;text-align:center;padding:48px 16px"><h1>Link tidak tersedia</h1><p>Link berbagi ini tidak tersedia, sudah dicabut, atau sudah kedaluwarsa.</p></body></html>');
-        },
+        onAbort: () => shareUnavailable(res),
       });
+    }
+
+    // --- API v1: autentikasi Bearer token (bukan cookie sesi) ---
+    if (p.startsWith('/api/v1/')) {
+      if (!auth.isSetup()) return sendJson(res, 428, { error: 'Akun belum dibuat' });
+      const key = clientKey(req);
+      if (v1RateLimited(key)) return sendJson(res, 429, { error: 'Terlalu banyak token API salah — coba lagi nanti' });
+      const m = String(req.headers.authorization || '').match(/^Bearer\s+(\S+)$/i);
+      const tokenInfo = m ? apiTokens.verify(m[1]) : null;
+      if (!tokenInfo) {
+        v1RegisterFailure(key);
+        return sendJson(res, 401, { error: 'Token API tidak valid' }, { 'WWW-Authenticate': 'Bearer' });
+      }
+      const needScope = (scope) => {
+        if (apiTokens.hasScope(tokenInfo, scope)) return true;
+        sendJson(res, 403, { error: `Token ini scope-nya ${tokenInfo.scope} — butuh scope ${scope}` });
+        return false;
+      };
+      if (p === '/api/v1/status' && req.method === 'GET') {
+        if (!needScope('read')) return;
+        return sendJson(res, 200, {
+          ok: true, name: 'KeiNode', version: PKG.version,
+          uptimeSeconds: Math.floor(process.uptime()),
+          system: await getStatus(files.root),
+        });
+      }
+      if (p === '/api/v1/processes' && req.method === 'GET') {
+        if (!needScope('read')) return;
+        return sendJson(res, 200, { ok: true, processes: processes.list().map(v1Process) });
+      }
+      const v1One = p.match(/^\/api\/v1\/processes\/([a-zA-Z0-9_-]{1,40})$/);
+      if (v1One && req.method === 'GET') {
+        if (!needScope('read')) return;
+        const d = processes.list().find((x) => x.name === v1One[1]);
+        if (!d) return sendJson(res, 404, { error: 'Server tidak ditemukan' });
+        return sendJson(res, 200, { ok: true, process: v1Process(d) });
+      }
+      const v1Act = p.match(/^\/api\/v1\/processes\/([a-zA-Z0-9_-]{1,40})\/(start|stop|restart)$/);
+      if (v1Act && req.method === 'POST') {
+        if (!needScope('control')) return;
+        if (!processes.list().some((x) => x.name === v1Act[1])) return sendJson(res, 404, { error: 'Server tidak ditemukan' });
+        await readJson(req).catch(() => ({})); // body boleh kosong
+        await processes[v1Act[2]](v1Act[1]);
+        // stop() mengembalikan boolean, start/restart describe — ambil
+        // keadaan terbaru dari daftar supaya bentuknya selalu sama.
+        const d = processes.list().find((x) => x.name === v1Act[1]);
+        return sendJson(res, 200, { ok: true, action: v1Act[2], process: d ? v1Process(d) : null });
+      }
+      return sendJson(res, 404, { error: 'Endpoint API v1 tidak ditemukan' });
     }
 
     // --- Semua /api/* lain wajib login ---
     if (p.startsWith('/api/')) {
       if (!auth.isSetup()) return sendJson(res, 428, { error: 'Akun belum dibuat' });
-      if (!auth.getSession(req)) return sendJson(res, 401, { error: 'Belum masuk' });
+      const session = auth.getSession(req);
+      if (!session) return sendJson(res, 401, { error: 'Belum masuk' });
+      // Gerbang izin multi-pengguna (v0.30.0): izin efektif dibaca
+      // ulang dari auth.json tiap permintaan; rute yang tidak
+      // terdaftar di lib/permissions.js khusus pemilik (default-deny
+      // untuk pengguna terbatas). Pemilik tidak pernah tertahan di sini.
+      const sessionUser = auth.sessionUser(session);
+      if (!sessionUser) return sendJson(res, 401, { error: 'Belum masuk' });
+      if (!canAccess(sessionUser, req.method, p)) {
+        return sendJson(res, 403, { error: 'Akun ini tidak memiliki izin untuk tindakan tersebut' });
+      }
 
       if (p === '/api/status' && req.method === 'GET') return sendJson(res, 200, await getStatus(files.root));
 
@@ -670,6 +943,7 @@ const server = http.createServer(async (req, res) => {
         try { await databases.refreshDumps(); } catch (e) { console.log(`[backup] dump database gagal disegarkan: ${e.message}`); }
         const tmpFile = path.join(DATA_DIR, `.backup-dl-${process.pid}.zip`);
         backupSvc.writeBackupZip(tmpFile);
+        alerts.emit('backup.done', { kind: 'manual' }, 'manual');
         const st = fs.statSync(tmpFile);
         return streamFile(req, res, tmpFile, {
           'Content-Type': 'application/zip',
@@ -706,6 +980,46 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/shares' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 201, shares.create(b)); }
       const shareDel = p.match(/^\/api\/shares\/([0-9a-f]{32})$/);
       if (shareDel && req.method === 'DELETE') return sendJson(res, 200, shares.revoke(shareDel[1]));
+      // Kode QR link berbagi (v0.30.0): encoder lokal lib/qrcode.js.
+      // Origin dari klien (location.origin) divalidasi http/https
+      // tanpa path/kredensial; yang di-encode persis origin + /s/token.
+      const shareQr = p.match(/^\/api\/shares\/([0-9a-f]{32})\/qr$/);
+      if (shareQr && req.method === 'GET') {
+        const share = shares.list().find((x) => x.token === shareQr[1]);
+        if (!share) return sendJson(res, 404, { error: 'Link berbagi tidak ditemukan' });
+        let origin;
+        try { origin = new URL(url.searchParams.get('origin') || ''); } catch { origin = null; }
+        if (!origin || (origin.protocol !== 'http:' && origin.protocol !== 'https:')
+          || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) {
+          return sendJson(res, 400, { error: 'Alamat asal link tidak valid' });
+        }
+        const target = origin.origin + share.url;
+        try {
+          const qr = encodeQr(target);
+          return sendJson(res, 200, { url: target, version: qr.version, size: qr.size, rows: qr.rows });
+        } catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+
+      // --- Pengguna terbatas (v0.30.0, Pengaturan; khusus pemilik
+      // lewat gerbang izin default-deny di atas) ---
+      if (p === '/api/settings/users' && req.method === 'GET') {
+        return sendJson(res, 200, auth.listUsers());
+      }
+      if (p === '/api/settings/users' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 201, auth.createUser(b)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      const userOne = p.match(/^\/api\/settings\/users\/([^/]+)$/);
+      if (userOne && req.method === 'PUT') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, auth.updateUser(decodeURIComponent(userOne[1]), b)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (userOne && req.method === 'DELETE') {
+        try { return sendJson(res, 200, auth.deleteUser(decodeURIComponent(userOne[1]))); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
 
       // --- Sesi aktif + verifikasi dua langkah (v0.21.0) ---
       if (p === '/api/auth/sessions' && req.method === 'GET') {
@@ -833,6 +1147,13 @@ const server = http.createServer(async (req, res) => {
         try { return sendJson(res, 200, await databases.sqliteTables(url.searchParams.get('path') || '')); }
         catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
       }
+      // Konsol query (v0.29.0): satu pernyataan, hanya-baca bawaan,
+      // tulis butuh sakelar + konfirmasi; hasil dibatasi 200 baris.
+      if (p === '/api/databases/query' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, await databases.runQuery(b)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
 
       if (p === '/api/change-password' && req.method === 'POST') {
         const b = await readJson(req);
@@ -926,6 +1247,64 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 200, { logMaxMB: s.logMaxMB, rotated: rotateManagedLogs() });
         } catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
       }
+      // --- Token API + webhook + Telegram (v0.28.0, Pengaturan) ---
+      // Token asli & secret webhook hanya keluar sekali saat dibuat;
+      // token bot/chat ID Telegram tidak pernah dikembalikan sama sekali.
+      if (p === '/api/settings/api-tokens' && req.method === 'GET') {
+        return sendJson(res, 200, { tokens: apiTokens.list(), scopes: apiTokens.SCOPES, maxTokens: apiTokens.MAX_TOKENS });
+      }
+      if (p === '/api/settings/api-tokens' && req.method === 'POST') {
+        const b = await readJson(req);
+        return sendJson(res, 201, apiTokens.create(b.name, b.scope));
+      }
+      if (p === '/api/settings/api-tokens' && req.method === 'PUT') {
+        const b = await readJson(req);
+        return sendJson(res, 200, apiTokens.update(b.id, { name: b.name, scope: b.scope }));
+      }
+      if (p === '/api/settings/api-tokens' && req.method === 'DELETE') {
+        const b = await readJson(req);
+        return sendJson(res, 200, apiTokens.revoke(b.id));
+      }
+      if (p === '/api/settings/alerts' && req.method === 'GET') {
+        return sendJson(res, 200, alerts.publicConfig());
+      }
+      if (p === '/api/settings/alerts/webhook' && req.method === 'POST') {
+        const b = await readJson(req);
+        return sendJson(res, 200, alerts.setWebhook(b));
+      }
+      if (p === '/api/settings/alerts/webhook/rotate-secret' && req.method === 'POST') {
+        return sendJson(res, 200, alerts.rotateWebhookSecret());
+      }
+      if (p === '/api/settings/alerts/webhook/test' && req.method === 'POST') {
+        return sendJson(res, 200, await alerts.testWebhook());
+      }
+      if (p === '/api/settings/alerts/telegram' && req.method === 'POST') {
+        const b = await readJson(req);
+        return sendJson(res, 200, alerts.setTelegram(b));
+      }
+      if (p === '/api/settings/alerts/telegram/test' && req.method === 'POST') {
+        return sendJson(res, 200, await alerts.testTelegram());
+      }
+      // WebDAV (v0.29.0, Pengaturan): status tanpa hash/password,
+      // kredensial terpisah, Start/Stop layanan terkelola.
+      if (p === '/api/settings/webdav' && req.method === 'GET') {
+        try { return sendJson(res, 200, webdav.status()); }
+        catch (e) { return sendJson(res, e.statusCode || 500, { error: e.message }); }
+      }
+      if (p === '/api/settings/webdav' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, await webdav.updateSettings(b)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/settings/webdav/start' && req.method === 'POST') {
+        try { return sendJson(res, 200, await webdav.start()); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/settings/webdav/stop' && req.method === 'POST') {
+        try { return sendJson(res, 200, await webdav.stop()); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+
       // Ekspor diagnostik ZIP tersensor rahasia. Nilai rahasia persis
       // dari config/auth.json + config/tunnel.json dikumpulkan hanya
       // untuk DISENSOR dari bundel, tidak pernah ditulis apa adanya.
@@ -958,6 +1337,7 @@ const server = http.createServer(async (req, res) => {
             apps: await apps.getAppsStatus(),
             tunnel: tunnel.getStatus(),
             proxy: proxy.status(),
+            webdav: (() => { try { return webdav.status(); } catch { return { error: 'konfigurasi WebDAV rusak' }; } })(),
             ssh: await ssh.status(),
           },
           health: health.snapshot(),
@@ -1093,7 +1473,7 @@ const server = http.createServer(async (req, res) => {
         setTimeout(async () => {
           try { terminalSvc.closeAll(); health.stop(); } catch { /* best-effort */ }
           await stopAllManaged();
-          try { tunnel.stop(); await proxy.stop({ internal: true }); } catch { /* best-effort */ }
+          try { tunnel.stop(); await proxy.stop({ internal: true }); await webdav.stop({ internal: true }); } catch { /* best-effort */ }
           try {
             const logFd = fs.openSync(path.join(DATA_DIR, 'keinode.log'), 'a');
             const child = spawn(process.execPath, [path.join(__dirname, 'server.js')], {
@@ -1253,7 +1633,15 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (p === '/api/processes' && req.method === 'GET') {
-        return sendJson(res, 200, processes.list().map((d) => ({ ...d, health: d.port && !d.name.startsWith('hosting-') ? health.get(`server:${d.name}`) : null })));
+        return sendJson(res, 200, processes.list().map((d) => {
+          const healthInfo = d.port && !d.name.startsWith('hosting-') ? health.get(`server:${d.name}`) : null;
+          if (sessionUser.role === 'owner') return { ...d, health: healthInfo };
+          // Pengguna terbatas (serversView): tanpa perintah, folder
+          // kerja, perintah pasang, dan nama variabel lingkungan —
+          // cukup nama/status/port/statistik untuk memantau + kendali.
+          const { command, cwd, installCommand, envKeys, ...rest } = d;
+          return { ...rest, health: healthInfo };
+        }));
       }
       if (p === '/api/processes' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 201, processes.register(b)); }
       if (p === '/api/processes' && req.method === 'PUT') {
@@ -1304,6 +1692,7 @@ const server = http.createServer(async (req, res) => {
         try {
           const result = await serverBackups.create(backupName);
           notifier.notify(`backup-server-ok:${backupName}`, `Backup server "${backupName}" selesai dibuat.`);
+          alerts.emit('backup.done', { kind: 'server', name: backupName, file: result.file || null }, `server:${backupName}`);
           return sendJson(res, 200, result);
         } catch (e) {
           notifier.notify(`backup-server-fail:${backupName}`, `Backup server "${backupName}" gagal: ${e.message}`);
@@ -1338,6 +1727,46 @@ const server = http.createServer(async (req, res) => {
       if (procBackupDel && req.method === 'DELETE') {
         try { return sendJson(res, 200, serverBackups.remove(decodeURIComponent(procBackupDel[1]), decodeURIComponent(procBackupDel[2]))); }
         catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message || 'Terjadi kesalahan' }); }
+      }
+
+      // Speedtest + riwayat jaringan (v0.31.0). Khusus pemilik lewat
+      // gerbang izin default-deny: menjalankan speed test memakai
+      // kuota data sungguhan (~15 MB per jalan), jadi pengguna
+      // terbatas tidak dapat memicunya maupun mengubah jadwalnya.
+      if (p === '/api/speedtest' && req.method === 'GET') return sendJson(res, 200, speedtest.status());
+      if (p === '/api/speedtest/run' && req.method === 'POST') {
+        await readJson(req).catch(() => ({})); // body boleh kosong
+        const entry = await speedtest.run('manual');
+        return sendJson(res, 200, { entry, ...speedtest.status() });
+      }
+      if (p === '/api/speedtest/schedule' && req.method === 'POST') {
+        const b = await readJson(req);
+        return sendJson(res, 200, speedtest.setSchedule(b.schedule));
+      }
+      if (p === '/api/speedtest/history' && req.method === 'DELETE') return sendJson(res, 200, speedtest.clearHistory());
+
+      // Plugin (v0.31.0). Semua rute khusus pemilik (default-deny):
+      // mengaktifkan plugin = menjalankan kodenya dengan hak panel.
+      if (p === '/api/plugins' && req.method === 'GET') return sendJson(res, 200, plugins.list());
+      if (p === '/api/plugins/cards' && req.method === 'GET') return sendJson(res, 200, await plugins.cards());
+      if (p === '/api/plugins/rescan' && req.method === 'POST') {
+        await readJson(req).catch(() => ({}));
+        return sendJson(res, 200, plugins.rescan());
+      }
+      const pluginToggle = p.match(/^\/api\/plugins\/([a-z0-9][a-z0-9-]{0,39})\/enable$/);
+      if (pluginToggle && req.method === 'POST') {
+        const b = await readJson(req);
+        return sendJson(res, 200, { plugin: plugins.setEnabled(pluginToggle[1], b.enabled) });
+      }
+      const pluginRoute = p.match(/^\/api\/plugins\/([a-z0-9][a-z0-9-]{0,39})\/(.+)$/);
+      if (pluginRoute && (req.method === 'GET' || req.method === 'POST')) {
+        const body = req.method === 'POST' ? await readJson(req) : {};
+        const query = Object.fromEntries(url.searchParams.entries());
+        const r = await plugins.handleRoute(pluginRoute[1], req.method, decodeURIComponent(pluginRoute[2]), {
+          query, body, username: sessionUser.username,
+        });
+        if (!r) return sendJson(res, 404, { error: 'Rute plugin tidak ditemukan (plugin mati atau rute tidak terdaftar)' });
+        return sendJson(res, r.status, r.body);
       }
 
       // Riwayat metrik untuk grafik dashboard (lib/history.js).
@@ -1442,9 +1871,9 @@ async function shutdownServer() {
   // Matikan juga proses tunnel (best-effort) supaya tidak ada
   // cloudflared yatim yang tetap membuka akses publik.
   try { tunnel.stop(); } catch { /* abaikan */ }
-  try { await proxy.stop({ internal: true }); } catch { /* abaikan */ }
+  try { await proxy.stop({ internal: true }); await webdav.stop({ internal: true }); } catch { /* abaikan */ }
   try { terminalSvc.closeAll(); health.stop(); } catch { /* abaikan */ }
-  try { history.stop(); scheduler.stop(); clearInterval(autoBackupTimer); clearTimeout(autoBackupFirst); } catch { /* abaikan */ }
+  try { history.stop(); scheduler.stop(); speedtest.stop(); clearInterval(autoBackupTimer); clearTimeout(autoBackupFirst); clearInterval(thresholdTimer); } catch { /* abaikan */ }
   await stopAllManaged();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 2000).unref();
@@ -1477,6 +1906,12 @@ function onListen() {
   proxy.startIfEnabled().then((s) => {
     if (s.running) console.log(`[proxy] reverse proxy jalan di ${s.boundHost}:${s.boundPort}`);
     else if (s.lastError) console.log(`[proxy] ${s.lastError}`);
+  }).catch(() => { /* best-effort */ });
+  // WebDAV: menyala lagi hanya bila pemilik pernah menyalakannya
+  // (enabled persisten di config/webdav.json).
+  webdav.startIfEnabled().then((s) => {
+    if (s && s.running) console.log(`[webdav] WebDAV jalan di ${s.boundHost}:${s.boundPort} (root: ${s.root || 'folder utama'}, ${s.readOnly ? 'hanya-baca' : 'baca-tulis'})`);
+    else if (s && s.lastError) console.log(`[webdav] ${s.lastError}`);
   }).catch(() => { /* best-effort */ });
 }
 

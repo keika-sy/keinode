@@ -13,9 +13,10 @@ flowchart LR
     S --> D["Database<br/>MariaDB · PostgreSQL · SQLite"]
     S --> TN["Cloudflare Tunnel<br/>manual saja"]
     S --> PX["Reverse proxy lokal<br/>hostname → port"]
+    S --> WD["WebDAV<br/>folder terkurung, hanya-baca bawaan"]
 ```
 
-Satu proses Node.js melayani API, frontend statis, dan WebSocket terminal. Layanan terkelola (server Panel, situs Hosting, aplikasi, database, tunnel, proxy, SSH) berjalan sebagai proses anak yang dipantau, dihentikan per grup, dan diadopsi ulang secara terverifikasi sesudah KeiNode dijalankan ulang.
+Satu proses Node.js melayani API, frontend statis, dan WebSocket terminal. Layanan terkelola (server Panel, situs Hosting, aplikasi, database, tunnel, SSH) berjalan sebagai proses anak yang dipantau, dihentikan per grup, dan diadopsi ulang secara terverifikasi sesudah KeiNode dijalankan ulang. Reverse proxy dan WebDAV adalah layanan HTTP terkelola di dalam proses KeiNode sendiri (Start/Stop dari panel, enabled persisten, berhenti bersama KeiNode).
 
 ## Struktur Project
 
@@ -28,7 +29,9 @@ keinode/
   boot/                skrip Termux:Boot untuk autostart setelah reboot
   apps/catalog.json    katalog aplikasi (kind: detected/managed/installable)
   lib/
-    auth.js            akun, sesi aktif, lockout, TOTP
+    auth.js            akun pemilik + pengguna terbatas, sesi, lockout, TOTP
+    permissions.js     peta rute -> izin pengguna terbatas (default-deny)
+    qrcode.js          encoder QR tulisan tangan (mode byte, EC M, v1-10)
     totp.js            TOTP RFC 6238 tulisan tangan
     files.js           Pengelola Berkas terkurung (realpath)
     archive.js         ekstrak ZIP/TAR.GZ aman
@@ -45,19 +48,24 @@ keinode/
     apps.js            katalog aplikasi: deteksi dan kelola
     installer.js       pemasangan aplikasi katalog
     runtime.js         deteksi/pasang runtime bahasa
-    databases.js       manajer MariaDB/PostgreSQL/SQLite
+    databases.js       manajer MariaDB/PostgreSQL/SQLite + konsol query
+    webdav.js          server WebDAV terkelola (jail, Basic auth, lockout)
     tunnel.js          pengelola cloudflared (manual)
     cfroutes.js        rute hostname Cloudflare (ingress + DNS)
     proxy.js           reverse proxy hostname lokal
     ssh.js             manajer SSH server + authorized_keys
     health.js          cek kesehatan HTTP berkala
     notify.js          notifikasi Termux (anti-duplikat, ID stabil)
+    apitokens.js       token API Bearer /api/v1 (hash saja, scope read/control)
+    alerts.js          webhook HMAC anti-SSRF + peringatan Telegram (ambang/cooldown)
     backup.js          Backup Lengkap ZIP + pemulihan + jadwal
     diagnostics.js     bundel diagnostik tersensor rahasia
     updates.js         periksa pembaruan GitHub Releases
     changelog.js       catatan versi terbundel
     logrotate.js       rotasi berkas log
     history.js         riwayat metrik dashboard
+    speedtest.js       speed test Cloudflare terplafon + riwayat/jadwal
+    plugins.js         plugin folder-drop data/plugins (bukan sandbox)
     notes.js           Papan Tempel
     scheduler.js       Jadwal Tugas
     settings.js        pengaturan server (Mode LAN, SSH, dan lain-lain)
@@ -69,8 +77,9 @@ keinode/
     fa-icons.js        ikon Font Awesome Free terbenam lokal
     vendor/            xterm.js + FitAddon ter-vendor lokal (MIT, atribusi di berkas)
     logo.svg           logo resmi K-Node (+ varian gelap, favicon, ikon PWA)
-  config/              auth.json, settings.json, tunnel.json (gitignored, tertutup dari Berkas)
-  data/                data runtime, backup, database, log (gitignored, tertutup dari Berkas)
+  config/              auth.json, settings.json, tunnel.json, api-tokens.json, alerts.json, webdav.json (gitignored, tertutup dari Berkas)
+  examples/plugins/    sumber plugin contoh hello (disemai mati ke data/plugins)
+  data/                data runtime, backup, database, log, plugins/ (gitignored, tertutup dari Berkas)
   docs/                dokumentasi per topik, riset installer, laporan audit
   test/smoke.js        smoke test otomatis (nol dependensi)
 ```

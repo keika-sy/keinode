@@ -70,7 +70,39 @@
       </div>
       <p class="muted">Sampel tiap 30 detik, disimpan hingga 24 jam. Titik yang tidak terbaca dikosongkan pada grafik.</p>
     </div>
-    <div class="card">
+    <div class="card" id="speedtestCard">
+      <h3><i data-fa="gauge-high" class="ic ic-inline"></i> Speed Test Jaringan <button type="button" class="btn small guide-btn" data-guide="speedtest" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
+      <div id="speedLatest"><p class="muted">Memuat…</p></div>
+      <div class="hist-block">
+        <div class="row"><strong>Unduh / Unggah (Mbps)</strong><span id="speedChartMeta" class="muted">Belum ada data</span></div>
+        <svg id="speedChart" class="spark" viewBox="0 0 300 60" preserveAspectRatio="none" aria-label="Grafik riwayat speed test"></svg>
+      </div>
+      <div class="row">
+        <button id="speedRunBtn" class="btn yellow"><i data-fa="play" class="ic ic-inline"></i> Jalankan Speed Test</button>
+        <span id="speedMsg" class="muted"></span>
+      </div>
+      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Satu jalan memakai sekitar <strong>15 MB kuota data</strong> (unduh 10 MB + unggah 5 MB ke speed.cloudflare.com). Di data seluler itu kuota sungguhan — jalankan di WiFi bila kuota terbatas. Hasil mengukur jalur HP ini ke Cloudflare, bukan kecepatan WiFi lokal.</p>
+      <label>Jadwal otomatis
+        <select id="speedScheduleSel">
+          <option value="off">Mati</option>
+          <option value="6h">Tiap 6 jam</option>
+          <option value="12h">Tiap 12 jam</option>
+          <option value="24h">Tiap 24 jam</option>
+        </select>
+      </label>
+      <p class="muted">Jadwal otomatis memakai kuota yang sama tiap jalan (jadwal 6 jam ≈ 60 MB/hari). Bawaannya mati dan tidak pernah menyala sendiri. Riwayat disimpan maksimal 100 entri di HP ini.</p>
+      <div id="speedHistory"></div>
+      <div class="row">
+        <button id="speedClearBtn" class="btn small danger"><i data-fa="trash" class="ic ic-inline"></i> Hapus Riwayat Speed Test</button>
+      </div>
+    </div>
+    <div class="card hidden" id="pluginCard">
+      <h3><i data-fa="code" class="ic ic-inline"></i> Plugin <button type="button" class="btn small guide-btn" data-guide="plugin" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
+      <div id="pluginCards"></div>
+      <div id="pluginMenu" class="row"></div>
+      <p id="pluginMenuOut" class="muted"></p>
+    </div>
+    <div class="card" id="quickActionsCard">
       <h3><i data-fa="bolt" class="ic ic-inline"></i> Aksi Cepat <button type="button" class="btn small guide-btn" data-guide="aksi-cepat" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
       <div class="row">
         <button id="restartBtn" class="btn danger"><i data-fa="rotate-right" class="ic ic-inline"></i> Jalankan ulang KeiNode</button>
@@ -96,7 +128,7 @@
       </div>
       <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Perangkat lain di WiFi yang sama dapat membuka halaman masuk. Setelah mengubah Mode LAN, jalankan ulang KeiNode, lalu buka alamat yang tampil di perangkat lain.</p>
     </div>
-    <div class="card">
+    <div class="card" id="notesCard">
       <h3><i data-fa="note-sticky" class="ic ic-inline"></i> Papan Tempel <button type="button" class="btn small guide-btn" data-guide="papan-tempel" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
       <p class="muted">Simpan hingga 50 catatan teks dan salin dari perangkat lain yang sudah masuk ke KeiNode yang sama. Jangan simpan password di sini.</p>
       <label>Catatan baru <textarea id="noteText" rows="3" placeholder="Tempel / ketik teks di sini…" maxlength="10000"></textarea></label>
@@ -176,7 +208,7 @@
         <button id="mkdirBtn" class="btn small"><i data-fa="folder-plus" class="ic ic-inline"></i> Folder Baru</button>
         <button id="newFileBtn" class="btn small"><i data-fa="plus" class="ic ic-inline"></i> Berkas Baru</button>
         <button id="zipCurrentBtn" class="btn small"><i data-fa="file-zipper" class="ic ic-inline"></i> ZIP folder ini</button>
-        <label class="btn small yellow upload-label"><i data-fa="upload" class="ic ic-inline"></i> Unggah <input id="uploadInput" type="file" multiple hidden></label>
+        <label class="btn small yellow upload-label" id="uploadLabel"><i data-fa="upload" class="ic ic-inline"></i> Unggah <input id="uploadInput" type="file" multiple hidden></label>
       </div>
       <div id="uploadList"></div>
       <div class="row">
@@ -268,7 +300,7 @@
         <span id="editorStatusMeta"></span>
       </div>
     </div>
-    <div class="card">
+    <div class="card" id="trashCard">
       <h3><i data-fa="trash" class="ic ic-inline"></i> Tong Sampah <button type="button" class="btn small guide-btn" data-guide="tong-sampah" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
       <p class="muted">Berkas yang dihapus dari Berkas pindah ke sini dan dapat dipulihkan. Isi berumur lebih dari 30 hari dihapus otomatis.</p>
       <div id="trashList"><p class="muted">Memuat…</p></div>
@@ -277,7 +309,7 @@
         <button id="trashEmptyBtn" class="btn small danger hidden"><i data-fa="trash" class="ic ic-inline"></i> Kosongkan tong sampah</button>
       </div>
     </div>
-    <div class="card">
+    <div class="card" id="shareCard">
       <h3><i data-fa="link" class="ic ic-inline"></i> Link Berbagi <button type="button" class="btn small guide-btn" data-guide="link-berbagi" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
       <div id="sharePanel" class="hidden">
         <p>Bagikan berkas: <strong id="shareTarget"></strong></p>
@@ -298,11 +330,13 @@
           <div class="row">
             <input id="shareUrl" class="flex-input" readonly>
             <button id="shareCopy" class="btn small"><i data-fa="copy" class="ic ic-inline"></i> Salin</button>
+            <button id="shareQrBtn" class="btn small">Kode QR</button>
           </div>
+          <div id="shareQrBox" class="qr-box hidden"></div>
         </div>
       </div>
       <div id="shareList"><p class="muted">Memuat…</p></div>
-      <p class="muted"><strong>Link bersifat publik.</strong> Siapa pun yang memegangnya dapat mengunduh berkas sampai link dicabut, kedaluwarsa, atau kuotanya habis. Link hanya terbuka bila pembuka dapat menjangkau KeiNode (WiFi yang sama dengan Mode LAN, atau Tunnel aktif).</p>
+      <p class="muted"><strong>Link bersifat publik.</strong> Siapa pun yang memegangnya dapat mengunduh berkas sampai link dicabut, kedaluwarsa, atau kuotanya habis. Pembuka link melihat halaman unduh berisi nama berkas, ukuran, masa berlaku, dan sisa kuota; kuota baru terpakai saat tombol Unduh diketuk. Kode QR dibuat lokal di KeiNode dari alamat link yang sedang kamu pakai — pastikan alamat itu (LAN/tunnel) yang memang dapat dijangkau penerima. Link hanya terbuka bila pembuka dapat menjangkau KeiNode (WiFi yang sama dengan Mode LAN, atau Tunnel aktif).</p>
     </div>
     <div id="galleryOverlay" class="gal-overlay hidden" role="dialog" aria-modal="true" aria-label="Foto ukuran penuh">
       <img id="galleryFull" alt="Foto ukuran penuh">
@@ -323,7 +357,7 @@
     <div class="card intro-card">
       <p class="muted">Pantau CPU/RAM, buka konsol, dan buat backup tiap server. <strong>Batas RAM bersifat lunak:</strong> KeiNode memantau dan bereaksi, bukan membatasi secara paksa.</p>
     </div>
-    <div class="card">
+    <div class="card" id="starterCard">
       <h3><i data-fa="download" class="ic ic-inline"></i> Buat dari Git atau Template <button type="button" class="btn small guide-btn" data-guide="git-template" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
       <h4>Clone repositori</h4>
       <label>URL repositori (https publik) <input id="cloneUrl" placeholder="Contoh: https://github.com/pemilik/repo.git" autocomplete="off"></label>
@@ -347,7 +381,7 @@
       <p class="muted">Server contoh membaca variabel <code>PORT</code>; runtime bahasanya harus terpasang dulu.</p>
       <p id="starterMsg"></p>
     </div>
-    <div class="card">
+    <div class="card" id="procFormCard">
       <h3 id="procFormTitle"><i data-fa="plus" class="ic ic-inline"></i> Buat Server <button type="button" class="btn small guide-btn" data-guide="buat-server" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
       <div class="chiprow" id="tplChips"><span class="muted">Memuat template…</span></div>
       <p class="muted" id="tplDesc"></p>
@@ -396,7 +430,7 @@
       <div id="incidentList"><p class="muted">Memuat…</p></div>
       <p class="muted">Catatan server yang berhenti sendiri atau dijalankan ulang oleh Watchdog.</p>
     </div>
-    <div class="card">
+    <div class="card" id="scheduleCard">
       <h3><i data-fa="calendar-days" class="ic ic-inline"></i> Jadwal Tugas <button type="button" class="btn small guide-btn" data-guide="jadwal" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
       <div id="schedList"><p class="muted">Memuat…</p></div>
       <h4>Tambah Jadwal</h4>
@@ -571,6 +605,22 @@
       <label>Berkas SQLite baru <input id="sqliteNewPath" placeholder="Contoh: proyekku/toko.db" autocomplete="off"></label>
       <div class="row"><button id="sqliteCreate" class="btn small yellow"><i data-fa="plus" class="ic ic-inline"></i> Buat Berkas SQLite</button></div>
       <p class="muted">Backup Lengkap memuat dump SQL database yang sedang berjalan; database yang mati dilewati dengan catatan. Pemulihan dump dilakukan manual lewat Terminal.</p>
+      <h4>Konsol Query SQL</h4>
+      <p class="muted">Satu pernyataan per jalan, hasil dibatasi 200 baris. Mode hanya-baca adalah bawaan (SELECT/PRAGMA/EXPLAIN); pernyataan tulis butuh sakelar dibuka dan konfirmasi. MariaDB/PostgreSQL harus berjalan; SQLite memakai berkas di folder utama.</p>
+      <label>Mesin query
+        <select id="queryEngine">
+          <option value="sqlite">SQLite (berkas)</option>
+          <option value="mariadb">MariaDB</option>
+          <option value="postgresql">PostgreSQL</option>
+        </select>
+      </label>
+      <label><span id="queryTargetLabel">Berkas SQLite</span> <input id="queryTarget" placeholder="Contoh: proyekku/toko.db" list="queryTargetList" autocomplete="off"></label>
+      <datalist id="queryTargetList"></datalist>
+      <label>SQL <textarea id="querySql" rows="4" placeholder="Contoh: SELECT * FROM tabel LIMIT 20" autocomplete="off" spellcheck="false"></textarea></label>
+      <label class="checkrow"><input type="checkbox" id="queryReadOnly" checked> Hanya-baca (SELECT/PRAGMA/EXPLAIN saja)</label>
+      <p id="queryWriteWarn" class="muted hidden"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Mode tulis terbuka: pernyataan seperti INSERT/UPDATE/DELETE/DROP benar-benar mengubah database dan tidak dapat dibatalkan dari sini. Tiap pernyataan tulis tetap meminta konfirmasi.</p>
+      <div class="row"><button id="queryRun" class="btn small yellow"><i data-fa="play" class="ic ic-inline"></i> Jalankan Query</button></div>
+      <div id="queryResult"></div>
     </div>
     <h3 class="catalog-head"><i data-fa="table-cells-large" class="ic ic-inline"></i> Katalog Aplikasi <button type="button" class="btn small guide-btn" data-guide="katalog" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
     <div id="appList" class="grid"></div>
@@ -667,6 +717,21 @@
       </div>
       <p id="totpMsg"></p>
     </div>
+    <div class="card" id="usersCard">
+      <h3><i data-fa="user" class="ic ic-inline"></i> Pengguna Terbatas <button type="button" class="btn small guide-btn" data-guide="pengguna" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
+      <p class="muted">Akun tambahan dengan izin terbatas, misalnya untuk keluarga atau teman yang hanya perlu melihat Dashboard, membaca berkas, atau menyalakan server. Pengguna terbatas tidak pernah dapat membuka Pengaturan, Terminal, token API, backup, WebDAV, atau membuat link berbagi — penegakannya di server, bukan hanya menu yang disembunyikan. Verifikasi dua langkah (TOTP) hanya untuk akun pemilik; kunci percobaan masuk berlaku untuk semua akun.</p>
+      <div id="userList"><p class="muted">Memuat…</p></div>
+      <h4>Tambah Pengguna</h4>
+      <label>Nama pengguna <input id="newUserName" placeholder="Contoh: tamu" autocomplete="off" maxlength="32"></label>
+      <label>Password (minimal 8 karakter) <input id="newUserPass" type="password" autocomplete="new-password"></label>
+      <label class="checkrow"><input type="checkbox" id="newUserPermDashboard"> Lihat Dashboard</label>
+      <label class="checkrow"><input type="checkbox" id="newUserPermFilesRead"> Baca berkas</label>
+      <label class="checkrow"><input type="checkbox" id="newUserPermFilesWrite"> Tulis berkas (termasuk baca)</label>
+      <label class="checkrow"><input type="checkbox" id="newUserPermServersView"> Lihat Panel Server</label>
+      <label class="checkrow"><input type="checkbox" id="newUserPermServersControl"> Start/Stop/Restart server (termasuk lihat)</label>
+      <button id="newUserBtn" class="btn yellow">Tambah Pengguna</button>
+      <p id="userMsg"></p>
+    </div>
     <div class="card">
       <h3><i data-fa="server" class="ic ic-inline"></i> Server</h3>
       <p id="setSysInfo" class="muted">Memuat…</p>
@@ -711,6 +776,84 @@
       <p class="muted">Log melewati batas diputar menjadi satu arsip <code>.1</code>. Detailnya di Panduan.</p>
     </div>
     <div class="card">
+      <h3><i data-fa="lock" class="ic ic-inline"></i> Token API &amp; Webhook <button type="button" class="btn small guide-btn" data-guide="api-webhook" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
+      <p class="muted">Token Bearer untuk membaca status/proses (<code>read</code>) atau juga start/stop/restart proses (<code>control</code>) lewat <code>/api/v1/</code> dari skrip dan aplikasi lain. Token hanya ditampilkan sekali saat dibuat; yang disimpan hanya hash-nya.</p>
+      <div id="apiTokenList"><p class="muted">Memuat…</p></div>
+      <label>Nama token baru <input id="apiTokenName" placeholder="Contoh: skrip-monitor" autocomplete="off" maxlength="60"></label>
+      <label>Scope token baru
+        <select id="apiTokenScope">
+          <option value="read">read — status + daftar proses</option>
+          <option value="control">control — read + start/stop/restart proses</option>
+        </select>
+      </label>
+      <button id="apiTokenCreateBtn" class="btn small yellow">Buat Token</button>
+      <div id="apiTokenOnceBox" class="hidden">
+        <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Salin token ini sekarang — tidak akan ditampilkan lagi. Hilang berarti buat token baru dan cabut yang lama.</p>
+        <label>Token baru <input id="apiTokenOnce" readonly autocomplete="off"></label>
+        <div class="row">
+          <button id="apiTokenCopyBtn" class="btn small">Salin Token</button>
+          <button id="apiTokenOnceCloseBtn" class="btn small">Sudah Disalin, Sembunyikan</button>
+        </div>
+      </div>
+      <p id="apiTokenMsg"></p>
+      <h4>Webhook Keluar</h4>
+      <p class="muted">KeiNode mengirim POST JSON bertanda tangan HMAC-SHA256 (header <code>X-KeiNode-Signature</code>) saat proses berhenti, proses sehat lagi, atau backup selesai.</p>
+      <label>URL webhook <input id="webhookUrl" placeholder="Contoh: https://contoh.com/keinode-webhook" autocomplete="off" inputmode="url"></label>
+      <label class="checkrow"><input type="checkbox" id="webhookEnabled"> Aktifkan webhook</label>
+      <label class="checkrow"><input type="checkbox" id="webhookAllowPrivate"> Izinkan alamat lokal/LAN sebagai tujuan</label>
+      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Alamat lokal/LAN hanya untuk penerima di jaringanmu sendiri (mis. Home Assistant di WiFi yang sama). Alamat metadata cloud selalu ditolak. Secret penanda tangan hanya ditampilkan sekali.</p>
+      <label class="checkrow"><input type="checkbox" id="webhookEvDown"> Proses berhenti (process.down)</label>
+      <label class="checkrow"><input type="checkbox" id="webhookEvUp"> Proses sehat lagi (process.up)</label>
+      <label class="checkrow"><input type="checkbox" id="webhookEvBackup"> Backup selesai (backup.done)</label>
+      <div class="row">
+        <button id="webhookSaveBtn" class="btn small yellow">Simpan Webhook</button>
+        <button id="webhookTestBtn" class="btn small">Tes Webhook</button>
+        <button id="webhookRotateBtn" class="btn small">Ganti Secret</button>
+      </div>
+      <div id="webhookSecretBox" class="hidden">
+        <p class="muted">Secret penanda tangan baru — salin sekarang, tidak ditampilkan lagi. Penerima memverifikasi HMAC-SHA256 atas body mentah dengan secret ini.</p>
+        <label>Secret webhook <input id="webhookSecretOnce" readonly autocomplete="off"></label>
+        <div class="row">
+          <button id="webhookSecretCopyBtn" class="btn small">Salin Secret</button>
+          <button id="webhookSecretCloseBtn" class="btn small">Sudah Disalin, Sembunyikan</button>
+        </div>
+      </div>
+      <p id="webhookState" class="muted">Memuat…</p>
+      <p id="webhookMsg"></p>
+    </div>
+    <div class="card">
+      <h3><i data-fa="bolt" class="ic ic-inline"></i> Peringatan Telegram <button type="button" class="btn small guide-btn" data-guide="telegram" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
+      <p class="muted">Kirim peringatan ke chat Telegram lewat bot buatanmu sendiri (BotFather). Token bot dan chat ID tersimpan terproteksi dan tidak pernah ditampilkan lagi — kolom kosong berarti memakai yang tersimpan.</p>
+      <label>Token bot Telegram <input id="telegramBotToken" type="password" placeholder="Kosongkan untuk memakai token tersimpan" autocomplete="off"></label>
+      <label>Chat ID Telegram <input id="telegramChatId" placeholder="Kosongkan untuk memakai chat ID tersimpan" autocomplete="off"></label>
+      <label class="checkrow"><input type="checkbox" id="telegramEnabled"> Aktifkan peringatan Telegram</label>
+      <label class="checkrow"><input type="checkbox" id="telegramRuleDown"> Proses berhenti</label>
+      <label class="checkrow"><input type="checkbox" id="telegramRuleBattery"> Baterai rendah</label>
+      <label>Ambang baterai rendah (%) <input id="telegramBatteryThreshold" type="number" min="5" max="95" inputmode="numeric"></label>
+      <label class="checkrow"><input type="checkbox" id="telegramRuleDisk"> Penyimpanan hampir penuh</label>
+      <label>Ambang penyimpanan terpakai (%) <input id="telegramDiskThreshold" type="number" min="50" max="99" inputmode="numeric"></label>
+      <label>Cooldown peringatan yang sama
+        <select id="telegramCooldown">
+          <option value="5">5 menit</option>
+          <option value="15">15 menit</option>
+          <option value="30">30 menit</option>
+          <option value="60">1 jam</option>
+          <option value="180">3 jam</option>
+          <option value="360">6 jam</option>
+        </select>
+      </label>
+      <div class="row">
+        <button id="telegramSaveBtn" class="btn small yellow">Simpan Telegram</button>
+        <button id="telegramTestBtn" class="btn small">Tes Telegram</button>
+      </div>
+      <div class="row">
+        <button id="telegramClearTokenBtn" class="btn small danger">Hapus Token Tersimpan</button>
+        <button id="telegramClearChatBtn" class="btn small danger">Hapus Chat ID Tersimpan</button>
+      </div>
+      <p id="telegramState" class="muted">Memuat…</p>
+      <p id="telegramMsg"></p>
+    </div>
+    <div class="card">
       <h3><i data-fa="terminal" class="ic ic-inline"></i> SSH Server <button type="button" class="btn small guide-btn" data-guide="ssh" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
       <p id="sshState" class="muted">Memuat…</p>
       <p class="muted">Syarat dan contoh sambungnya di Panduan. Matikan bila tidak dipakai.</p>
@@ -727,6 +870,37 @@
       <button id="sshKeyAddBtn" class="btn small yellow">Tambah Kunci</button>
       <p class="muted">Tempel isi berkas <code>.pub</code> dari perangkat lain. Kunci privat tidak pernah diminta dan tidak ditampilkan di sini.</p>
       <p id="sshMsg"></p>
+    </div>
+    <div class="card">
+      <h3><i data-fa="folder" class="ic ic-inline"></i> WebDAV <button type="button" class="btn small guide-btn" data-guide="webdav" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
+      <p id="webdavState" class="muted">Memuat…</p>
+      <p class="muted">Bagikan satu folder ke klien WebDAV (pengelola berkas/aplikasi sinkron) dengan kredensial terpisah dari akun panel. Folder <code>config/</code> dan <code>data/</code> KeiNode selalu tertutup.</p>
+      <label>Folder root WebDAV (di dalam folder utama Berkas; kosong = folder utama)
+        <input id="webdavRoot" placeholder="Contoh: berbagi" list="webdavFolderList" autocomplete="off">
+        <datalist id="webdavFolderList"></datalist>
+      </label>
+      <label>Nama pengguna WebDAV <input id="webdavUsername" placeholder="Contoh: dav" autocomplete="off" maxlength="64"></label>
+      <label>Password WebDAV <input id="webdavPassword" type="password" placeholder="Kosongkan untuk memakai password tersimpan" autocomplete="new-password"></label>
+      <label>Port WebDAV <input id="webdavPort" type="number" min="1024" max="65535" inputmode="numeric"></label>
+      <label class="checkrow"><input type="checkbox" id="webdavReadOnly" checked> Hanya-baca (klien tidak dapat mengubah berkas)</label>
+      <label class="checkrow"><input type="checkbox" id="webdavLan"> Izinkan perangkat lain di WiFi yang sama (LAN)</label>
+      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Bawaannya WebDAV hanya mendengarkan 127.0.0.1 (HP ini). Mode LAN membuka ke WiFi yang sama lewat HTTP polos: password dan isi berkas tidak terenkripsi di jaringan. Gunakan password kuat khusus WebDAV, mode hanya-baca bila cukup, dan Stop bila selesai.</p>
+      <div class="row">
+        <button id="webdavSaveBtn" class="btn small yellow">Simpan WebDAV</button>
+        <button id="webdavStartBtn" class="btn small yellow">Start WebDAV</button>
+        <button id="webdavStopBtn" class="btn small">Stop WebDAV</button>
+      </div>
+      <p id="webdavMsg"></p>
+    </div>
+    <div class="card" id="pluginsCard">
+      <h3><i data-fa="code" class="ic ic-inline"></i> Plugin <button type="button" class="btn small guide-btn" data-guide="plugin" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
+      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> <strong>Plugin bukan sandbox.</strong> Plugin adalah kode JavaScript yang berjalan di dalam KeiNode dengan hak yang sama seperti panel ini sendiri — plugin jahat dapat membaca berkas dan menjalankan perintah di HP ini. Izin di manifest hanya membatasi API resmi KeiNode (kartu/menu/rute/log/notifikasi). Aktifkan hanya plugin yang kodenya sudah kamu baca dan percaya, sama seperti menjalankan skrip dari internet di Terminal.</p>
+      <p class="muted">Pasang plugin dengan menyalin foldernya ke <code>data/plugins/&lt;nama&gt;/</code> lewat Terminal (folder <code>data/</code> tertutup dari Berkas demi keamanan), berisi <code>manifest.json</code> + berkas utama <code>index.js</code>, lalu ketuk Pindai Ulang. Tidak ada unggah ZIP dari panel. Plugin baru selalu mati sampai kamu mengaktifkannya di sini. Contoh <code>hello</code> sudah disiapkan dalam keadaan mati.</p>
+      <div class="row">
+        <button id="pluginRescanBtn" class="btn small yellow"><i data-fa="rotate-right" class="ic ic-inline"></i> Pindai Ulang Plugin</button>
+        <span id="pluginMsg" class="muted"></span>
+      </div>
+      <div id="pluginList"><p class="muted">Memuat…</p></div>
     </div>
     <div class="card">
       <h3><i data-fa="download" class="ic ic-inline"></i> Pembaruan &amp; Diagnostik <button type="button" class="btn small guide-btn" data-guide="pembaruan" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
@@ -750,7 +924,7 @@
       </div>
       <p class="muted">Berisi daftar server, jadwal, catatan, pengaturan, dan ringkasan riwayat. Password tidak termasuk.</p>
       <h4>Backup Lengkap dan Pemulihan (ZIP)</h4>
-      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Berisi <strong>seluruh pengaturan dan data, termasuk hash password, secret 2FA, dan token tunnel/API Cloudflare</strong>. Simpan di tempat pribadi. Pemulihan mengganti data saat ini; KeiNode harus dijalankan ulang.</p>
+      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Berisi <strong>seluruh pengaturan dan data, termasuk hash password pemilik dan pengguna terbatas, secret 2FA, token tunnel/API Cloudflare, hash token API, secret webhook, token bot Telegram, dan hash password WebDAV</strong>. Simpan di tempat pribadi. Pemulihan mengganti data saat ini; KeiNode harus dijalankan ulang.</p>
       <div class="row">
         <a class="btn yellow" href="/api/backup/download"><i data-fa="download" class="ic ic-inline"></i> Unduh Backup Lengkap</a>
         <label class="btn danger upload-label"><i data-fa="upload" class="ic ic-inline"></i> Pulihkan dari berkas… <input id="restoreInput" type="file" accept=".zip,application/zip" hidden></label>
@@ -824,6 +998,15 @@
     </details>
 
     <details class="card help-card" data-help>
+      <summary><i data-fa="gauge-high" class="ic ic-inline"></i> Speed Test &amp; Plugin</summary>
+      <div class="help-body">
+        <p><strong>Speed Test</strong> di Dashboard mengukur ping, unduh, dan unggah HP ini ke speed.cloudflare.com (unduh 10 MB, unggah 5 MB, sekitar 15 MB kuota per jalan). Di data seluler itu kuota sungguhan. Jadwal otomatis (mati/6/12/24 jam) bawaannya mati; riwayat grafik dan daftar hasil disimpan maksimal 100 entri di HP ini. Hasilnya kecepatan jalur ke Cloudflare, bukan kecepatan WiFi lokal, dan jalan yang gagal tetap tercatat apa adanya. Khusus pemilik — pengguna terbatas tidak dapat menjalankannya.</p>
+        <p><strong>Plugin</strong> adalah kode JavaScript tambahan di <code>data/plugins/&lt;nama&gt;/</code> (<code>manifest.json</code> + <code>index.js</code>) yang dapat menambah kartu Dashboard, menu, rute <code>/api/plugins/&lt;nama&gt;/…</code>, log, dan notifikasi sesuai izin manifest-nya. Pasang dengan menyalin folder lewat Terminal lalu <em>Pindai Ulang</em> di Pengaturan; tidak ada unggah ZIP dari panel. Plugin selalu mati sebagai bawaan dan hanya pemilik yang dapat mengaktifkan.</p>
+        <p><strong>Peringatan plugin:</strong> plugin <strong>bukan sandbox</strong> — kodenya berjalan di dalam KeiNode dengan hak panel itu sendiri, jadi plugin jahat dapat membaca berkas dan menjalankan perintah. Izin manifest hanya membatasi API resmi. Aktifkan hanya plugin yang kodenya sudah dibaca dan dipercaya. Error plugin diisolasi (panel tidak jatuh), tetapi menonaktifkan plugin hanya mencabut kartu/menu/rutenya — kode yang sudah terlanjur jalan baru benar-benar berhenti sesudah KeiNode dijalankan ulang. Backup Lengkap ikut memuat kode plugin di <code>data/plugins/</code>; memulihkan backup berarti memulihkan kode itu juga.</p>
+      </div>
+    </details>
+
+    <details class="card help-card" data-help>
       <summary><i data-fa="folder" class="ic ic-inline"></i> Pengelola Berkas</summary>
       <div class="help-body">
         <p>Semua berkas dibatasi di folder utama Berkas; lokasi <code>..</code> dan symlink yang keluar ditolak. Folder <code>config/</code> dan <code>data/</code> milik KeiNode tertutup total dari Berkas (tidak tampil, tidak dapat dibuka/diunduh/dihapus dari sini) karena berisi akun, token, dan data internal — kelola lewat UI fiturnya masing-masing. Kamu dapat mengunggah banyak berkas, mengunduh ZIP, mencari berkas, mengedit teks, dan membuka Galeri.</p>
@@ -836,8 +1019,17 @@
         <p><strong>Arsip:</strong> berkas <code>.zip</code> dan <code>.tar.gz</code>/<code>.tgz</code> punya tombol <strong>Ekstrak</strong> — pilih folder baru bernama arsip di sampingnya atau folder yang sedang dibuka. Entri berbahaya (lokasi absolut atau <code>..</code>) membuat seluruh arsip ditolak; symlink dan perangkat dilewati dan dilaporkan. Tombol <strong>Kompres</strong> membuat ZIP di samping berkas/folder (nama yang sudah ada diberi akhiran angka); ZIP memakai metode tanpa kompresi, jadi ukurannya sebesar isi aslinya, dengan batas 1.000 berkas dan 200 MB.</p>
         <p><strong>Pencarian isi:</strong> mode <strong>Isi</strong> di kolom Cari mencari teks di dalam berkas teks secara rekursif dari folder yang sedang dibuka — substring tanpa peka huruf besar/kecil, bukan regex. Berkas biner, berkas di atas 512 KB, dan folder <code>node_modules</code>/<code>.git</code>/<code>data</code> dilewati; jumlah berkas dipindai dan dilewati ditampilkan apa adanya. Ketuk hasil untuk membuka editor tepat di baris itu.</p>
         <p><strong>Tong Sampah:</strong> tombol Hapus memindahkan berkas/folder ke Tong Sampah, bukan menghapus permanen. <strong>Pulihkan</strong> mengembalikannya ke lokasi asal (nama yang sudah terisi diberi akhiran angka), <strong>Hapus permanen</strong> dan <strong>Kosongkan tong sampah</strong> menghapus sungguhan. Isi berumur lebih dari 30 hari dihapus otomatis, dan tong sampah tidak ikut Backup Lengkap.</p>
-        <p><strong>Link Berbagi:</strong> tombol Bagikan membuat link publik dengan masa berlaku dan batas unduhan pilihan. Link hanya bekerja saat KeiNode dapat dijangkau pembuka dan dapat dicabut kapan pun.</p>
+        <p><strong>Link Berbagi:</strong> tombol Bagikan membuat link publik dengan masa berlaku dan batas unduhan pilihan, lengkap dengan kode QR yang dibuat lokal di KeiNode. Pembuka link melihat halaman unduh berisi nama berkas, ukuran, masa berlaku, dan sisa kuota — kuota baru terpakai saat tombol Unduh diketuk. Link hanya bekerja saat KeiNode dapat dijangkau pembuka dan dapat dicabut kapan pun.</p>
         <p><strong>Git:</strong> bila folder yang dibuka berada di dalam repositori Git, kartu Git menampilkan branch, status bersih/berubah, jarak ahead/behind dari upstream, dan commit terakhir. <strong>Fetch</strong> mengambil kabar terbaru dari remote; <strong>Pull</strong> hanya fast-forward dan ditolak bila ada berkas berubah atau branch berpisah (diverged) — tidak ada merge paksa. Commit, push, dan reset sengaja tidak disediakan di dashboard; pakai Terminal. Bila Git belum terpasang, kartu menuliskannya apa adanya (<code>pkg install git</code>).</p>
+      </div>
+    </details>
+
+    <details class="card help-card" data-help>
+      <summary><i data-fa="user" class="ic ic-inline"></i> Pengguna Terbatas</summary>
+      <div class="help-body">
+        <p>Pemilik dapat menambah akun terbatas di <em>Pengaturan → Pengguna Terbatas</em> dengan centang izin: lihat Dashboard, baca berkas, tulis berkas (termasuk baca), lihat Panel Server, dan Start/Stop/Restart server (termasuk lihat). Menu yang tidak diizinkan disembunyikan, dan server menolak permintaan di luar izin walau alamat API-nya diketik manual.</p>
+        <p>Pengguna terbatas tidak pernah dapat membuka Pengaturan, Terminal, token API, backup, WebDAV, SSH, tunnel, hosting, aplikasi, database, log, jadwal, galeri, Papan Tempel, atau membuat link berbagi. Mengubah izin atau password pengguna terbatas langsung memutuskan sesinya; ia masuk lagi dengan izin terbaru. Menghapus pengguna juga langsung memutuskan sesinya.</p>
+        <p>Verifikasi dua langkah (TOTP) hanya untuk akun pemilik. Kunci percobaan masuk yang gagal berlaku untuk semua akun. Pengguna terbatas dapat mengganti passwordnya sendiri lewat API dengan password saat ini, atau pemilik meresetnya dari daftar pengguna.</p>
       </div>
     </details>
 
@@ -879,6 +1071,7 @@
         <p><strong>Database:</strong> urutannya Pasang, Siapkan Data (sekali), Start, lalu Buat Database. MariaDB (port 3306) dan PostgreSQL (port 5432) dipasang lewat paket Termux, datanya disiapkan sekali ke <code>data/databases/</code>, lalu dinyalakan sebagai proses terkelola yang hanya mendengarkan 127.0.0.1 — tidak terbuka ke LAN/internet, jadi hanya aplikasi di HP ini yang dapat menyambung.</p>
         <p>Koneksi TCP wajib password; admin panel memakai socket lokal. Buat database dari panel untuk mendapat pengguna + password acak yang <strong>hanya ditampilkan sekali</strong> beserta URL koneksi yang bisa disalin — simpan saat itu juga. Menghapus database meminta ketik ulang namanya. Database server berat untuk RAM dan baterai; Stop bila selesai dipakai.</p>
         <p>SQLite tidak punya server: panel mendaftar berkas .db/.sqlite di folder utama, dapat membuat berkas baru, dan menampilkan daftar tabelnya bila paket sqlite terpasang.</p>
+        <p><strong>Konsol Query SQL</strong> ada di kartu Database yang sama: pilih mesin dan database/berkas SQLite, tulis satu pernyataan, lalu Jalankan Query. Mode hanya-baca adalah bawaan dan hanya menerima SELECT/PRAGMA/EXPLAIN; hasil dibatasi 200 baris pertama dengan catatan bila terpotong, dan query yang melewati batas waktu dihentikan. Membuka sakelar tulis meminta konfirmasi, dan tiap pernyataan tulis (INSERT/UPDATE/DELETE/DROP dan sejenisnya) meminta konfirmasi lagi karena tidak dapat dibatalkan dari konsol. Password pengguna database tidak pernah diminta atau ditampilkan konsol.</p>
         <p><strong>Backup database:</strong> sebelum Backup Lengkap dibuat, database yang sedang berjalan di-dump ke <code>data/databases/dumps/</code> dan ikut masuk ZIP; yang mati dilewati dengan catatan di <code>dumps/status.json</code>. Data mentah mesin tidak ikut backup. Pemulihan bersifat manual: impor berkas dump lewat Terminal (mis. <code>mariadb</code>/<code>psql</code>), dan pengguna MariaDB dibuat ulang lewat panel.</p>
       </div>
     </details>
@@ -899,7 +1092,7 @@
         <p>Di <em>Pengaturan &gt; Data</em> ada dua tingkat backup:</p>
         <ul>
           <li><strong>Ekspor Backup (JSON)</strong> — daftar server, jadwal, catatan, pengaturan, dan ringkasan riwayat. Password tidak termasuk.</li>
-          <li><strong>Backup Lengkap (ZIP)</strong> — seluruh pengaturan dan data, <strong>termasuk hash password, secret 2FA, dan token tunnel/API Cloudflare</strong>. Simpan di tempat pribadi. Pemulihan mengganti data saat ini, mencadangkan kondisi sebelumnya ke <code>data/pre-restore-*</code>, lalu KeiNode harus dijalankan ulang.</li>
+          <li><strong>Backup Lengkap (ZIP)</strong> — seluruh pengaturan dan data, <strong>termasuk hash password pemilik dan pengguna terbatas, secret 2FA, token tunnel/API Cloudflare, hash token API, secret webhook, token bot Telegram, dan hash password WebDAV</strong>. Simpan di tempat pribadi. Pemulihan mengganti data saat ini, mencadangkan kondisi sebelumnya ke <code>data/pre-restore-*</code>, lalu KeiNode harus dijalankan ulang.</li>
         </ul>
         <p><strong>Backup Otomatis</strong> dapat berjalan harian atau mingguan; 7 backup terbaru disimpan.</p>
       </div>
@@ -939,6 +1132,9 @@
         <p><strong>Sesi Aktif</strong> mendaftar perangkat yang sedang masuk (waktu masuk, aktivitas terakhir, alamat IP, browser). <strong>Cabut</strong> memutuskan sesi itu saat itu juga; sesi ini sendiri tidak dapat dicabut dari daftar. Sesi hanya hidup di memori server, jadi menjalankan ulang KeiNode memutuskan semuanya, dan sesi kedaluwarsa sesudah 7 hari.</p>
         <p><strong>Verifikasi dua langkah (TOTP)</strong> bersifat opsional: siapkan dari Pengaturan dengan password saat ini, masukkan secret yang tampil sekali ke aplikasi autentikator, lalu konfirmasi dengan kode 6 digit. Sesudah aktif, masuk memerlukan password + kode; kode salah ikut dihitung ke penguncian percobaan masuk, dan kode yang sudah dipakai tidak dapat dipakai lagi. Menonaktifkan juga wajib password + kode. Tidak ada kode cadangan: bila autentikator hilang, pemulihannya sama seperti lupa password — hapus <code>config/auth.json</code> dari Termux lalu buat akun baru (lihat Pemecahan Masalah). Backup Lengkap ikut memuat secret 2FA, jadi simpan backup di tempat pribadi.</p>
         <p><strong>Cek kesehatan</strong> mengatur seberapa sering server dan situs yang berjalan diperiksa (bisa dimatikan; cek manual tetap ada). <strong>Notifikasi Termux</strong> mengirim kejadian penting sebagai notifikasi Android bila Termux:API terpasang; bila tidak terdeteksi, pengaturannya jujur menuliskannya dan tidak ada yang dikirim.</p>
+        <p><strong>Token API &amp; Webhook</strong> ada di kartu Pengaturan tersendiri. Token Bearer scope <code>read</code> hanya membaca <code>GET /api/v1/status</code> dan <code>GET /api/v1/processes</code>; scope <code>control</code> juga boleh <code>POST /api/v1/processes/&lt;nama&gt;/start|stop|restart</code>. Token ditampilkan sekali dan disimpan sebagai hash — cabut token yang bocor dari daftar. Webhook mengirim POST JSON kejadian proses berhenti/sehat lagi/backup selesai dengan tanda tangan HMAC-SHA256 di header <code>X-KeiNode-Signature</code>; tujuan alamat lokal/LAN butuh izin eksplisit di kartunya, alamat metadata cloud selalu ditolak, dan redirect tidak diikuti.</p>
+        <p><strong>WebDAV</strong> ada di kartu Pengaturan tersendiri: atur folder root di dalam folder utama Berkas, nama pengguna + password khusus WebDAV (terpisah dari akun panel, tersimpan sebagai hash), lalu Start. Bawaannya hanya mendengarkan 127.0.0.1 dan hanya-baca; klien WebDAV menyambung ke alamat yang tampil di kartu dengan kredensial itu. Mode LAN membuka ke WiFi yang sama lewat HTTP polos — password dan berkas tidak terenkripsi di jaringan — jadi gunakan password kuat dan Stop bila selesai. Folder <code>config/</code> dan <code>data/</code> KeiNode tidak pernah dapat diakses lewat WebDAV, termasuk lewat symlink.</p>
+        <p><strong>Peringatan Telegram</strong> memakai bot buatanmu sendiri: buat bot lewat BotFather, ajak bot bicara (atau masukkan ke grup), lalu isi token bot + chat ID di Pengaturan dan ketuk Tes Telegram. Aturannya proses berhenti, baterai rendah, dan penyimpanan hampir penuh, masing-masing dengan ambang dan cooldown agar tidak banjir. Token bot dan chat ID tidak pernah ditampilkan lagi sesudah disimpan; kolom kosong saat menyimpan berarti memakai nilai tersimpan.</p>
         <p><strong>SSH Server</strong> menjalankan sshd Termux (pasang dulu dengan <code>pkg install openssh</code> dan buat kunci host sekali dengan <code>ssh-keygen -A</code>) sebagai proses terkelola di port yang dapat diatur (bawaan 8022). Kunci publik perangkat lain dikelola di kartu yang sama (<code>~/.ssh/authorized_keys</code>, izin 0600); kunci privat tidak pernah dibaca atau ditampilkan. SSH mendengarkan semua antarmuka, jadi perangkat lain di jaringan yang sama dapat mencoba masuk — gunakan autentikasi kunci dan matikan bila tidak dipakai. Status autentikasi password dibaca dari <code>sshd_config</code> bila terbaca, selain itu dinyatakan tidak diketahui.</p>
         <p><strong>Pembaruan &amp; Diagnostik</strong> memeriksa rilis GitHub (repositori privat tanpa token akan jujur dinyatakan tidak dapat diperiksa; catatan versi terbundel tetap tampil) dan mengunduh bundel diagnostik ZIP yang rahasianya disensor otomatis. <strong>Rotasi Log</strong> membatasi ukuran berkas log dengan satu arsip <code>.1</code>.</p>
       </div>
@@ -958,6 +1154,11 @@
         <p><strong>Badge Bermasalah.</strong> Layanan berjalan tetapi tidak menjawab sehat di port-nya: mungkin masih memuat, port di variabel <code>PORT</code> salah, atau aplikasinya error. Periksa log konsol, lalu ketuk Cek sekarang.</p>
         <p><strong>Notifikasi tidak muncul.</strong> Pastikan aplikasi Termux:API terpasang dan izin notifikasinya diberikan, lalu periksa statusnya di Pengaturan.</p>
         <p><strong>Clone gagal.</strong> Hanya repositori publik https tanpa kredensial; periksa URL, branch, dan koneksi internet. Folder tujuan harus baru/kosong.</p>
+        <p><strong>Token API ditolak (401/403).</strong> 401 berarti token salah/sudah dicabut — buat token baru, yang lama tidak bisa ditampilkan lagi. 403 berarti scope-nya <code>read</code> tetapi meminta start/stop/restart; ubah scope-nya jadi <code>control</code> di daftar token atau buat token control.</p>
+        <p><strong>Webhook tidak sampai.</strong> Ketuk Tes Webhook dan baca hasil pengiriman terakhir di kartunya. Tujuan LAN butuh centang izin alamat lokal; penerima yang menjawab redirect ditolak — pakai URL tujuan akhir. Periksa tanda tangan HMAC di penerima dengan secret yang tampil saat webhook pertama disimpan atau diganti.</p>
+        <p><strong>Telegram tidak terkirim.</strong> Ketuk Tes Telegram: 401 berarti token bot salah, chat tidak ditemukan berarti chat ID salah atau bot belum diajak bicara/dimasukkan ke grup, 403 berarti bot diblokir atau dikeluarkan. Peringatan yang sama juga ditahan cooldown, jadi kejadian berulang tidak selalu mengirim pesan baru.</p>
+        <p><strong>WebDAV tidak dapat disambung.</strong> Pastikan WebDAV sudah Start di Pengaturan, alamat dan port-nya persis seperti di kartu, dan kredensialnya adalah nama pengguna/password WebDAV (bukan akun panel). Dari perangkat lain, mode LAN WebDAV harus aktif sebelum Start dan kedua perangkat di WiFi yang sama. Salah password berulang mengunci sementara — tunggu semenit lalu coba lagi. Klien yang hanya bisa mengubah berkas padahal mode hanya-baca aktif memang ditolak; nyalakan baca-tulis hanya bila perlu.</p>
+        <p><strong>Query SQL ditolak.</strong> Mode hanya-baca hanya menerima SELECT/PRAGMA/EXPLAIN satu pernyataan; INSERT/UPDATE/DELETE/DROP butuh sakelar tulis dibuka + konfirmasi. MariaDB/PostgreSQL harus berjalan dan nama database-nya dipilih; SQLite butuh lokasi berkas .db yang benar. Error dari mesin database ditampilkan apa adanya di bawah konsol.</p>
         <p><strong>SSH ditolak.</strong> Pastikan SSH server berjalan di kartu Pengaturan, port dan alamat IP HP benar, dan kunci publik perangkat penyambung sudah ditambahkan. Kunci privat tetap di perangkat penyambung, tidak ditempel ke panel.</p>
         <p><strong>Lupa password atau kehilangan autentikator 2FA.</strong> Tidak ada reset dari aplikasi. Dari Termux, hentikan KeiNode, hapus berkas akun, lalu nyalakan lagi untuk membuat akun baru. Data lain tidak terhapus:</p>
         <pre>cd ~/keinode
@@ -1046,6 +1247,18 @@ rm config/auth.json
   </aside>
 </main>
 
+<!-- Dialog kode QR link berbagi (v0.30.0): SVG diisi app.js dari /api/shares/<token>/qr -->
+<dialog id="qrDialog" class="guide-dialog" aria-labelledby="qrTitle">
+  <div class="guide-head">
+    <h3 id="qrTitle">Kode QR Link Berbagi</h3>
+    <button id="qrClose" class="btn small" type="button">Tutup</button>
+  </div>
+  <div class="guide-body">
+    <div id="qrDialogBox" class="qr-box"></div>
+    <p class="muted" id="qrDialogUrl"></p>
+    <p class="muted">Pindai dengan kamera HP lain untuk membuka halaman unduh. Kode QR memuat alamat persis seperti yang sedang kamu pakai membuka panel ini.</p>
+  </div>
+</dialog>
 <!-- Dialog panduan per fitur (v0.26.0): diisi app.js dari GUIDE_TOPICS -->
 <dialog id="guideDialog" class="guide-dialog" aria-labelledby="guideTitle">
   <div class="guide-head">
