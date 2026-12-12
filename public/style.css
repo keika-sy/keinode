@@ -239,7 +239,10 @@ pre:last-child{margin-bottom:0}
 .term-tab-close{min-width:44px;min-height:44px;background:none;border:0;border-left:2px solid var(--ink);color:inherit;font-family:inherit;font-weight:700;cursor:pointer}
 .term-tab-add{flex:0 0 auto;min-width:44px;min-height:44px;border:2px solid var(--ink);background:var(--yellow);color:#16130e;box-shadow:var(--sh-sm);font-family:inherit;font-weight:700;font-size:var(--fs-body);cursor:pointer}
 .term-tab-add:disabled{opacity:.45;cursor:default}
-#termScreens{display:flex;flex-direction:column}
+/* v0.27.0: pan-x/pan-y saja (tanpa pinch-zoom) — geser satu jari
+   tetap scroll scrollback, cubit dua jari diterima app.js sebagai
+   pointer event untuk mengubah ukuran font, bukan zoom halaman. */
+#termScreens{display:flex;flex-direction:column;touch-action:pan-x pan-y}
 .term-screen{background:#16130e;border:2px solid var(--ink);box-shadow:var(--sh-lg);height:68dvh;min-height:340px;padding:var(--sp-2);overflow:hidden}
 .term-screen.hidden{display:none}
 .term-wrap:fullscreen{background:var(--bg);padding:var(--sp-2);overflow:auto}

@@ -4,7 +4,7 @@
 
 **Mini-server pribadi untuk HP Android — ubah ponselmu jadi personal cloud kecil, langsung dari Termux.**
 
-[![Version](https://img.shields.io/badge/version-0.26.9-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
+[![Version](https://img.shields.io/badge/version-0.27.0-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
 [![License](https://img.shields.io/badge/license-MIT-FF90E8?style=for-the-badge&labelColor=17140f)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-built--in_only-339933?style=for-the-badge&labelColor=17140f&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-00C2A8?style=for-the-badge&labelColor=17140f)](package.json)
@@ -52,8 +52,17 @@ Server yang bisa menjalankan perintah, membaca berkas, dan membuka akses jaringa
 ## Changelog
 
 <details>
-<summary><b>Riwayat versi lengkap (v0.1.0 – v0.26.9)</b> — klik untuk membuka</summary>
+<summary><b>Riwayat versi lengkap (v0.1.0 – v0.27.0)</b> — klik untuk membuka</summary>
 
+
+### v0.27.0
+
+Cubit untuk zoom terminal (permintaan pemilik: "tambahkan bisa di cubit untuk mengecilkan dan membesarkan terminal"):
+
+- **Pinch dua jari di layar terminal** mengubah ukuran font xterm secara langsung selama gestur — rasio jarak jari terhadap font awal, dibulatkan ke langkah yang sama dengan tombol A−/A+ (rentang 10–20), diterapkan lewat `setTermFont` yang sama sehingga tersimpan di `localStorage`, berlaku untuk semua tab, dan di-fit ulang (resize terkirim ke shell). Penerapan di-throttle per frame animasi dan hanya saat ukuran bulat berubah. Seleksi teks yang mulai terbentuk dibuang saat cubit dimulai.
+- **Tidak mengganggu gestur lain** — `touch-action: pan-x pan-y` di `#termScreens` membuat browser tidak mengambil cubit sebagai zoom halaman sementara geser satu jari tetap menggulir scrollback; `touchmove` dua jari dan `gesturestart` dicegah untuk Safari lama. Listener di kontainer `#termScreens` sehingga tetap bekerja saat berganti tab dan di layar penuh.
+- **Desktop** — Ctrl + roda mouse (termasuk cubit trackpad) mengubah font terminal, bukan zoom halaman; delta diakumulasi supaya event trackpad yang banyak dan kecil tidak melompat terlalu jauh.
+- Bantuan terminal (panel di bawah kontrol + bagian Terminal di Bantuan) menyebut cubit dua jari. Smoke test: 574 pemeriksaan (573 sebelumnya + 1 penjaga pinch v0.27.0).
 
 ### v0.26.9
 
@@ -685,7 +694,7 @@ Skrip boot menunggu jaringan sebentar, mengambil wake-lock (bila `termux-wake-lo
 - **Tema** — tombol matahari/bulan di kanan atas header. Pilihan tema disimpan di browser (per perangkat), bukan di server.
 - **Panel Server** — contoh mendaftarkan server Node lain: nama `webku`, perintah `["node","server.js"]`. Centang **Autostart** (atau tombol toggle di kartu server) agar server itu ikut menyala setiap KeiNode dimulai.
 - **Aplikasi** — kartu katalog dengan status live: status diperiksa saat halaman dimuat (tombol **Muat Ulang Status** di header view untuk cek ulang). Aplikasi *dikelola KeiNode* (Server Berkas (Python)) punya tombol Start/Stop; aplikasi *hanya dipantau* (9Router) tidak dikendalikan dari sini; aplikasi yang dapat dipasang (Filebrowser, Syncthing, Nextcloud) dipasang dari kartunya.
-- **Terminal** — ketuk "Hubungkan", lalu ketuk layar terminal dan ketik langsung (di HP, ketukan membuka keyboard). Bar tombol di bawah layar terminal menyediakan Esc, Tab, Ctrl/Alt *sticky* (ketuk, lalu ketik hurufnya), panah, Home/End/PgUp/PgDn, dan simbol yang tidak ada di keyboard HP. Tombol A−/A+ mengatur ukuran font (tersimpan di browser), Salin menyalin teks terpilih, Tempel mengirim isi clipboard ke shell. Ukuran terminal menyesuaikan layar secara otomatis (termasuk saat HP dirotasi). Ketuk "Putuskan" untuk menutup shell.
+- **Terminal** — ketuk "Hubungkan", lalu ketuk layar terminal dan ketik langsung (di HP, ketukan membuka keyboard). Bar tombol di bawah layar terminal menyediakan Esc, Tab, Ctrl/Alt *sticky* (ketuk, lalu ketik hurufnya), panah, Home/End/PgUp/PgDn, dan simbol yang tidak ada di keyboard HP. Tombol A−/A+ mengatur ukuran font (tersimpan di browser) — atau cubit dua jari langsung di layar terminal untuk memperkecil/memperbesarnya. Salin menyalin teks terpilih, Tempel mengirim isi clipboard ke shell. Ukuran terminal menyesuaikan layar secara otomatis (termasuk saat HP dirotasi). Ketuk "Putuskan" untuk menutup shell.
 - **Tunnel** — buka halaman Tunnel dan baca kotak peringatannya. Quick Tunnel: tekan "Nyalakan Tunnel", URL publik tampil begitu status **Berjalan**. Hostname sendiri: simpan token konektor, simpan token API terbatas, muat + pilih tunnel, tambah rute hostname ke port situs/server, lalu tekan "Nyalakan Mode Token" dan gunakan **Tes Rute**. Reverse proxy lokal: tambah pemetaan hostname (mis. `blogku.local`) ke port tujuan, lalu nyalakan proxy (bawaan port 8090, loopback saja). Bila cloudflared belum terpasang, halaman ini menampilkan perintah pemasangannya.
 - **Log** — menu Lainnya / drawer membuka view Log: pilih sumber (Server / Tunnel / Insiden) dan jumlah baris, aktifkan muat ulang otomatis bila mau memantau, Unduh log untuk menyimpan baris yang tampil sebagai `.txt`, dan "Kosongkan log" (khusus log server) untuk mengosongkan `data/keinode.log`.
 - **Pengaturan** — menu Lainnya / drawer membuka view Pengaturan: ganti password (di bagian Akun), Mode LAN + info server, Ekspor Backup JSON, hapus riwayat grafik / semua catatan (zona berbahaya, selalu dengan konfirmasi), dan Keluar semua sesi (di bagian Sesi).
@@ -818,6 +827,7 @@ Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lal
 - [x] **v0.26.7** — Log + Terminal ringkas: ? sebaris tab Log, keybar terminal 3 baris berkelompok, aksi ikon, layar dapat ruang maksimal
 - [x] **v0.26.8** — tombol terminal satu rel geser menyamping (khusus + aksi), Hubungkan/Putuskan tetap terlihat, layar dapat ruang ekstra
 - [x] **v0.26.9** — mask fade rel terminal dihapus (noda putih), padding rel cukup untuk bayangan tombol
+- [x] **v0.27.0** — cubit dua jari di terminal mengubah ukuran font (jalur A−/A+, tersimpan, semua tab); Ctrl+roda mouse di desktop
 
 ### Berikutnya
 

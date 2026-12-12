@@ -3165,6 +3165,76 @@ function setTermFont(size) {
 $('termFontUp').onclick = () => setTermFont(termFontSize + 1);
 $('termFontDown').onclick = () => setTermFont(termFontSize - 1);
 
+// v0.27.0: cubit dua jari di layar terminal untuk memperkecil/
+// memperbesar font (permintaan pemilik) — jalur yang sama dengan
+// A−/A+ (rentang 10–20, tersimpan di localStorage, berlaku semua
+// tab), berubah langsung selama gestur. CSS touch-action:pan-x
+// pan-y di #termScreens membuat browser tidak mengambil cubit
+// sebagai zoom halaman, sementara geser satu jari tetap scroll
+// scrollback seperti biasa. Listener dipasang di kontainer
+// #termScreens (tetap ada saat tab berganti / layar penuh).
+(function initTermPinchZoom() {
+  const screens = $('termScreens');
+  if (!screens) return;
+  const pointers = new Map(); // pointerId -> {x, y} (sentuhan saja)
+  let pinch = null; // {startDist, startFont}
+  let rafPending = false;
+  let pendingFont = null;
+  const dist = () => {
+    const [a, b] = [...pointers.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  const applyPending = () => {
+    rafPending = false;
+    if (pendingFont !== null && pendingFont !== termFontSize) setTermFont(pendingFont);
+    pendingFont = null;
+  };
+  screens.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) {
+      pinch = { startDist: dist(), startFont: termFontSize };
+      // Cubit bukan seleksi teks: buang seleksi yang mungkin mulai
+      // terbentuk dari jari pertama.
+      const t = activeTermTab();
+      if (t && t.term && t.term.clearSelection) t.term.clearSelection();
+    }
+  });
+  screens.addEventListener('pointermove', (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!pinch || pointers.size !== 2 || pinch.startDist <= 0) return;
+    e.preventDefault();
+    const target = Math.max(10, Math.min(20, Math.round(pinch.startFont * (dist() / pinch.startDist))));
+    if (target === termFontSize && pendingFont === null) return;
+    pendingFont = target;
+    if (!rafPending) { rafPending = true; requestAnimationFrame(applyPending); }
+  }, { passive: false });
+  const endPointer = (e) => {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+  };
+  screens.addEventListener('pointerup', endPointer);
+  screens.addEventListener('pointercancel', endPointer);
+  // Safari lama: cegah zoom halaman dari cubit dua jari di terminal.
+  screens.addEventListener('touchmove', (e) => {
+    if (e.touches.length >= 2) e.preventDefault();
+  }, { passive: false });
+  screens.addEventListener('gesturestart', (e) => e.preventDefault());
+  // Desktop: Ctrl + roda mouse (termasuk cubit trackpad) mengubah
+  // font, bukan zoom halaman. Delta diakumulasi supaya trackpad
+  // yang mengirim banyak event kecil tidak melompat terlalu jauh.
+  let wheelAcc = 0;
+  screens.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    wheelAcc += -e.deltaY;
+    if (Math.abs(wheelAcc) < 40) return;
+    setTermFont(termFontSize + (wheelAcc > 0 ? 1 : -1));
+    wheelAcc = 0;
+  }, { passive: false });
+})();
+
 async function copyTextFallback(text) {
   const ta = document.createElement('textarea');
   ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
