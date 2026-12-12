@@ -15,12 +15,12 @@ Tanpa root, tanpa sewa server, tanpa dependensi.
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A518-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![lisensi](https://img.shields.io/badge/lisensi-MIT-blue?style=flat-square)](LICENSE)
 
-[Fitur](#fitur) · [Mulai Cepat](#mulai-cepat) · [Akses](#akses) ·
+[Demo](https://keika-sy.github.io/keinode/) · [Fitur](#fitur) · [Mulai Cepat](#mulai-cepat) · [Akses](#akses) ·
 [Keamanan](#keamanan) · [Dokumentasi](#dokumentasi)
 
 <img src="docs/assets/dashboard.png" alt="Dashboard KeiNode: status perangkat, jaringan, CPU, RAM, penyimpanan, dan baterai" width="340">
 
-<sub>Dashboard KeiNode, data demo ·
+<sub>Dashboard KeiNode, data demo · <a href="https://keika-sy.github.io/keinode/">coba demo langsung</a> ·
 <a href="docs/assets/dashboard-desktop.png">tampilan desktop</a></sub>
 
 </div>
