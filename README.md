@@ -4,7 +4,7 @@
 
 **Mini-server pribadi untuk HP Android — ubah ponselmu jadi personal cloud kecil, langsung dari Termux.**
 
-[![Version](https://img.shields.io/badge/version-0.27.2-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
+[![Version](https://img.shields.io/badge/version-0.27.3-FFC900?style=for-the-badge&labelColor=17140f)](https://github.com/keika-sy/keinode/releases)
 [![License](https://img.shields.io/badge/license-MIT-FF90E8?style=for-the-badge&labelColor=17140f)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-built--in_only-339933?style=for-the-badge&labelColor=17140f&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-00C2A8?style=for-the-badge&labelColor=17140f)](package.json)
@@ -52,8 +52,15 @@ Server yang bisa menjalankan perintah, membaca berkas, dan membuka akses jaringa
 ## Changelog
 
 <details>
-<summary><b>Riwayat versi lengkap (v0.1.0 – v0.27.2)</b> — klik untuk membuka</summary>
+<summary><b>Riwayat versi lengkap (v0.1.0 – v0.27.3)</b> — klik untuk membuka</summary>
 
+
+### v0.27.3
+
+Banner dan prompt terminal baru (permintaan pemilik):
+
+- **ASCII KEINODE hijau** — sambutan terminal kini banner ASCII sederhana 5 baris (lebar 33 kolom, muat di HP) berwarna hijau, plus satu baris redup info sesi (mode, satu shell per tab, tanpa batas waktu), menggantikan paragraf `[KeiNode] terminal tersambung ...`.
+- **Prompt `user@keinode ❯`** — hijau, tanpa folder kerja, di bash/zsh/sh (shell tetap `--norc`/`-f` bersih, prompt dari env tidak ditimpa rc user). Smoke test: 577 pemeriksaan (576 sebelumnya + 1 penjaga banner/prompt v0.27.3).
 
 ### v0.27.2
 
@@ -841,6 +848,7 @@ Smoke test menjalankan server sungguhan di port tes dengan folder sementara, lal
 - [x] **v0.26.7** — Log + Terminal ringkas: ? sebaris tab Log, keybar terminal 3 baris berkelompok, aksi ikon, layar dapat ruang maksimal
 - [x] **v0.26.8** — tombol terminal satu rel geser menyamping (khusus + aksi), Hubungkan/Putuskan tetap terlihat, layar dapat ruang ekstra
 - [x] **v0.26.9** — mask fade rel terminal dihapus (noda putih), padding rel cukup untuk bayangan tombol
+- [x] **v0.27.3** — banner ASCII KEINODE hijau + prompt `user@keinode ❯`
 - [x] **v0.27.2** — batas bawah font terminal 5 (cubit + A−/A+, rentang 5–20)
 - [x] **v0.27.1** — scroll satu jari tidak lagi mengubah font terminal (pointer basi dibersihkan, ambang aktivasi cubit, zoom roda mouse dihapus)
 - [x] **v0.27.0** — cubit dua jari di terminal mengubah ukuran font (jalur A−/A+, tersimpan, semua tab)
