@@ -6,6 +6,14 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.34.1
+
+Perintah `keinode` dari mana saja — installer memasang symlink ke `$PREFIX/bin`:
+
+- **Symlink `$PREFIX/bin/keinode`** — di Termux (`$PREFIX` terisi dan `$PREFIX/bin` ada), `install.sh` membuat symlink `$PREFIX/bin/keinode` -> CLI project, jadi `keinode start`, `keinode status`, `keinode logs`, dan `keinode stop` jalan dari folder mana pun tanpa `cd ~/keinode` dulu. Idempoten: dijalankan ulang melaporkan sudah terpasang, symlink lama yang menunjuk folder project lain diperbarui, dan berkas biasa yang sudah ada di sana **tidak pernah ditimpa** (installer memperingatkan; hapus sendiri bila memang bukan berkas penting, lalu jalankan lagi). Di luar Termux tidak ada yang dipasang. Melepas perintahnya cukup `rm $PREFIX/bin/keinode`.
+- **Resolusi symlink di CLI** — `keinode`, `start.sh`, dan `install.sh` mengikuti rantai symlink secara portabel (loop `readlink` satu langkah, tanpa `readlink -f`) untuk menemukan folder project, termasuk symlink relatif dan panggilan lewat PATH; pidfile/log tetap di `data/` folder project, bukan di `$PREFIX/bin`.
+- Smoke test: 687 pemeriksaan (684 sebelumnya + v0.34.1: installer membuat symlink di PREFIX sementara + idempoten + berkas asing tidak ditimpa, dan CLI lewat symlink dari cwd lain start/status/stop di port tes; penjaga versi dinaikkan ke 0.34.1).
+
 ## v0.34.0
 
 Perbaikan audit frontend + panduan + demo + docs temuan 10–14, 36–42, 52–54, ditutup temuan 43 (symlink Berkas) + 51 (infra tes) — seluruh 54 temuan audit selesai:

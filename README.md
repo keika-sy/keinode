@@ -11,7 +11,7 @@
 Panel self-hosted yang berjalan di Termux, dibuka dari browser.
 Tanpa root, tanpa sewa server, tanpa dependensi.
 
-[![versi](https://img.shields.io/badge/versi-0.34.0-FFC900?style=flat-square)](CHANGELOG.md)
+[![versi](https://img.shields.io/badge/versi-0.34.1-FFC900?style=flat-square)](CHANGELOG.md)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A513-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![lisensi](https://img.shields.io/badge/lisensi-MIT-blue?style=flat-square)](LICENSE)
 
@@ -73,16 +73,20 @@ bisa memakai Node lebih baru, itu pilihan yang lebih aman.
 pkg install -y git nodejs
 git clone https://github.com/keika-sy/keinode.git keinode
 cd keinode && chmod +x install.sh start.sh keinode
-./install.sh && ./keinode start
+./install.sh && keinode start
 ```
+
+`install.sh` memasang symlink `$PREFIX/bin/keinode`, jadi perintah
+`keinode` jalan dari folder mana pun — tidak perlu `cd ~/keinode` dulu.
+Melepasnya cukup `rm $PREFIX/bin/keinode`.
 
 Buka `http://127.0.0.1:8080` di browser HP, lalu buat akun pertamamu.
 Buat akun itu **sebelum** menyalakan Mode LAN atau tunnel.
 
 ```bash
-./keinode status   # pastikan hidup
-./keinode logs     # log server
-./keinode stop     # berhenti
+keinode status   # pastikan hidup
+keinode logs     # log server
+keinode stop     # berhenti
 ```
 
 Autostart setelah reboot dan opsi lainnya:
@@ -119,7 +123,7 @@ dari pengelola berkas. Model lengkapnya: [docs/keamanan.md](docs/keamanan.md)
 
 ---
 
-<sub>KeiNode v0.34.0 · 684 pemeriksaan smoke test lolos · rilis publik. Filebrowser sudah terbukti di perangkat nyata;
+<sub>KeiNode v0.34.1 · 687 pemeriksaan smoke test lolos · rilis publik. Filebrowser sudah terbukti di perangkat nyata;
 Syncthing dan Nextcloud belum dibuktikan ujung-ke-ujung.</sub>
 
 ## Pengembangan
@@ -128,7 +132,7 @@ Syncthing dan Nextcloud belum dibuktikan ujung-ke-ujung.</sub>
 npm test
 ```
 
-684 pemeriksaan smoke test, semuanya harus lolos.
+687 pemeriksaan smoke test, semuanya harus lolos.
 
 ## Kontribusi
 

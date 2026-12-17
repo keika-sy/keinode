@@ -1,7 +1,24 @@
 #!/usr/bin/env bash
 # Installer KeiNode untuk Termux — di luar Termux cuma memberi panduan, tidak memaksa.
 set -e
-cd "$(dirname "$0")"
+# Temukan folder project walau dipanggil lewat symlink $PREFIX/bin/keinode
+# (v0.34.1): ikuti rantai symlink manual — readlink satu langkah itu
+# portabel, readlink -f tidak dijamin ada di semua coreutils.
+_keinode_self="$0"
+case "$_keinode_self" in
+  */*) ;;
+  *) _keinode_found="$(command -v "$_keinode_self" 2>/dev/null || true)"
+     [ -n "$_keinode_found" ] && _keinode_self="$_keinode_found" ;;
+esac
+while [ -L "$_keinode_self" ]; do
+  _keinode_dir="$(cd "$(dirname "$_keinode_self")" && pwd)"
+  _keinode_target="$(readlink "$_keinode_self")"
+  case "$_keinode_target" in
+    /*) _keinode_self="$_keinode_target" ;;
+    *) _keinode_self="$_keinode_dir/$_keinode_target" ;;
+  esac
+done
+cd "$(dirname "$_keinode_self")"
 
 # Penjaga versi Node (v0.31.1): KeiNode mendukung Node >= 13 (HP lama
 # pemilik mentok di Node v13.0.0, kode server di-backport ke sana).
@@ -50,6 +67,38 @@ echo "[ok] Node: $(node -v)"
 mkdir -p config data
 chmod +x start.sh keinode boot/keinode-boot.sh || true
 
+# --- Perintah `keinode` dari mana saja (v0.34.1) ---
+# Di Termux, $PREFIX/bin ada di PATH: symlink ke CLI project membuat
+# `keinode start` jalan dari folder mana pun, tanpa cd ~/keinode dulu.
+# Idempoten; berkas biasa milik orang lain tidak pernah ditimpa.
+BIN_INSTALLED=0
+if [ -n "${PREFIX:-}" ] && [ -d "$PREFIX/bin" ]; then
+  BIN_LINK="$PREFIX/bin/keinode"
+  BIN_TARGET="$PWD/keinode"
+  if [ -L "$BIN_LINK" ]; then
+    BIN_OLD="$(readlink "$BIN_LINK")"
+    if [ "$BIN_OLD" = "$BIN_TARGET" ]; then
+      BIN_INSTALLED=1
+      echo "[ok] Perintah keinode sudah terpasang: $BIN_LINK -> $BIN_TARGET"
+    elif ln -sfn "$BIN_TARGET" "$BIN_LINK" 2>/dev/null; then
+      BIN_INSTALLED=1
+      echo "[ok] Perintah keinode diperbarui: $BIN_LINK -> $BIN_TARGET (sebelumnya: $BIN_OLD)"
+    else
+      echo "[!] Gagal memperbarui symlink $BIN_LINK — pakai ./keinode dari folder ini."
+    fi
+  elif [ -e "$BIN_LINK" ]; then
+    echo "[!] $BIN_LINK sudah ada dan bukan symlink — tidak ditimpa."
+    echo "    Bila itu bukan berkas penting, hapus sendiri (rm $BIN_LINK) lalu jalankan lagi ./install.sh"
+  elif ln -s "$BIN_TARGET" "$BIN_LINK" 2>/dev/null; then
+    BIN_INSTALLED=1
+    echo "[ok] Perintah keinode terpasang: $BIN_LINK -> $BIN_TARGET"
+  else
+    echo "[!] Gagal membuat symlink $BIN_LINK — pakai ./keinode dari folder ini."
+  fi
+elif [ -n "${PREFIX:-}" ]; then
+  echo "[info] $PREFIX/bin tidak ditemukan — perintah keinode tidak dipasang; pakai ./keinode dari folder ini."
+fi
+
 # --- Termux:Boot (autostart KeiNode setelah HP reboot) ---
 # Hanya dikopi bila folder boot memang ada, atau app Termux:Boot terdeteksi.
 # Tidak pernah menghapus apa pun; bila tidak ada, cukup cetak petunjuknya.
@@ -70,6 +119,12 @@ else
   echo "       lalu jalankan:  mkdir -p ~/.termux/boot && cp boot/keinode-boot.sh ~/.termux/boot/ && chmod +x ~/.termux/boot/keinode-boot.sh"
 fi
 echo ""
-echo "Selesai. Jalankan:  ./start.sh   (atau: ./keinode start)"
+if [ "$BIN_INSTALLED" = "1" ]; then
+  echo "Selesai. Jalankan dari mana saja:  keinode start   (atau ./start.sh untuk foreground)"
+  echo "Perintah lain: keinode status | keinode logs | keinode stop"
+  echo "Mau melepas perintahnya:  rm $PREFIX/bin/keinode"
+else
+  echo "Selesai. Jalankan:  ./start.sh   (atau: ./keinode start)"
+fi
 echo "Lalu buka URL yang ditampilkan dan buat akun pertama (setup)."
 echo "Password TIDAK punya default — yang kamu buat saat setup itulah satu-satunya."

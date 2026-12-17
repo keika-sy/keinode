@@ -1,7 +1,24 @@
 #!/usr/bin/env bash
 # CLI KeiNode: start (background + pidfile) | stop | status | logs
 set -e
-cd "$(dirname "$0")"
+# Temukan folder project walau dipanggil lewat symlink $PREFIX/bin/keinode
+# (v0.34.1): ikuti rantai symlink manual — readlink satu langkah itu
+# portabel, readlink -f tidak dijamin ada di semua coreutils.
+_keinode_self="$0"
+case "$_keinode_self" in
+  */*) ;;
+  *) _keinode_found="$(command -v "$_keinode_self" 2>/dev/null || true)"
+     [ -n "$_keinode_found" ] && _keinode_self="$_keinode_found" ;;
+esac
+while [ -L "$_keinode_self" ]; do
+  _keinode_dir="$(cd "$(dirname "$_keinode_self")" && pwd)"
+  _keinode_target="$(readlink "$_keinode_self")"
+  case "$_keinode_target" in
+    /*) _keinode_self="$_keinode_target" ;;
+    *) _keinode_self="$_keinode_dir/$_keinode_target" ;;
+  esac
+done
+cd "$(dirname "$_keinode_self")"
 mkdir -p data
 PIDFILE="data/keinode.pid"
 LOGFILE="data/keinode.log"

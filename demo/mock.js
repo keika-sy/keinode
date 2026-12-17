@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.34.0';
+  var VERSION = '0.34.1';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -127,6 +127,7 @@
     return { pluginsDir: 'data/plugins', permissions: ['card', 'menu', 'route', 'log', 'notify'], plugins: demoPlugins };
   }
   var changelog = [
+    { version: '0.34.1', title: 'Perintah keinode dari mana saja', notes: ['Installer Termux memasang symlink $PREFIX/bin/keinode ke CLI project, jadi keinode start/status/logs/stop jalan dari folder mana pun tanpa cd ~/keinode dulu; berkas lain di sana tidak ditimpa, melepasnya cukup rm $PREFIX/bin/keinode.'] },
     { version: '0.34.0', title: 'Perbaikan audit frontend, panduan, demo, dan docs', notes: ['Sesi kedaluwarsa kembali ke layar masuk, panduan Telegram/Cloudflare/plugin/token dilengkapi contoh konkret, Termux:API dan username admin katalog dijelaskan, salin yang gagal dinyatakan jujur, jebakan fokus sheet/drawer/galeri, font terbenam lokal tanpa CDN, demo diselaraskan bentuk API-nya (pencarian isi, jadwal, kesehatan, proxy, katalog), dan symlink Berkas dioperasikan sebagai tautan (bukan targetnya) dengan akar jail/config terlindungi dari ganti nama.'] },
     { version: '0.33.0', title: 'Perbaikan audit backend', notes: ['Temuan audit 15–35 dan backend 44–50 diperbaiki: cookie __Host- lewat Tunnel HTTPS, klasifikasi SQL per mesin, batas masuk global per pengguna, port WebDAV kustom terlarang dinamis, restore berstaging + rollback, SHA256 installer dipin, laporan backup yang dilewati, dan banyak pengerasan lain — batas jujurnya (LAN HTTP, DNS rebinding clone, probe generik) tertulis di catatan versi lengkap.'] },
     { version: '0.32.0', title: 'Perbaikan audit keamanan backend', notes: ['Sembilan temuan audit kritis/tinggi diperbaiki: plafon gunzip TAR.GZ di Node 13, SSRF webhook IPv6 mapped heksa, cek ulang sesi terminal + bunuh pohon shell, dotfile Hosting ditolak, fetch/pull Git hanya remote https publik tanpa perintah dari config repo, restore backup dengan pratinjau + password pemilik ulang, kunci SSH beropsi terkelola benar, dan race dump/query database ditutup.'] },

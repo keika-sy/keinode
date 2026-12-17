@@ -1186,10 +1186,11 @@
         <p><strong>Query SQL ditolak.</strong> Mode hanya-baca hanya menerima SELECT/PRAGMA/EXPLAIN satu pernyataan; INSERT/UPDATE/DELETE/DROP butuh sakelar tulis dibuka + konfirmasi. MariaDB/PostgreSQL harus berjalan dan nama database-nya dipilih; SQLite butuh lokasi berkas .db yang benar. Error dari mesin database ditampilkan apa adanya di bawah konsol.</p>
         <p><strong>SSH ditolak (Permission denied).</strong> Artinya password SSH belum dibuat atau salah ketik: jalankan <code>passwd</code> di Termux HP ini untuk membuat/mengganti password-nya (huruf tidak kelihatan saat diketik, itu normal), lalu sambung ulang. Periksa juga nama pengguna adalah hasil <code>whoami</code> di Termux (seperti <code>u0_a146</code>, tampil juga di kartu SSH Server), SSH server berjalan, port 8022 dan alamat IP HP benar, dan kedua perangkat di WiFi yang sama. Bila memakai kunci, kunci publik perangkat penyambung harus sudah ditambahkan; kunci privat tetap di perangkat penyambung, tidak ditempel ke panel. Peringatan <em>post-quantum key exchange</em> di OpenSSH versi lama tidak berbahaya dan bukan error — abaikan saja.</p>
         <p><strong>Lupa password atau kehilangan autentikator 2FA.</strong> Tidak ada reset dari aplikasi. Dari Termux, hentikan KeiNode, hapus berkas akun, lalu nyalakan lagi untuk membuat akun baru. Data lain tidak terhapus:</p>
-        <pre>cd ~/keinode
-./keinode stop
+        <pre>keinode stop
+cd ~/keinode
 rm config/auth.json
-./keinode start</pre>
+keinode start</pre>
+        <p>Perintah <code>keinode</code> dipasang installer sebagai symlink <code>$PREFIX/bin/keinode</code>, jadi jalan dari folder mana pun; melepasnya cukup <code>rm $PREFIX/bin/keinode</code>. Bila perintahnya tidak ditemukan, jalankan <code>./install.sh</code> sekali dari folder project, atau pakai <code>./keinode</code> dari folder itu.</p>
       </div>
     </details>
 

@@ -19,16 +19,22 @@ chmod +x install.sh start.sh keinode
 
 Lalu buka `http://127.0.0.1:8080` di browser HP dan buat akun pertama (nama pengguna dan password minimal 8 karakter — tidak ada akun atau password bawaan).
 
-Menjalankan di latar belakang:
+`install.sh` juga memasang symlink `$PREFIX/bin/keinode` ke CLI project, jadi perintah `keinode` tersedia dari folder mana pun di Termux — tidak perlu `cd ~/keinode` dulu. Pemasangan ulang aman (idempoten); berkas biasa yang sudah ada di `$PREFIX/bin/keinode` tidak pernah ditimpa, installer akan memperingatkan. Melepas perintahnya cukup:
 
 ```bash
-./keinode start    # latar belakang
-./keinode status
-./keinode logs
-./keinode stop
+rm $PREFIX/bin/keinode
 ```
 
-**Catatan:** Sesudah `./keinode start`, pastikan server benar-benar hidup dengan `./keinode status`, dan pakai `./keinode logs` untuk melihat log server tanpa membuka halaman KeiNode.
+Menjalankan di latar belakang, dari folder mana pun:
+
+```bash
+keinode start    # latar belakang
+keinode status
+keinode logs
+keinode stop
+```
+
+**Catatan:** Sesudah `keinode start`, pastikan server benar-benar hidup dengan `keinode status`, dan pakai `keinode logs` untuk melihat log server tanpa membuka halaman KeiNode. Dari folder project, `./keinode ...` tetap bisa dipakai seperti sebelumnya.
 
 ## Autostart setelah Reboot (Termux:Boot)
 
