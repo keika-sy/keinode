@@ -11,11 +11,15 @@
 <meta name="theme-color" id="themeColor" content="#FFC900">
 <script>
   // Terapkan tema SEBELUM paint pertama supaya tidak ada kedipan terang->gelap.
-  try { document.documentElement.dataset.theme = localStorage.getItem('keinode-theme') || 'light'; } catch (e) { document.documentElement.dataset.theme = 'light'; }
+  // Pilihan tersimpan menang; belum pernah memilih -> ikuti tema sistem.
+  try {
+    var savedTheme = localStorage.getItem('keinode-theme');
+    document.documentElement.dataset.theme = savedTheme === 'dark' || savedTheme === 'light'
+      ? savedTheme
+      : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  } catch (e) { document.documentElement.dataset.theme = 'light'; }
   if (document.documentElement.dataset.theme === 'dark') document.getElementById('themeColor').content = '#17140f';
 </script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;900&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="vendor/xterm.min.css">
 </head>
@@ -42,7 +46,7 @@
   <label>Password <input id="authPass" type="password" autocomplete="current-password"></label>
   <label id="authTotpRow" class="hidden">Kode verifikasi (6 digit) <input id="authTotp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Contoh: 123456"></label>
   <button id="authBtn" class="btn yellow">Masuk</button>
-  <p id="authError" class="error"></p>
+  <p id="authError" class="error" role="alert"></p>
 </section>
 
 <!-- App -->
@@ -51,7 +55,7 @@
   <section id="tab-dashboard" class="tabpage">
     <div class="view-head" data-view-head="dashboard">
       <div class="view-head-icon"><i data-fa="gauge-high" class="ic"></i></div>
-      <div class="view-head-text"><h2 class="view-title">Dashboard</h2><p class="view-desc">Status perangkat dan aksi cepat.</p></div>
+      <div class="view-head-text"><h2 class="view-title">Dashboard</h2><p class="view-desc">Status perangkat, riwayat, speed test, dan aksi cepat.</p></div>
     </div>
     <div id="statusCards" class="grid"></div>
     <div class="card">
@@ -115,7 +119,7 @@
         <button id="wlUnlock" class="btn small"><i data-fa="lock-open" class="ic ic-inline"></i> Lepas</button>
         <span id="wlState" class="muted">Memuat…</span>
       </div>
-      <p class="muted">Menahan Android menidurkan Termux; butuh aplikasi Termux:API. Status Wake Lock berdasarkan aksi terakhir karena Android tidak menyediakan status sebenarnya.</p>
+      <p class="muted">Menahan Android menidurkan Termux; butuh aplikasi Termux:API (sumber sama dengan Termux) + <code>pkg install termux-api</code>. Status Wake Lock berdasarkan aksi terakhir karena Android tidak menyediakan status sebenarnya.</p>
       <h4>Mode LAN <button type="button" class="btn small guide-btn" data-guide="mode-lan" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h4>
       <div class="row">
         <button id="lanToggle" class="btn small">Mode LAN: Memuat…</button>
@@ -141,7 +145,7 @@
   <section id="tab-terminal" class="tabpage hidden">
     <div class="view-head" data-view-head="terminal">
       <div class="view-head-icon"><i data-fa="terminal" class="ic"></i></div>
-      <div class="view-head-text"><h2 class="view-title">Terminal</h2><p class="view-desc">Shell Termux langsung di browser.</p></div>
+      <div class="view-head-text"><h2 class="view-title">Terminal</h2><p class="view-desc">Shell Termux multi-tab langsung di browser.</p></div>
     </div>
     <div class="card term-card">
       <div id="termWrap" class="term-wrap">
@@ -199,7 +203,7 @@
   <section id="tab-files" class="tabpage hidden">
     <div class="view-head" data-view-head="files">
       <div class="view-head-icon"><i data-fa="folder" class="ic"></i></div>
-      <div class="view-head-text"><h2 class="view-title">Berkas</h2><p class="view-desc">Kelola berkas, galeri, dan link berbagi.</p></div>
+      <div class="view-head-text"><h2 class="view-title">Berkas</h2><p class="view-desc">Berkas, editor, galeri, tong sampah, dan link berbagi.</p></div>
     </div>
     <div class="card">
       <h3><i data-fa="folder" class="ic ic-inline"></i> Pengelola Berkas <button type="button" class="btn small guide-btn" data-guide="berkas" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
@@ -208,13 +212,13 @@
         <button id="mkdirBtn" class="btn small"><i data-fa="folder-plus" class="ic ic-inline"></i> Folder Baru</button>
         <button id="newFileBtn" class="btn small"><i data-fa="plus" class="ic ic-inline"></i> Berkas Baru</button>
         <button id="zipCurrentBtn" class="btn small"><i data-fa="file-zipper" class="ic ic-inline"></i> ZIP folder ini</button>
-        <label class="btn small yellow upload-label" id="uploadLabel"><i data-fa="upload" class="ic ic-inline"></i> Unggah <input id="uploadInput" type="file" multiple hidden></label>
+        <label class="btn small yellow upload-label" id="uploadLabel" tabindex="0" role="button" aria-label="Unggah berkas"><i data-fa="upload" class="ic ic-inline"></i> Unggah <input id="uploadInput" type="file" multiple hidden aria-label="Pilih berkas untuk diunggah"></label>
       </div>
       <div id="uploadList"></div>
       <div class="row">
         <button id="searchModeName" class="btn small active" aria-pressed="true">Nama</button>
         <button id="searchModeContent" class="btn small" aria-pressed="false">Isi</button>
-        <input id="searchInput" class="flex-input" placeholder="Cari berkas atau folder…" autocomplete="off">
+        <input id="searchInput" class="flex-input" placeholder="Cari berkas atau folder…" autocomplete="off" aria-label="Kata kunci pencarian berkas">
         <button id="searchBtn" class="btn small yellow"><i data-fa="magnifying-glass" class="ic ic-inline"></i> Cari</button>
         <button id="searchClear" class="btn small hidden"><i data-fa="xmark" class="ic ic-inline"></i> Bersihkan pencarian</button>
       </div>
@@ -222,7 +226,7 @@
       <div class="row">
         <button id="viewListBtn" class="btn small active"><i data-fa="list-ul" class="ic ic-inline"></i> Daftar</button>
         <button id="viewGalleryBtn" class="btn small"><i data-fa="image" class="ic ic-inline"></i> Galeri</button>
-        <span class="muted">Foto dari DCIM/Camera, Pictures, dan Screenshots.</span>
+        <span class="muted">Foto dari DCIM/Camera, Pictures, dan Screenshots. Kosong? Jalankan <code>termux-setup-storage</code> sekali di Termux.</span>
         <button type="button" class="btn small guide-btn" data-guide="galeri" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button>
       </div>
       <div id="fileList"></div>
@@ -328,7 +332,7 @@
         </div>
         <div id="shareResult" class="hidden">
           <div class="row">
-            <input id="shareUrl" class="flex-input" readonly>
+            <input id="shareUrl" class="flex-input" readonly aria-label="Alamat link berbagi">
             <button id="shareCopy" class="btn small"><i data-fa="copy" class="ic ic-inline"></i> Salin</button>
             <button id="shareQrBtn" class="btn small">Kode QR</button>
           </div>
@@ -352,7 +356,7 @@
   <section id="tab-processes" class="tabpage hidden">
     <div class="view-head" data-view-head="processes">
       <div class="view-head-icon"><i data-fa="server" class="ic"></i></div>
-      <div class="view-head-text"><h2 class="view-title">Panel Server</h2><p class="view-desc">Kelola server, konsol, backup, jadwal.</p></div>
+      <div class="view-head-text"><h2 class="view-title">Panel Server</h2><p class="view-desc">Server, konsol, jadwal, dan backup per server.</p></div>
     </div>
     <div class="card intro-card">
       <p class="muted">Pantau CPU/RAM, buka konsol, dan buat backup tiap server. <strong>Batas RAM bersifat lunak:</strong> KeiNode memantau dan bereaksi, bukan membatasi secara paksa.</p>
@@ -464,7 +468,7 @@
       </div>
       <pre id="logText"></pre>
       <div class="row console-row">
-        <input id="consoleInput" placeholder="Ketik perintah, lalu tekan Enter…" autocomplete="off">
+        <input id="consoleInput" placeholder="Ketik perintah, lalu tekan Enter…" autocomplete="off" aria-label="Perintah untuk server">
         <button id="consoleSend" class="btn small yellow"><i data-fa="terminal" class="ic ic-inline"></i> Kirim</button>
       </div>
       <div class="row">
@@ -487,7 +491,7 @@
   <section id="tab-tunnel" class="tabpage hidden">
     <div class="view-head" data-view-head="tunnel">
       <div class="view-head-icon"><i data-fa="wifi" class="ic"></i></div>
-      <div class="view-head-text"><h2 class="view-title">Tunnel</h2><p class="view-desc">Akses publik lewat Cloudflare.</p></div>
+      <div class="view-head-text"><h2 class="view-title">Tunnel</h2><p class="view-desc">Tunnel Cloudflare, rute hostname, dan reverse proxy lokal.</p></div>
     </div>
     <div class="warnbox">
       <strong><i data-fa="triangle-exclamation" class="ic ic-inline"></i> PERINGATAN — TUNNEL MEMBUKA AKSES DARI INTERNET</strong>
@@ -587,7 +591,7 @@
   <section id="tab-apps" class="tabpage hidden">
     <div class="view-head" data-view-head="apps">
       <div class="view-head-icon"><i data-fa="table-cells-large" class="ic"></i></div>
-      <div class="view-head-text"><h2 class="view-title">Aplikasi</h2><p class="view-desc">Pasang dan kelola aplikasi server.</p></div>
+      <div class="view-head-text"><h2 class="view-title">Aplikasi</h2><p class="view-desc">Katalog aplikasi, runtime, dan database.</p></div>
       <div class="view-head-action"><button id="appsRefresh" class="btn small"><i data-fa="rotate-right" class="ic ic-inline"></i> Muat Ulang Status</button></div>
     </div>
     <div class="card">
@@ -629,7 +633,7 @@
   <section id="tab-hosting" class="tabpage hidden">
     <div class="view-head" data-view-head="hosting">
       <div class="view-head-icon"><i data-fa="globe" class="ic"></i></div>
-      <div class="view-head-text"><h2 class="view-title">Hosting</h2><p class="view-desc">Situs statis dengan port sendiri.</p></div>
+      <div class="view-head-text"><h2 class="view-title">Hosting</h2><p class="view-desc">Situs statis dengan port dan cek kesehatan sendiri.</p></div>
     </div>
     <div class="card">
       <h3><i data-fa="plus" class="ic ic-inline"></i> Situs Baru <button type="button" class="btn small guide-btn" data-guide="hosting" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
@@ -641,6 +645,7 @@
       </label>
       <label>Port (opsional) <input id="sitePort" type="number" min="1024" max="65535" step="1" placeholder="Kosongkan untuk otomatis" inputmode="numeric" autocomplete="off"></label>
       <p class="muted">Folder harus berisi <code>index.html</code>. Kosongkan Port untuk memilih otomatis (8100–8199). Sesudah dibuat, ketuk Start pada kartunya; aktifkan Autostart agar situs menyala lagi bersama KeiNode.</p>
+      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Situs dilayani <strong>tanpa login</strong>: semua berkas biasa di folder itu bisa dibuka siapa pun yang dapat menjangkau port-nya. Berkas/folder diawali titik seperti <code>.env</code> dan <code>.git/config</code> <strong>tidak disajikan</strong> (404, kecuali <code>.well-known</code> untuk verifikasi domain) — tetapi jangan jadikan itu alasan menyimpan secret di folder situs; pindahkan secret keluar folder yang di-hosting.</p>
       <button id="siteAdd" class="btn yellow"><i data-fa="plus" class="ic ic-inline"></i> Buat Situs</button>
     </div>
     <div id="siteList" class="grid"></div>
@@ -650,7 +655,7 @@
   <section id="tab-log" class="tabpage hidden">
     <div class="view-head" data-view-head="log">
       <div class="view-head-icon"><i data-fa="file-lines" class="ic"></i></div>
-      <div class="view-head-text"><h2 class="view-title">Log</h2><p class="view-desc">Log server, tunnel, insiden.</p></div>
+      <div class="view-head-text"><h2 class="view-title">Log</h2><p class="view-desc">Log server, tunnel, dan insiden.</p></div>
     </div>
     <div class="card log-card">
       <div class="log-toolbar">
@@ -686,7 +691,7 @@
   <section id="tab-settings" class="tabpage hidden">
     <div class="view-head" data-view-head="settings">
       <div class="view-head-icon"><i data-fa="gear" class="ic"></i></div>
-      <div class="view-head-text"><h2 class="view-title">Pengaturan</h2><p class="view-desc">Akun, data, backup, sesi.</p></div>
+      <div class="view-head-text"><h2 class="view-title">Pengaturan</h2><p class="view-desc">Akun, pengguna, token, backup, dan sesi.</p></div>
     </div>
     <div class="card">
       <h3><i data-fa="user" class="ic ic-inline"></i> Akun <button type="button" class="btn small guide-btn" data-guide="akun" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
@@ -762,7 +767,7 @@
         <button id="notifyToggle" class="btn small" disabled>Notifikasi: Memuat…</button>
         <span id="notifyState" class="muted">Memuat…</span>
       </div>
-      <p class="muted">Butuh Termux:API dan izin notifikasinya diberikan. Detailnya di Panduan.</p>
+      <p class="muted">Butuh aplikasi Termux:API dari sumber yang sama dengan Termux, <code>pkg install termux-api</code>, dan izin notifikasinya diberikan. Detailnya di Panduan.</p>
       <h4>Rotasi Log <button type="button" class="btn small guide-btn" data-guide="rotasi-log" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h4>
       <label>Batas ukuran berkas log
         <select id="logMaxSel">
@@ -823,7 +828,7 @@
     </div>
     <div class="card">
       <h3><i data-fa="bolt" class="ic ic-inline"></i> Peringatan Telegram <button type="button" class="btn small guide-btn" data-guide="telegram" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
-      <p class="muted">Kirim peringatan ke chat Telegram lewat bot buatanmu sendiri (BotFather). Token bot dan chat ID tersimpan terproteksi dan tidak pernah ditampilkan lagi — kolom kosong berarti memakai yang tersimpan.</p>
+      <p class="muted">Kirim peringatan ke chat Telegram lewat bot buatanmu sendiri (@BotFather, /newbot). Chat ID pribadi dari @userinfobot; grup berawalan -100. Detailnya di Panduan. Token bot dan chat ID tersimpan terproteksi dan tidak pernah ditampilkan lagi — kolom kosong berarti memakai yang tersimpan.</p>
       <label>Token bot Telegram <input id="telegramBotToken" type="password" placeholder="Kosongkan untuk memakai token tersimpan" autocomplete="off"></label>
       <label>Chat ID Telegram <input id="telegramChatId" placeholder="Kosongkan untuk memakai chat ID tersimpan" autocomplete="off"></label>
       <label class="checkrow"><input type="checkbox" id="telegramEnabled"> Aktifkan peringatan Telegram</label>
@@ -863,7 +868,7 @@
       </div>
       <label>Port SSH <input id="sshPortInput" type="number" min="1024" max="65535" inputmode="numeric"></label>
       <button id="sshPortBtn" class="btn small">Simpan Port</button>
-      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> SSH server mendengarkan semua antarmuka: perangkat lain di jaringan yang sama dapat mencoba masuk. Gunakan autentikasi kunci, jangan bagikan kunci privat, dan matikan bila tidak dipakai.</p>
+      <div class="warnbox"><strong><i data-fa="triangle-exclamation" class="ic ic-inline"></i> SSH mendengarkan SEMUA antarmuka jaringan</strong><p id="sshBindWarning">sshd menerima sambungan dari alamat mana pun yang dapat menjangkau HP ini (0.0.0.0/::), bukan hanya WiFi rumah: perangkat lain di jaringan yang sama dapat mencoba masuk dengan password/kunci. Gunakan password kuat atau autentikasi kunci, jangan bagikan kunci privat, dan matikan SSH bila tidak dipakai.</p></div>
       <h4>Kunci Publik yang Diizinkan</h4>
       <div id="sshKeyList"><p class="muted">Memuat…</p></div>
       <label>Tambah kunci publik <input id="sshKeyInput" placeholder="Contoh: ssh-ed25519 AAAA… nama-perangkat" autocomplete="off"></label>
@@ -912,7 +917,7 @@
       <div class="row">
         <a id="diagnosticsBtn" class="btn small" href="/api/diagnostics/download"><i data-fa="download" class="ic ic-inline"></i> Unduh Diagnostik</a>
       </div>
-      <p class="muted">Periksa Pembaruan bertanya ke GitHub Releases; repositori KeiNode bersifat privat, jadi hasil jujurnya mungkin “tidak dapat diperiksa” — itu bukan berarti sudah versi terbaru. Tidak ada pemasangan otomatis.</p>
+      <p class="muted">Periksa Pembaruan bertanya ke GitHub Releases repositori publik KeiNode, tanpa token. Bila pemeriksaan gagal (internet mati/GitHub membatasi/belum ada rilis), hasilnya “tidak dapat diperiksa” — itu bukan berarti sudah versi terbaru. Tidak ada pemasangan otomatis.</p>
       <p class="muted">Unduh Diagnostik membuat bundel ZIP berisi ringkasan status, layanan, kesehatan, insiden, dan log terakhir untuk dibagikan saat ada masalah. Password, token, dan secret disensor otomatis; tetap periksa isinya sebelum membagikan.</p>
       <h4>Catatan Versi</h4>
       <div id="changelogList"><p class="muted">Memuat…</p></div>
@@ -924,10 +929,23 @@
       </div>
       <p class="muted">Berisi daftar server, jadwal, catatan, pengaturan, dan ringkasan riwayat. Password tidak termasuk.</p>
       <h4>Backup Lengkap dan Pemulihan (ZIP)</h4>
-      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Berisi <strong>seluruh pengaturan dan data, termasuk hash password pemilik dan pengguna terbatas, secret 2FA, token tunnel/API Cloudflare, hash token API, secret webhook, token bot Telegram, dan hash password WebDAV</strong>. Simpan di tempat pribadi. Pemulihan mengganti data saat ini; KeiNode harus dijalankan ulang.</p>
+      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Berisi <strong>seluruh pengaturan dan data, termasuk hash password pemilik dan pengguna terbatas, secret 2FA, token tunnel/API Cloudflare, hash token API, secret webhook, token bot Telegram, dan hash password WebDAV</strong>. Anggap berkas ini <strong>setara kredensial root KeiNode</strong>: siapa pun yang memegangnya dan bisa masuk panel dapat mengambil alih akun pemilik lewat pemulihan. Simpan di tempat pribadi, jangan kirim ke grup/chat. Pemulihan mengganti data saat ini, menampilkan pratinjau isi dulu, dan meminta password pemilik dimasukkan ulang; KeiNode harus dijalankan ulang sesudahnya.</p>
       <div class="row">
-        <a class="btn yellow" href="/api/backup/download"><i data-fa="download" class="ic ic-inline"></i> Unduh Backup Lengkap</a>
-        <label class="btn danger upload-label"><i data-fa="upload" class="ic ic-inline"></i> Pulihkan dari berkas… <input id="restoreInput" type="file" accept=".zip,application/zip" hidden></label>
+        <button id="backupDownloadBtn" type="button" class="btn yellow"><i data-fa="download" class="ic ic-inline"></i> Unduh Backup Lengkap</button>
+        <label class="btn danger upload-label" id="restoreLabel" tabindex="0" role="button" aria-label="Pulihkan backup dari berkas"><i data-fa="upload" class="ic ic-inline"></i> Pulihkan dari berkas… <input id="restoreInput" type="file" accept=".zip,application/zip" hidden aria-label="Pilih berkas backup ZIP"></label>
+      </div>
+      <p id="backupDownloadMsg" class="muted"></p>
+      <div id="restorePreview" class="hidden">
+        <h4>Pratinjau isi backup</h4>
+        <div id="restorePreviewBody"></div>
+        <label>Password pemilik (dimasukkan ulang untuk memulihkan)
+          <input id="restorePassword" type="password" autocomplete="current-password" placeholder="Password akun pemilik saat ini">
+        </label>
+        <div class="row">
+          <button id="restoreConfirm" class="btn danger"><i data-fa="upload" class="ic ic-inline"></i> Pulihkan Sekarang</button>
+          <button id="restoreCancel" class="btn">Batal</button>
+        </div>
+        <p id="restoreMsg" class="muted"></p>
       </div>
       <h4>Backup Otomatis</h4>
       <label>Jadwal backup otomatis
@@ -952,7 +970,7 @@
       <div class="row row-after">
         <button id="revokeOthersBtn" class="btn small">Cabut semua sesi lain</button>
       </div>
-      <p class="muted">Cabut memutuskan perangkat itu saat itu juga; sesi ini sendiri tidak dapat dicabut dari daftar. Sesi hanya tersimpan di memori server — menjalankan ulang KeiNode memutuskan semua sesi. Maksimal 10 sesi aktif; yang tertua dicabut otomatis.</p>
+      <p class="muted">Cabut memutuskan perangkat itu saat itu juga; sesi ini sendiri tidak dapat dicabut dari daftar. Sesi hanya tersimpan di memori server — menjalankan ulang KeiNode memutuskan semua sesi. Maksimal 10 sesi aktif <strong>per pengguna</strong> (sesi ke-11 pengguna yang sama mencabut sesi tertuanya sendiri), dengan plafon keseluruhan 100 sesi.</p>
       <h4>Keluar Semua Sesi</h4>
       <p class="muted">Semua perangkat, termasuk perangkat ini, harus masuk lagi.</p>
       <button id="logoutAllBtn" class="btn danger"><i data-fa="right-from-bracket" class="ic ic-inline"></i> Keluar semua sesi</button>
@@ -961,14 +979,14 @@
       <h3><i data-fa="gear" class="ic ic-inline"></i> Tentang</h3>
       <p id="aboutInfo" class="muted">Memuat…</p>
       <p><strong>KeiNode</strong> mengubah HP Android dengan Termux menjadi mini-server pribadi.</p>
-      <p class="muted">Ikon: Font Awesome Free 6.5.2 (CC BY 4.0).</p>
+      <p class="muted">Ikon: Font Awesome Free 6.5.2 (CC BY 4.0). Font Archivo + Space Grotesk (SIL OFL 1.1) terbenam lokal — panel tetap berfont penuh saat offline, tanpa CDN.</p>
     </div>
   </section>
 
   <section id="tab-bantuan" class="tabpage hidden">
     <div class="view-head" data-view-head="bantuan">
       <div class="view-head-icon"><i data-fa="circle-question" class="ic"></i></div>
-      <div class="view-head-text"><h2 class="view-title">Bantuan</h2><p class="view-desc">Panduan dan pemecahan masalah.</p></div>
+      <div class="view-head-text"><h2 class="view-title">Bantuan</h2><p class="view-desc">Panduan per fitur dan pemecahan masalah.</p></div>
     </div>
     <div class="card help-search-card">
       <label class="label-flush">Cari di bantuan <input id="helpSearch" placeholder="Contoh: lupa password, tunnel, backup…" autocomplete="off"></label>
@@ -992,7 +1010,7 @@
       <summary><i data-fa="gauge-high" class="ic ic-inline"></i> Dashboard</summary>
       <div class="help-body">
         <p>Grafik riwayat memakai sampel 30 detik dan disimpan hingga 24 jam. Titik yang tidak terbaca dikosongkan pada grafik.</p>
-        <p><strong>Aksi Cepat</strong> berisi jalan pintas untuk menjalankan ulang KeiNode, Wake Lock, dan Mode LAN. Wake Lock butuh aplikasi Termux:API; statusnya berdasarkan aksi terakhir karena Android tidak menyediakan status sebenarnya.</p>
+        <p><strong>Aksi Cepat</strong> berisi jalan pintas untuk menjalankan ulang KeiNode, Wake Lock, dan Mode LAN. Wake Lock butuh Termux:API lengkap: aplikasi Termux:API dari sumber yang sama dengan Termux (F-Droid dengan F-Droid) plus <code>pkg install termux-api</code> di dalam Termux. Statusnya berdasarkan aksi terakhir karena Android tidak menyediakan status sebenarnya. Angka baterai Dashboard juga datang dari Termux:API yang sama.</p>
         <p><strong>Papan Tempel</strong> menyimpan catatan teks untuk dibuka dan disalin dari perangkat lain yang sudah masuk, hingga 50 catatan.</p>
       </div>
     </details>
@@ -1001,7 +1019,7 @@
       <summary><i data-fa="gauge-high" class="ic ic-inline"></i> Speed Test &amp; Plugin</summary>
       <div class="help-body">
         <p><strong>Speed Test</strong> di Dashboard mengukur ping, unduh, dan unggah HP ini ke speed.cloudflare.com (unduh 10 MB, unggah 5 MB, sekitar 15 MB kuota per jalan). Di data seluler itu kuota sungguhan. Jadwal otomatis (mati/6/12/24 jam) bawaannya mati; riwayat grafik dan daftar hasil disimpan maksimal 100 entri di HP ini. Hasilnya kecepatan jalur ke Cloudflare, bukan kecepatan WiFi lokal, dan jalan yang gagal tetap tercatat apa adanya. Khusus pemilik — pengguna terbatas tidak dapat menjalankannya.</p>
-        <p><strong>Plugin</strong> adalah kode JavaScript tambahan di <code>data/plugins/&lt;nama&gt;/</code> (<code>manifest.json</code> + <code>index.js</code>) yang dapat menambah kartu Dashboard, menu, rute <code>/api/plugins/&lt;nama&gt;/…</code>, log, dan notifikasi sesuai izin manifest-nya. Pasang dengan menyalin folder lewat Terminal lalu <em>Pindai Ulang</em> di Pengaturan; tidak ada unggah ZIP dari panel. Plugin selalu mati sebagai bawaan dan hanya pemilik yang dapat mengaktifkan.</p>
+        <p><strong>Plugin</strong> adalah kode JavaScript tambahan di <code>data/plugins/&lt;nama&gt;/</code> (<code>manifest.json</code> + <code>index.js</code>) yang dapat menambah kartu Dashboard, menu, rute <code>/api/plugins/&lt;nama&gt;/…</code>, log, dan notifikasi sesuai izin manifest-nya. Pasang dengan menyalin folder lewat Terminal (mis. <code>cp -r ~/storage/downloads/plugin-cuaca ~/keinode/data/plugins/cuaca</code>, berisi <code>manifest.json</code> seperti <code>{"name":"Cuaca Hari Ini","version":"1.0.0","main":"index.js","permissions":["card","log"]}</code> + <code>index.js</code>) lalu <em>Pindai Ulang</em> di Pengaturan; tidak ada unggah ZIP dari panel. Plugin selalu mati sebagai bawaan dan hanya pemilik yang dapat mengaktifkan.</p>
         <p><strong>Peringatan plugin:</strong> plugin <strong>bukan sandbox</strong> — kodenya berjalan di dalam KeiNode dengan hak panel itu sendiri, jadi plugin jahat dapat membaca berkas dan menjalankan perintah. Izin manifest hanya membatasi API resmi. Aktifkan hanya plugin yang kodenya sudah dibaca dan dipercaya. Error plugin diisolasi (panel tidak jatuh), tetapi menonaktifkan plugin hanya mencabut kartu/menu/rutenya — kode yang sudah terlanjur jalan baru benar-benar berhenti sesudah KeiNode dijalankan ulang. Backup Lengkap ikut memuat kode plugin di <code>data/plugins/</code>; memulihkan backup berarti memulihkan kode itu juga.</p>
       </div>
     </details>
@@ -1027,9 +1045,9 @@
     <details class="card help-card" data-help>
       <summary><i data-fa="user" class="ic ic-inline"></i> Pengguna Terbatas</summary>
       <div class="help-body">
-        <p>Pemilik dapat menambah akun terbatas di <em>Pengaturan → Pengguna Terbatas</em> dengan centang izin: lihat Dashboard, baca berkas, tulis berkas (termasuk baca), lihat Panel Server, dan Start/Stop/Restart server (termasuk lihat). Menu yang tidak diizinkan disembunyikan, dan server menolak permintaan di luar izin walau alamat API-nya diketik manual.</p>
+        <p>Pemilik dapat menambah akun terbatas di <em>Pengaturan → Pengguna Terbatas</em>: isi nama pengguna + password (minimal 8 karakter), centang izinnya, ketuk <em>Tambah Pengguna</em>, lalu berikan kredensial itu ke orangnya. Izinnya: lihat Dashboard, baca berkas, tulis berkas (termasuk baca), lihat Panel Server, dan Start/Stop/Restart server (termasuk lihat). Menu yang tidak diizinkan disembunyikan, dan server menolak permintaan di luar izin walau alamat API-nya diketik manual.</p>
         <p>Pengguna terbatas tidak pernah dapat membuka Pengaturan, Terminal, token API, backup, WebDAV, SSH, tunnel, hosting, aplikasi, database, log, jadwal, galeri, Papan Tempel, atau membuat link berbagi. Mengubah izin atau password pengguna terbatas langsung memutuskan sesinya; ia masuk lagi dengan izin terbaru. Menghapus pengguna juga langsung memutuskan sesinya.</p>
-        <p>Verifikasi dua langkah (TOTP) hanya untuk akun pemilik. Kunci percobaan masuk yang gagal berlaku untuk semua akun. Pengguna terbatas dapat mengganti passwordnya sendiri lewat API dengan password saat ini, atau pemilik meresetnya dari daftar pengguna.</p>
+        <p>Verifikasi dua langkah (TOTP) hanya untuk akun pemilik, parameter standar SHA-1/6 digit/30 detik — cocok dengan Google/Microsoft Authenticator, Aegis, dan 2FAS (tambah akun manual berbasis waktu, tempel secret-nya). Kunci percobaan masuk yang gagal berlaku untuk semua akun. Pengguna terbatas dapat mengganti passwordnya sendiri lewat API dengan password saat ini, atau pemilik meresetnya dari daftar pengguna.</p>
       </div>
     </details>
 
@@ -1054,6 +1072,7 @@
         <p>Hanya <strong>situs statis</strong> HTML/CSS/JS. Folder situs harus berisi <code>index.html</code>.</p>
         <p>Kosongkan Port untuk memilih otomatis (8100–8199). Port pilihan harus bebas dan bukan port layanan KeiNode. Menghapus situs <strong>tidak</strong> menghapus foldernya. Aktifkan Mode LAN sebelum menyalakan situs agar perangkat lain dapat membukanya.</p>
         <p>Situs yang berjalan juga ikut cek kesehatan berkala (badge Sehat/Bermasalah di kartunya, tombol <em>Cek sekarang</em> untuk cek manual).</p>
+        <p><strong>.env dan .git tidak ikut terbuka:</strong> berkas/folder diawali titik (<code>.env</code>, <code>.git/config</code>, <code>.ssh/</code>) menjawab 404 dan tidak pernah disajikan, termasuk lewat symlink bernama polos. Satu-satunya pengecualian <code>.well-known</code> di akar situs untuk verifikasi domain/ACME. Folder diawali titik juga tidak bisa jadi root situs. Situs tetap dilayani tanpa login, jadi secret tetap jangan disimpan di folder situs.</p>
       </div>
     </details>
 
@@ -1062,9 +1081,9 @@
       <div class="help-body">
         <p>Status aplikasi diperiksa langsung saat halaman dimuat.</p>
         <ul>
-          <li><strong>Filebrowser</strong> (port 8082) — unduhan resmi; buat password admin sendiri, minimal 12 karakter.</li>
-          <li><strong>Syncthing</strong> (port 8384) — dipasang lewat paket Termux.</li>
-          <li><strong>Nextcloud</strong> (port 8081) — pemasangan <strong>terpandu 3 tahap</strong>; buat password admin minimal 10 karakter dan jalankan tahap secara berurutan.</li>
+          <li><strong>Filebrowser</strong> (port 8082) — unduhan resmi; nama pengguna admin-nya <code>admin</code>, buat password-nya sendiri minimal 12 karakter, lalu masuk sebagai <code>admin</code>.</li>
+          <li><strong>Syncthing</strong> (port 8384) — dipasang lewat paket Termux, tanpa akun admin. Sesudah Start, buka halaman Syncthing dan pasangkan perangkat lain lewat <em>Add Remote Device</em> (Device ID dari aplikasi Syncthing perangkat tujuan), setujui pasangan di kedua sisi, lalu bagikan folder ke perangkat yang sudah berpasangan — terpasang saja belum menyinkronkan apa pun.</li>
+          <li><strong>Nextcloud</strong> (port 8081) — pemasangan <strong>terpandu 3 tahap</strong>; nama pengguna admin-nya <code>admin</code>, buat password-nya minimal 10 karakter dan jalankan tahap secara berurutan.</li>
         </ul>
         <p><strong>Immich tidak tersedia</strong> karena memerlukan Docker dan ekstensi database khusus. Aplikasi berhenti bersama KeiNode. <em>Hapus aplikasi</em> menghapus folder beserta datanya dan tidak dapat dibatalkan.</p>
         <p><strong>Runtime:</strong> bagian Runtime di atas daftar aplikasi menunjukkan Node.js, PHP, Python, dan Go yang terdeteksi beserta versinya. Tombol <em>Pasang</em>/<em>Perbarui</em> memasangnya lewat paket Termux dengan log langsung; pemasangan dapat berlangsung beberapa menit dan memakai data. Paket Termux menyediakan satu versi per runtime — KeiNode tidak mengganti versi bawaan. Versi Node lain dari nvm (bila kamu memasangnya sendiri) ditampilkan apa adanya; beralih versi tetap lewat Terminal.</p>
@@ -1083,6 +1102,8 @@
         <p>Tombol <strong>+</strong> membuka tab terminal baru — maksimal 5 tab, tiap tab shell dan riwayat layarnya sendiri. Menutup tab yang tersambung meminta konfirmasi dan mengakhiri shell-nya. Beralih tab tidak memutus tab lain.</p>
         <p>Tombol di bawah terminal menyediakan Esc, Tab, panah, dan simbol; barisnya bisa digeser menyamping. <strong>Ctrl dan Alt</strong> ditekan sekali lalu diikuti huruf. Sesi tidak dibatasi waktu.</p>
         <p><strong>Cubit dua jari</strong> di layar terminal untuk memperkecil atau memperbesar font — sama seperti tombol A−/A+, rentang 5–20, tersimpan otomatis, dan berlaku di semua tab. Geser satu jari tetap menggulir riwayat layar dan tidak mengubah ukuran font.</p>
+        <p><strong>Salin dan Tempel:</strong> tombol Salin menyalin teks terminal yang terpilih (pilih dulu dengan menahan/menyeret); bila salin otomatis gagal, panel mengatakannya apa adanya. Tempel meminta izin clipboard browser; bila ditolak, panel menawarkan kolom tempel manual. Tempel menghormati bracketed-paste aplikasi seperti vim.</p>
+        <p><strong>Layar penuh dan putus sambungan:</strong> tombol layar penuh memperluas terminal; keluar dengan tombol yang sama atau Esc. Sesi terminal khusus pemilik — pengguna terbatas tidak dapat membukanya. Sambungan putus (KeiNode dijalankan ulang, sesi dicabut/kedaluwarsa) mengakhiri shell tab itu beserta proses anaknya; ketuk Hubungkan untuk shell baru. Perintah yang berjalan lama tetap hidup selama tab tersambung, jadi untuk server yang harus hidup terus pakai Panel Server, bukan Terminal.</p>
       </div>
     </details>
 
@@ -1092,7 +1113,7 @@
         <p>Di <em>Pengaturan &gt; Data</em> ada dua tingkat backup:</p>
         <ul>
           <li><strong>Ekspor Backup (JSON)</strong> — daftar server, jadwal, catatan, pengaturan, dan ringkasan riwayat. Password tidak termasuk.</li>
-          <li><strong>Backup Lengkap (ZIP)</strong> — seluruh pengaturan dan data, <strong>termasuk hash password pemilik dan pengguna terbatas, secret 2FA, token tunnel/API Cloudflare, hash token API, secret webhook, token bot Telegram, dan hash password WebDAV</strong>. Simpan di tempat pribadi. Pemulihan mengganti data saat ini, mencadangkan kondisi sebelumnya ke <code>data/pre-restore-*</code>, lalu KeiNode harus dijalankan ulang.</li>
+          <li><strong>Backup Lengkap (ZIP)</strong> — seluruh pengaturan dan data, <strong>termasuk hash password pemilik dan pengguna terbatas, secret 2FA, token tunnel/API Cloudflare, hash token API, secret webhook, token bot Telegram, dan hash password WebDAV</strong>. Simpan di tempat pribadi. Pemulihan mengganti data saat ini, mencadangkan kondisi sebelumnya ke <code>data/pre-restore-*</code>, lalu KeiNode harus dijalankan ulang dan kamu masuk dengan <strong>password dari backup itu</strong> (bukan password sebelum pemulihan).</li>
         </ul>
         <p><strong>Backup Otomatis</strong> dapat berjalan harian atau mingguan; 7 backup terbaru disimpan.</p>
       </div>
@@ -1101,7 +1122,7 @@
     <details class="card help-card" data-help>
       <summary><i data-fa="calendar-days" class="ic ic-inline"></i> Jadwal Tugas</summary>
       <div class="help-body">
-        <p>Jadwal menyalakan server pada jam tertentu atau tiap interval menit. Jika server sudah berjalan, jadwal dilewati.</p>
+        <p>Jadwal menyalakan server pada jam tertentu atau tiap interval menit (minimal 5). Jam harian mengikuti <strong>zona waktu HP ini</strong>, bukan browser yang membuka panel. Jika server sudah berjalan, jadwal dilewati; jadwal hanya menyalakan, tidak pernah menghentikan. Jadwal harian yang terlewat karena KeiNode mati dikejar di hari yang sama begitu KeiNode menyala lagi.</p>
       </div>
     </details>
 
@@ -1110,9 +1131,9 @@
       <div class="help-body">
         <p><strong>Mode LAN</strong> hanya membuka halaman masuk ke perangkat lain di WiFi yang sama; mereka tetap harus masuk. Matikan bila selesai, lalu jalankan ulang KeiNode agar perubahan berlaku.</p>
         <p><strong>Cloudflare Tunnel</strong> berbeda: alamatnya dapat dibuka dari internet dan memerlukan <code>cloudflared</code>. Tunnel <strong>tidak pernah menyala sendiri</strong>; selama aktif, gunakan password kuat karena halaman masuk terbuka publik.</p>
-        <p><strong>Quick Tunnel</strong> memberi URL acak <code>*.trycloudflare.com</code> ke panel KeiNode untuk akses sementara. <strong>Mode token</strong> memakai tunnel milikmu sendiri di Cloudflare Zero Trust: simpan token konektornya di halaman Tunnel, lalu nyalakan — token tersimpan di <code>config/tunnel.json</code> (izin 0600), tidak pernah ditampilkan lagi, dan hanya satu mode tunnel yang dapat berjalan pada satu waktu.</p>
+        <p><strong>Quick Tunnel</strong> memberi URL acak <code>*.trycloudflare.com</code> ke panel KeiNode untuk akses sementara. <strong>Mode token</strong> memakai tunnel milikmu sendiri di Cloudflare Zero Trust: ambil token konektornya di <code>one.dash.cloudflare.com</code> &gt; <em>Networks &gt; Tunnels</em> &gt; <em>Create a tunnel</em> &gt; <em>Cloudflared</em>, salin potongan sesudah <code>--token</code> dari perintah yang ditampilkan, simpan di halaman Tunnel, lalu nyalakan — token tersimpan di <code>config/tunnel.json</code> (izin 0600), tidak pernah ditampilkan lagi, dan hanya satu mode tunnel yang dapat berjalan pada satu waktu.</p>
         <p><strong>Rute hostname publik</strong> mengarahkan hostname domainmu (mis. <code>blog.contoh.com</code>) ke port situs/server lokal. Syaratnya domain terdaftar di Cloudflare, tunnel sudah dibuat, Mode Token berjalan, dan layanan tujuan sedang berjalan.</p>
-        <p>Mengelolanya butuh token API Cloudflare terbatas dengan izin Account Tunnel dan Zone DNS; KeiNode memasang aturan ingress dan membuat/memperbarui CNAME ke tunnel terpilih. Port database (3306/5432), panel KeiNode, dan reverse proxy lokal diblokir dari rute publik. <strong>Tes Rute</strong> memeriksa layanan lokal dan alamat HTTPS publiknya; DNS baru dapat butuh waktu menyebar.</p>
+        <p>Mengelolanya butuh token API Cloudflare terbatas: buat di <code>dash.cloudflare.com</code> &gt; profil &gt; <em>My Profile &gt; API Tokens &gt; Create Token &gt; Create Custom Token</em> dengan izin <em>Account &gt; Cloudflare Tunnel &gt; Edit</em> dan <em>Zone &gt; DNS &gt; Edit</em> terbatas pada domainmu; KeiNode memasang aturan ingress dan membuat/memperbarui CNAME ke tunnel terpilih. Port database (3306/5432), panel KeiNode, dan reverse proxy lokal diblokir dari rute publik. <strong>Tes Rute</strong> memeriksa layanan lokal dan alamat HTTPS publiknya; DNS baru dapat butuh waktu menyebar.</p>
         <p><strong>Reverse proxy hostname lokal</strong> adalah pintu masuk satu port (bawaan 8090) yang meneruskan berdasarkan hostname, mis. <code>blogku.localhost</code> ke port situs lalu dibuka lewat <code>http://blogku.localhost:8090/</code>. Di HP ini gunakan akhiran <code>.localhost</code>: Chrome otomatis mengarahkannya ke HP ini tanpa DNS.</p>
         <p>Nama khusus seperti <code>.local</code> atau <code>.locale</code> butuh DNS/hosts yang mengarah ke HP ini — tanpa itu browser menjawab NXDOMAIN sebelum permintaan sampai ke proxy. Layanan tujuan harus sedang berjalan; tujuan yang mati membuat proxy menjawab 502, hostname tidak dikenal menjawab 404. Tombol <strong>Tes</strong> pada pemetaan memeriksa layanan tujuan saja; resolusi DNS di browser tidak ikut dites. Secara bawaan hanya 127.0.0.1 yang mendengarkan; mode LAN membukanya ke WiFi yang sama. Proxy yang kamu nyalakan menyala lagi bersama KeiNode.</p>
       </div>
@@ -1131,12 +1152,12 @@
         <p>Ganti password, atur Mode LAN dan backup, hapus riwayat atau catatan, dan keluar dari semua sesi. Mengganti password memutuskan sesi lain.</p>
         <p><strong>Sesi Aktif</strong> mendaftar perangkat yang sedang masuk (waktu masuk, aktivitas terakhir, alamat IP, browser). <strong>Cabut</strong> memutuskan sesi itu saat itu juga; sesi ini sendiri tidak dapat dicabut dari daftar. Sesi hanya hidup di memori server, jadi menjalankan ulang KeiNode memutuskan semuanya, dan sesi kedaluwarsa sesudah 7 hari.</p>
         <p><strong>Verifikasi dua langkah (TOTP)</strong> bersifat opsional: siapkan dari Pengaturan dengan password saat ini, masukkan secret yang tampil sekali ke aplikasi autentikator, lalu konfirmasi dengan kode 6 digit. Sesudah aktif, masuk memerlukan password + kode; kode salah ikut dihitung ke penguncian percobaan masuk, dan kode yang sudah dipakai tidak dapat dipakai lagi. Menonaktifkan juga wajib password + kode. Tidak ada kode cadangan: bila autentikator hilang, pemulihannya sama seperti lupa password — hapus <code>config/auth.json</code> dari Termux lalu buat akun baru (lihat Pemecahan Masalah). Backup Lengkap ikut memuat secret 2FA, jadi simpan backup di tempat pribadi.</p>
-        <p><strong>Cek kesehatan</strong> mengatur seberapa sering server dan situs yang berjalan diperiksa (bisa dimatikan; cek manual tetap ada). <strong>Notifikasi Termux</strong> mengirim kejadian penting sebagai notifikasi Android bila Termux:API terpasang; bila tidak terdeteksi, pengaturannya jujur menuliskannya dan tidak ada yang dikirim.</p>
-        <p><strong>Token API &amp; Webhook</strong> ada di kartu Pengaturan tersendiri. Token Bearer scope <code>read</code> hanya membaca <code>GET /api/v1/status</code> dan <code>GET /api/v1/processes</code>; scope <code>control</code> juga boleh <code>POST /api/v1/processes/&lt;nama&gt;/start|stop|restart</code>. Token ditampilkan sekali dan disimpan sebagai hash — cabut token yang bocor dari daftar. Webhook mengirim POST JSON kejadian proses berhenti/sehat lagi/backup selesai dengan tanda tangan HMAC-SHA256 di header <code>X-KeiNode-Signature</code>; tujuan alamat lokal/LAN butuh izin eksplisit di kartunya, alamat metadata cloud selalu ditolak, dan redirect tidak diikuti.</p>
+        <p><strong>Cek kesehatan</strong> mengatur seberapa sering server dan situs yang berjalan diperiksa (bisa dimatikan; cek manual tetap ada). <strong>Notifikasi Termux</strong> mengirim kejadian penting sebagai notifikasi Android bila Termux:API lengkap (aplikasi Termux:API dari sumber yang sama dengan Termux + <code>pkg install termux-api</code> + izin notifikasi Android untuk Termux:API); bila tidak terdeteksi, pengaturannya jujur menuliskannya dan tidak ada yang dikirim.</p>
+        <p><strong>Token API &amp; Webhook</strong> ada di kartu Pengaturan tersendiri. Token Bearer scope <code>read</code> hanya membaca <code>GET /api/v1/status</code> dan <code>GET /api/v1/processes</code>; scope <code>control</code> juga boleh <code>POST /api/v1/processes/&lt;nama&gt;/start|stop|restart</code>. Token ditampilkan sekali dan disimpan sebagai hash — cabut token yang bocor dari daftar. Contoh pemakaian: <code>curl -H "Authorization: Bearer &lt;token&gt;" http://192.168.1.10:8080/api/v1/status</code>. Webhook mengirim POST JSON kejadian proses berhenti/sehat lagi/backup selesai dengan tanda tangan HMAC-SHA256 di header <code>X-KeiNode-Signature</code>; tujuan alamat lokal/LAN butuh izin eksplisit di kartunya, alamat metadata cloud selalu ditolak, dan redirect tidak diikuti. Penerima memverifikasinya dengan menghitung HMAC-SHA256 atas body mentah memakai secret webhook dan membandingkannya constant-time dengan header <code>sha256=&lt;heksa&gt;</code> itu — contoh kodenya di Panduan Token API &amp; Webhook.</p>
         <p><strong>WebDAV</strong> ada di kartu Pengaturan tersendiri: atur folder root di dalam folder utama Berkas, nama pengguna + password khusus WebDAV (terpisah dari akun panel, tersimpan sebagai hash), lalu Start. Bawaannya hanya mendengarkan 127.0.0.1 dan hanya-baca; klien WebDAV menyambung ke alamat yang tampil di kartu dengan kredensial itu. Mode LAN membuka ke WiFi yang sama lewat HTTP polos — password dan berkas tidak terenkripsi di jaringan — jadi gunakan password kuat dan Stop bila selesai. Folder <code>config/</code> dan <code>data/</code> KeiNode tidak pernah dapat diakses lewat WebDAV, termasuk lewat symlink.</p>
-        <p><strong>Peringatan Telegram</strong> memakai bot buatanmu sendiri: buat bot lewat BotFather, ajak bot bicara (atau masukkan ke grup), lalu isi token bot + chat ID di Pengaturan dan ketuk Tes Telegram. Aturannya proses berhenti, baterai rendah, dan penyimpanan hampir penuh, masing-masing dengan ambang dan cooldown agar tidak banjir. Token bot dan chat ID tidak pernah ditampilkan lagi sesudah disimpan; kolom kosong saat menyimpan berarti memakai nilai tersimpan.</p>
+        <p><strong>Peringatan Telegram</strong> memakai bot buatanmu sendiri: di @BotFather kirim <code>/newbot</code>, isi nama + username berakhiran <code>bot</code>, salin tokennya. Ajak bot bicara sekali (Start + pesan apa pun — bot dilarang mengirim ke orang yang belum pernah mengajaknya bicara), lalu chat ID pribadi dibaca dari @userinfobot (Start, balasannya <code>Id: 123456789</code>) atau dari <code>https://api.telegram.org/bot&lt;token&gt;/getUpdates</code>. Untuk grup: masukkan bot ke grup, kirim satu pesan di sana, lalu chat ID grup dari getUpdates berbentuk negatif berawalan <code>-100</code> (mis. <code>-1001234567890</code>) — salin utuh termasuk minusnya. Isi token bot + chat ID di Pengaturan dan ketuk Tes Telegram. Aturannya proses berhenti, baterai rendah, dan penyimpanan hampir penuh, masing-masing dengan ambang dan cooldown agar tidak banjir. Token bot dan chat ID tidak pernah ditampilkan lagi sesudah disimpan; kolom kosong saat menyimpan berarti memakai nilai tersimpan.</p>
         <p><strong>SSH Server</strong> menjalankan sshd Termux sebagai proses terkelola di port yang dapat diatur (bawaan 8022), agar Termux HP ini bisa dimasuki dari perangkat lain di WiFi yang sama. Urutan pertama kali: pasang dengan <code>pkg install openssh</code>, buat kunci host sekali dengan <code>ssh-keygen -A</code>, lalu <strong>buat password SSH dengan menjalankan <code>passwd</code> di Termux</strong> dan mengetik password baru dua kali (hurufnya tidak kelihatan saat diketik, itu normal) — tanpa langkah ini SSH tidak punya password untuk diterima. Nama pengguna SSH adalah nama pengguna Termux HP ini, bentuknya seperti <code>u0_a146</code> dan beda di tiap HP; panel menampilkannya di kartu SSH Server, atau periksa sendiri dengan <code>whoami</code> di Termux. Sesudah Start SSH, sambung dari perangkat lain di WiFi yang sama dengan <code>ssh -p 8022 &lt;nama-pengguna&gt;@&lt;IP-HP&gt;</code>, contohnya <code>ssh -p 8022 u0_a146@192.168.1.6</code>, lalu masukkan password dari <code>passwd</code> tadi. Kunci publik perangkat lain dikelola di kartu yang sama (<code>~/.ssh/authorized_keys</code>, izin 0600) sebagai alternatif opsional yang lebih aman daripada password; kunci privat tidak pernah dibaca atau ditampilkan. SSH mendengarkan semua antarmuka, jadi perangkat lain di jaringan yang sama dapat mencoba masuk — matikan bila tidak dipakai. Status autentikasi password dibaca dari <code>sshd_config</code> bila terbaca, selain itu dinyatakan tidak diketahui.</p>
-        <p><strong>Pembaruan &amp; Diagnostik</strong> memeriksa rilis GitHub (repositori privat tanpa token akan jujur dinyatakan tidak dapat diperiksa; catatan versi terbundel tetap tampil) dan mengunduh bundel diagnostik ZIP yang rahasianya disensor otomatis. <strong>Rotasi Log</strong> membatasi ukuran berkas log dengan satu arsip <code>.1</code>.</p>
+        <p><strong>Pembaruan &amp; Diagnostik</strong> memeriksa rilis GitHub repositori publik KeiNode tanpa token (pemeriksaan yang gagal jujur dinyatakan tidak dapat diperiksa, bukan sudah terbaru; catatan versi terbundel tetap tampil) dan mengunduh bundel diagnostik ZIP yang rahasianya disensor otomatis. <strong>Rotasi Log</strong> membatasi ukuran berkas log dengan satu arsip <code>.1</code>.</p>
       </div>
     </details>
 
@@ -1152,8 +1173,12 @@
         <p><strong>Rute publik tidak terbuka.</strong> Periksa berurutan: layanan tujuan berjalan (Tes Rute bagian lokal), Mode Token berjalan, lalu DNS sudah menyebar (Tes Rute bagian publik). Rute terpasang saja tidak cukup tanpa tunnel yang berjalan.</p>
         <p><strong>Database tidak dapat Start.</strong> Bila badge-nya <em>Port dipakai proses lain</em>, ada database lain di port itu dan panel tidak mengambil alih. Bila data belum disiapkan, ketuk Siapkan Data dulu. Log pemasangan/penyiapan tampil di kartu database.</p>
         <p><strong>Badge Bermasalah.</strong> Layanan berjalan tetapi tidak menjawab sehat di port-nya: mungkin masih memuat, port di variabel <code>PORT</code> salah, atau aplikasinya error. Periksa log konsol, lalu ketuk Cek sekarang.</p>
-        <p><strong>Notifikasi tidak muncul.</strong> Pastikan aplikasi Termux:API terpasang dan izin notifikasinya diberikan, lalu periksa statusnya di Pengaturan.</p>
-        <p><strong>Clone gagal.</strong> Hanya repositori publik https tanpa kredensial; periksa URL, branch, dan koneksi internet. Folder tujuan harus baru/kosong.</p>
+        <p><strong>Notifikasi tidak muncul.</strong> Periksa berurutan: aplikasi Termux:API terpasang dari sumber yang sama dengan Termux (campuran F-Droid/Play Store sering gagal diam-diam), paketnya terpasang di Termux (<code>pkg install termux-api</code>), izin notifikasi Termux:API diberikan di Android, lalu statusnya di Pengaturan.</p>
+        <p><strong>Clone gagal.</strong> Hanya repositori publik https tanpa kredensial; periksa URL, branch, dan koneksi internet. Folder tujuan harus baru/kosong. Repo privat memang ditolak panel: clone dari Terminal sesudah kredensial Git diatur di sana (token akses pribadi/credential helper atau kunci SSH) — panel tidak menyimpan kredensial Git.</p>
+        <p><strong>Galeri kosong.</strong> Jalankan <code>termux-setup-storage</code> sekali di Termux dan setujui izin penyimpanannya, lalu muat ulang galeri. Masih kosong berarti folder sumber terpilih (Kamera/Pictures/Screenshots) memang tidak berisi foto, atau fotonya di folder lain.</p>
+        <p><strong>Speed test gagal atau hasilnya kecil.</strong> Periksa HP benar-benar tersambung internet, tidak sedang di VPN lambat, dan ulangi di WiFi yang sama pada jam berbeda — jaringan ramai menurunkan hasil. Hasilnya kecepatan jalur HP ke Cloudflare, bukan WiFi lokal. Satu jalan memakai sekitar 15 MB kuota; di data seluler itu kuota sungguhan.</p>
+        <p><strong>Plugin tidak muncul atau error.</strong> Foldernya harus di <code>data/plugins/&lt;nama&gt;/</code> berisi <code>manifest.json</code> + berkas utama, lalu ketuk <em>Pindai Ulang</em>. Plugin berstatus tidak valid menyebut sebabnya di kartu (manifest rusak, izin tidak dikenal, berkas utama hilang). Plugin baru selalu mati sampai diaktifkan; error saat jalan tercatat di log plugin dan tidak menjatuhkan panel.</p>
+        <p><strong>Port sudah dipakai (EADDRINUSE).</strong> Layanan lain sudah mendengarkan port itu — server/situs/aplikasi lain, atau proses lama yang belum berhenti. Panel tidak mengambil alih port orang lain: Stop layanan yang memakainya, atau ganti port server/situsmu ke yang bebas, lalu Start lagi. Badge <em>Port dipakai proses lain</em> di kartu database artinya hal yang sama.</p>
         <p><strong>Token API ditolak (401/403).</strong> 401 berarti token salah/sudah dicabut — buat token baru, yang lama tidak bisa ditampilkan lagi. 403 berarti scope-nya <code>read</code> tetapi meminta start/stop/restart; ubah scope-nya jadi <code>control</code> di daftar token atau buat token control.</p>
         <p><strong>Webhook tidak sampai.</strong> Ketuk Tes Webhook dan baca hasil pengiriman terakhir di kartunya. Tujuan LAN butuh centang izin alamat lokal; penerima yang menjawab redirect ditolak — pakai URL tujuan akhir. Periksa tanda tangan HMAC di penerima dengan secret yang tampil saat webhook pertama disimpan atau diganti.</p>
         <p><strong>Telegram tidak terkirim.</strong> Ketuk Tes Telegram: 401 berarti token bot salah, chat tidak ditemukan berarti chat ID salah atau bot belum diajak bicara/dimasukkan ke grup, 403 berarti bot diblokir atau dikeluarkan. Peringatan yang sama juga ditahan cooldown, jadi kejadian berulang tidak selalu mengirim pesan baru.</p>
@@ -1173,7 +1198,7 @@ rm config/auth.json
       <div class="help-body">
         <p><strong>KeiNode <span class="js-app-version">…</span></strong> mengubah HP Android dengan Termux menjadi mini-server pribadi. Tidak ada password bawaan.</p>
         <p>Lisensi: <strong>MIT</strong>. Repositori: <a href="https://github.com/keika-sy/keinode" target="_blank" rel="noopener">github.com/keika-sy/keinode</a>.</p>
-        <p class="muted">Ikon: Font Awesome Free 6.5.2 (CC BY 4.0).</p>
+        <p class="muted">Ikon: Font Awesome Free 6.5.2 (CC BY 4.0). Font Archivo + Space Grotesk (SIL OFL 1.1) terbenam lokal — panel tetap berfont penuh saat offline, tanpa CDN.</p>
       </div>
     </details>
   </section>
@@ -1226,16 +1251,16 @@ rm config/auth.json
       <button id="drawerClose" class="btn small iconbtn" title="Tutup menu" aria-label="Tutup menu"><i data-fa="xmark" class="ic"></i></button>
     </div>
     <nav class="drawer-list">
-      <button class="drawer-item" data-nav="dashboard"><i data-fa="gauge-high" class="ic"></i><span class="drawer-text"><strong>Dashboard</strong><small>Status perangkat dan aksi cepat</small></span></button>
-      <button class="drawer-item" data-nav="files"><i data-fa="folder" class="ic"></i><span class="drawer-text"><strong>Berkas</strong><small>Kelola berkas, galeri, dan link berbagi</small></span></button>
-      <button class="drawer-item" data-nav="terminal"><i data-fa="terminal" class="ic"></i><span class="drawer-text"><strong>Terminal</strong><small>Shell Termux langsung di browser</small></span></button>
-      <button class="drawer-item" data-nav="processes"><i data-fa="server" class="ic"></i><span class="drawer-text"><strong>Panel Server</strong><small>Kelola server, konsol, backup, jadwal</small></span></button>
-      <button class="drawer-item" data-nav="apps"><i data-fa="table-cells-large" class="ic"></i><span class="drawer-text"><strong>Aplikasi</strong><small>Pasang dan kelola aplikasi server</small></span></button>
-      <button class="drawer-item" data-nav="hosting"><i data-fa="globe" class="ic"></i><span class="drawer-text"><strong>Hosting</strong><small>Situs statis dengan port sendiri</small></span></button>
-      <button class="drawer-item" data-nav="tunnel"><i data-fa="wifi" class="ic"></i><span class="drawer-text"><strong>Tunnel</strong><small>Akses publik lewat Cloudflare</small></span></button>
+      <button class="drawer-item" data-nav="dashboard"><i data-fa="gauge-high" class="ic"></i><span class="drawer-text"><strong>Dashboard</strong><small>Status perangkat, riwayat, speed test, aksi cepat</small></span></button>
+      <button class="drawer-item" data-nav="files"><i data-fa="folder" class="ic"></i><span class="drawer-text"><strong>Berkas</strong><small>Berkas, editor, galeri, link berbagi</small></span></button>
+      <button class="drawer-item" data-nav="terminal"><i data-fa="terminal" class="ic"></i><span class="drawer-text"><strong>Terminal</strong><small>Shell Termux multi-tab di browser</small></span></button>
+      <button class="drawer-item" data-nav="processes"><i data-fa="server" class="ic"></i><span class="drawer-text"><strong>Panel Server</strong><small>Server, konsol, jadwal, backup</small></span></button>
+      <button class="drawer-item" data-nav="apps"><i data-fa="table-cells-large" class="ic"></i><span class="drawer-text"><strong>Aplikasi</strong><small>Katalog aplikasi, runtime, database</small></span></button>
+      <button class="drawer-item" data-nav="hosting"><i data-fa="globe" class="ic"></i><span class="drawer-text"><strong>Hosting</strong><small>Situs statis, port sendiri</small></span></button>
+      <button class="drawer-item" data-nav="tunnel"><i data-fa="wifi" class="ic"></i><span class="drawer-text"><strong>Tunnel</strong><small>Tunnel, rute hostname, reverse proxy</small></span></button>
       <button class="drawer-item" data-nav="log"><i data-fa="file-lines" class="ic"></i><span class="drawer-text"><strong>Log</strong><small>Log server, tunnel, insiden</small></span></button>
-      <button class="drawer-item" data-nav="settings"><i data-fa="gear" class="ic"></i><span class="drawer-text"><strong>Pengaturan</strong><small>Akun, data, backup, sesi</small></span></button>
-      <button class="drawer-item" data-nav="bantuan"><i data-fa="circle-question" class="ic"></i><span class="drawer-text"><strong>Bantuan</strong><small>Panduan dan pemecahan masalah</small></span></button>
+      <button class="drawer-item" data-nav="settings"><i data-fa="gear" class="ic"></i><span class="drawer-text"><strong>Pengaturan</strong><small>Akun, pengguna, token, backup, sesi</small></span></button>
+      <button class="drawer-item" data-nav="bantuan"><i data-fa="circle-question" class="ic"></i><span class="drawer-text"><strong>Bantuan</strong><small>Panduan per fitur, pemecahan masalah</small></span></button>
     </nav>
     <div class="drawer-foot">
       <div class="drawer-meta">

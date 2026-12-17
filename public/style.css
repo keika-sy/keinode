@@ -13,6 +13,11 @@
    netral=sekunder/stop/tutup, abu=berhenti, biru=informasi).
    v0.16.2 — sistem gerak: token durasi (--dur-*) + easing spring ringan;
    animasi hanya transform/opacity, tanpa geser tata letak. */
+/* Font terbenam lokal (temuan 37): Archivo + Space Grotesk subset latin
+   woff2 variabel di vendor/fonts/ (SIL OFL 1.1) — tanpa CDN, panel
+   tetap berfont penuh saat HP offline. */
+@font-face{font-family:'Archivo';font-style:normal;font-weight:500 900;font-display:swap;src:url('vendor/fonts/archivo-latin.woff2') format('woff2')}
+@font-face{font-family:'Space Grotesk';font-style:normal;font-weight:400 700;font-display:swap;src:url('vendor/fonts/space-grotesk-latin.woff2') format('woff2')}
 :root{
   color-scheme:light;
   /* Palet tema terang */
@@ -45,7 +50,7 @@
   --sh-lg:5px 5px 0 var(--shadow-color);
   --sh-press:1px 1px 0 var(--shadow-color);
   /* Skala tipe eksplisit (v0.15.1): satu token per peran teks. */
-  --fs-xs:12px; --fs-sm:13px; --fs-md:14px; --fs-body:16px; --fs-muted:13px;
+  --fs-xs:12px; --fs-sm:13px; --fs-small:13px; --fs-md:14px; --fs-body:16px; --fs-muted:13px;
   --fs-label:14px; --fs-field:16px; --fs-field-mono:13px;
   --fs-btn:14px; --fs-btn-small:13px; --fs-h1:28px; --fs-h3:18px; --fs-h4:15px;
   --fs-view-title:22px; --fs-view-desc:13px; --fs-help-summary:16px;

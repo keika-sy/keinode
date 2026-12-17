@@ -73,9 +73,12 @@ keinode/
     ports.js           tabel port cadangan antar-manajer
     zip.js             penulis ZIP metode STORE dari nol
     zipread.js         pembaca ZIP anti zip-slip/zip-bomb
+    compat.js          shim kompatibilitas Node 13 (httpFetch, rmrf, salin pohon, temp O_EXCL)
+    node-version.js    penjaga versi Node >= 13 (sintaks lama, pesan jelas di bawah 13)
   public/              frontend terbaca (index.html, style.css, app.js)
     fa-icons.js        ikon Font Awesome Free terbenam lokal
     vendor/            xterm.js + FitAddon ter-vendor lokal (MIT, atribusi di berkas)
+      fonts/           Archivo + Space Grotesk woff2 subset latin (SIL OFL 1.1, tanpa CDN)
     logo.svg           logo resmi K-Node (+ varian gelap, favicon, ikon PWA)
   config/              auth.json, settings.json, tunnel.json, api-tokens.json, alerts.json, webdav.json (gitignored, tertutup dari Berkas)
   examples/plugins/    sumber plugin contoh hello (disemai mati ke data/plugins)

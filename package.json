@@ -11,5 +11,5 @@
     "test": "node test/smoke.js"
   },
   "type": "commonjs",
-  "version": "0.31.2"
+  "version": "0.34.0"
 }

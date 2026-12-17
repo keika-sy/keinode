@@ -1,5 +1,7 @@
 # Riset Feasibility: Installer One-Click App Center KeiNode
 
+> **Arsip — Riset lama.** Dokumen ini catatan sejarah pada tanggalnya dan tidak diperbarui mengikuti versi sekarang; keadaan terkini ada di [README](../README.md), [fitur](fitur.md), dan [CHANGELOG](../CHANGELOG.md). Klaim di dalamnya (versi, jumlah tes, status temuan) berlaku untuk saat ditulis.
+
 Tanggal riset: 5 Desember 2026
 Perangkat target: Infinix X6885, Android 16, arm64, RAM ±7,5 GB, Node v26, Termux (apt/pkg berfungsi)
 Konteks: App Center KeiNode saat ini mencantumkan Nextcloud (port 8081) dan Immich (2283) sebagai "planned" tanpa tombol install. Dokumen ini adalah riset SEBELUM janji — tidak ada implementasi yang dilakukan.

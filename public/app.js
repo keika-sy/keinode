@@ -1,11 +1,36 @@
 'use strict';
 // Dashboard KeiNode — vanilla JS, fetch API saja.
+// Glosarium terkunci (temuan 52): proses terkelola (server, situs,
+// aplikasi, database, SSH, WebDAV) memakai Start/Stop; saklar jaringan
+// (Tunnel, Mode Token, reverse proxy) memakai Nyalakan/Hentikan.
+// Jangan dicampur per konsep yang sama.
 const $ = (id) => document.getElementById(id);
 let currentPath = '';
 let editorPath = '';
 let statusTimer = null;
 let historyTimer = null;
 
+// Sesi kedaluwarsa di tengah pemakaian (temuan 10): 401 dari endpoint
+// mana pun mengembalikan ke layar masuk lewat checkAuth() — satu jalur
+// terpusat di api(), bukan tiap pemanggil menebak sendiri. Endpoint
+// masuk/setup/logout dikecualikan supaya tidak berputar (401 saat login
+// memang harus tampil sebagai error login), dan penjaga authRedirecting
+// membuat banyak 401 serentak (polling) hanya memicu satu checkAuth().
+let authRedirecting = false;
+function handleSessionExpired(path) {
+  if (authRedirecting || !currentRole) return;
+  if (/^\/api\/(login|setup|logout)(\/|\?|$)/.test(path)) return;
+  authRedirecting = true;
+  Promise.resolve()
+    .then(() => checkAuth())
+    .then(() => {
+      if (!$('authView').classList.contains('hidden')) {
+        $('authError').textContent = 'Sesi berakhir — masuk lagi untuk melanjutkan.';
+      }
+    })
+    .catch(() => { /* checkAuth menampilkan kegagalannya sendiri */ })
+    .finally(() => { authRedirecting = false; });
+}
 async function api(path, opts = {}) {
   let res;
   try {
@@ -14,7 +39,10 @@ async function api(path, opts = {}) {
     throw new Error('Tidak dapat menghubungi KeiNode — periksa Termux masih berjalan, lalu coba lagi');
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) { const err = new Error(data.message || data.error || ('Permintaan gagal — coba lagi sebentar lagi')); err.status = res.status; err.code = data.error; throw err; }
+  if (!res.ok) {
+    if (res.status === 401) handleSessionExpired(path);
+    const err = new Error(data.message || data.error || ('Permintaan gagal — coba lagi sebentar lagi')); err.status = res.status; err.code = data.error; throw err;
+  }
   return data;
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -45,6 +73,30 @@ function toast(msg, type = 'info') {
 // "belum ada …" yang tersebar di tiap daftar.
 function emptyState(icon, text) {
   return `<div class="empty-state">${faIcon(icon, 'ic')}<p>${esc(text)}</p></div>`;
+}
+
+// ---------- Salin teks (temuan 39) ----------
+// Mengembalikan boolean jujur: true hanya bila teks benar-benar masuk
+// clipboard. Di HTTP LAN navigator.clipboard sering tidak ada, jadi
+// fallback execCommand dipakai — dan hasil false-nya tidak boleh
+// dilaporkan sebagai "tersalin", apalagi untuk token/password yang
+// hanya tampil sekali.
+async function copyText(text) {
+  const v = String(text == null ? '' : text);
+  if (!v) return false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(v);
+      return true;
+    }
+  } catch { /* jatuh ke fallback di bawah */ }
+  return copyTextFallback(v);
+}
+async function copyWithToast(text, okMsg) {
+  const ok = await copyText(text);
+  if (ok) toast(okMsg, 'success');
+  else toast('Gagal menyalin otomatis — salin manual teksnya', 'error');
+  return ok;
 }
 
 // ---------- Auth ----------
@@ -108,6 +160,10 @@ async function checkAuth() {
     return;
   }
   if (!s.authenticated) {
+    // Polling berhenti bersama sesi: tanpa ini timer status terus
+    // menembak endpoint terautentikasi dan memicu 401 berulang.
+    clearInterval(statusTimer); clearInterval(historyTimer);
+    currentUsername = ''; currentRole = null; currentPermissions = null;
     $('appView').classList.add('hidden');
     $('helpBtn').classList.add('hidden'); $('menuBtn').classList.add('hidden');
     $('authView').classList.remove('hidden');
@@ -193,9 +249,17 @@ function showView(name) {
   }
   document.querySelectorAll('.tabpage').forEach((x) => x.classList.add('hidden'));
   $('tab-' + name).classList.remove('hidden');
-  document.querySelectorAll('.tab[data-tab]').forEach((x) => x.classList.toggle('active', x.dataset.tab === name));
+  document.querySelectorAll('.tab[data-tab]').forEach((x) => {
+    x.classList.toggle('active', x.dataset.tab === name);
+    if (x.dataset.tab === name) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current');
+  });
   $('moreNavBtn').classList.toggle('active', MORE_VIEWS.includes(name));
-  document.querySelectorAll('[data-nav]').forEach((x) => x.classList.toggle('active', x.dataset.nav === name));
+  if (MORE_VIEWS.includes(name)) $('moreNavBtn').setAttribute('aria-current', 'page');
+  else $('moreNavBtn').removeAttribute('aria-current');
+  document.querySelectorAll('[data-nav]').forEach((x) => {
+    x.classList.toggle('active', x.dataset.nav === name);
+    if (x.dataset.nav === name) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current');
+  });
   closeSheet();
   closeDrawer();
   if (name === 'tunnel') loadTunnel();
@@ -212,14 +276,51 @@ function showView(name) {
 document.querySelectorAll('.tab').forEach((t) => t.onclick = () => showView(t.dataset.tab));
 $('helpBtn').onclick = () => showView('bantuan');
 
+// ---------- Jebakan fokus overlay (temuan 41) ----------
+// Sheet/drawer/galeri adalah dialog modal buatan sendiri: Tab tidak
+// boleh kabur ke halaman di belakangnya, dan fokus kembali ke tombol
+// pembukanya saat ditutup. (Dialog Panduan/QR memakai <dialog>
+// showModal bawaan browser yang sudah menjebak fokus sendiri.)
+let focusTrap = null;
+function trapFocus(container, opener) {
+  releaseFocusTrap(false);
+  const handler = (e) => {
+    if (e.key !== 'Tab') return;
+    const items = [...container.querySelectorAll('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+      .filter((el) => !el.disabled && el.offsetParent !== null);
+    if (!items.length) { e.preventDefault(); return; }
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !container.contains(document.activeElement))) {
+      e.preventDefault(); last.focus();
+    } else if (!e.shiftKey && (document.activeElement === last || !container.contains(document.activeElement))) {
+      e.preventDefault(); first.focus();
+    }
+  };
+  focusTrap = { container, opener: opener || null, handler };
+  document.addEventListener('keydown', handler, true);
+}
+function releaseFocusTrap(returnFocus) {
+  if (!focusTrap) return;
+  const { opener, handler } = focusTrap;
+  focusTrap = null;
+  document.removeEventListener('keydown', handler, true);
+  if (returnFocus && opener && document.contains(opener)) opener.focus();
+}
+
 // ---------- Sheet "Lainnya" ----------
 function openSheet() {
   $('moreSheet').classList.remove('hidden');
   $('sheetBackdrop').classList.remove('hidden');
+  trapFocus($('moreSheet'), $('moreNavBtn'));
+  const first = $('moreSheet').querySelector('.sheet-item:not(.hidden)');
+  if (first) first.focus();
 }
 function closeSheet() {
+  if ($('moreSheet').classList.contains('hidden')) return;
   $('moreSheet').classList.add('hidden');
   $('sheetBackdrop').classList.add('hidden');
+  releaseFocusTrap(true);
 }
 $('moreNavBtn').onclick = () => {
   if ($('moreSheet').classList.contains('hidden')) openSheet(); else closeSheet();
@@ -231,9 +332,14 @@ function openDrawer() {
   $('navDrawer').classList.add('open');
   $('navDrawer').setAttribute('aria-hidden', 'false');
   $('drawerBackdrop').classList.remove('hidden');
+  trapFocus($('navDrawer'), $('menuBtn'));
+  $('drawerClose').focus();
 }
 function closeDrawer() {
   if (!$('navDrawer').classList.contains('open')) return;
+  // Fokus keluar dulu sebelum aria-hidden: elemen berfokus di dalam
+  // subtree aria-hidden membingungkan pembaca layar.
+  releaseFocusTrap(true);
   $('navDrawer').classList.remove('open');
   $('navDrawer').setAttribute('aria-hidden', 'true');
   $('drawerBackdrop').classList.add('hidden');
@@ -294,7 +400,7 @@ const GUIDE_TOPICS = {
   'riwayat': { title: 'Riwayat', help: 'Dashboard', sections: [
     ['Grafik satu jam terakhir', 'p', 'CPU, RAM, dan baterai dicatat tiap 30 detik, lalu digambar sebagai grafik satu jam terakhir di Dashboard. Dari sini kamu bisa melihat apakah server yang baru dinyalakan membuat HP panas atau baterai turun lebih cepat.'],
     ['Kenapa ada titik kosong?', 'p', 'Titik kosong berarti sampel pada detik itu tidak terbaca — bukan grafiknya rusak. Sesudah KeiNode baru menyala grafik memang kosong dulu; tunggu beberapa menit sampai sampel terkumpul.'],
-    ['Baterai tidak terbaca?', 'p', 'Angka baterai datang dari Termux:API. Kalau kolomnya kosong terus, periksa aplikasi Termux:API terpasang di HP ini.'],
+    ['Baterai tidak terbaca?', 'p', 'Angka baterai datang dari perintah termux-battery-status milik Termux:API. Syaratnya dua-duanya: aplikasi Termux:API terpasang dari sumber yang sama dengan Termux (F-Droid dengan F-Droid, Play Store dengan Play Store — campuran sumber sering gagal diam-diam), dan paketnya di dalam Termux: pkg install termux-api. Keduanya belum lengkap, kolom baterai kosong terus.'],
   ] },
   'speedtest': { title: 'Speed Test Jaringan', help: 'Speed Test', sections: [
     ['Ping, unduh, unggah ke Cloudflare', 'p', 'Tombol Jalankan Speed Test mengukur ping (median 5 permintaan kosong), kecepatan unduh 10 MB, dan unggah 5 MB ke speed.cloudflare.com dari HP ini. Hasilnya kecepatan jalur HP ke Cloudflare — bukan kecepatan WiFi lokal, dan bukan kecepatan perangkat lain.'],
@@ -310,10 +416,12 @@ const GUIDE_TOPICS = {
     ['Plugin itu kode, bukan tema', 'p', 'Plugin adalah folder berisi manifest.json dan index.js di data/plugins/ yang dapat menambah kartu Dashboard, menu, rute /api/plugins/<nama>/…, log, dan notifikasi. Izinnya dinyatakan di manifest: card, menu, route, log, notify. Contoh hello sudah disiapkan dalam keadaan mati — aktifkan untuk melihat kartu statusnya.'],
     ['Bukan sandbox — baca sebelum mengaktifkan', 'p', 'Kode plugin berjalan di dalam KeiNode dengan hak panel itu sendiri. Izin manifest hanya membatasi API resmi; plugin jahat tetap dapat membaca berkas dan menjalankan perintah di HP ini. Aktifkan hanya plugin yang kodenya sudah kamu baca dan percaya, sama seperti menjalankan skrip dari internet di Terminal.'],
     ['Memasang plugin baru', 'ol', [
-      'Salin folder plugin ke data/plugins/<nama>/ lewat Terminal (folder data/ tertutup dari Berkas demi keamanan).',
+      'Salin folder plugin ke data/plugins/<nama>/ lewat Terminal (folder data/ tertutup dari Berkas demi keamanan), contohnya dari folder unduhan: cp -r ~/storage/downloads/plugin-cuaca ~/keinode/data/plugins/cuaca — sesuaikan lokasi KeiNode-mu.',
+      'Pastikan di dalam folder itu ada manifest.json dan index.js (contoh manifest di bawah).',
       'Buka Pengaturan > Plugin, ketuk Pindai Ulang Plugin.',
       'Baca nama, izin, dan statusnya, lalu ketuk Aktifkan. Plugin baru selalu mati sampai langkah ini.',
     ]],
+    ['Contoh manifest.json plugin cuaca', 'p', 'Isi minimalnya: {"name":"Cuaca Hari Ini","version":"1.0.0","description":"Kartu cuaca di Dashboard","main":"index.js","permissions":["card","log"]} — name adalah nama tampil plugin, main nama berkas utama polos di folder yang sama, dan permissions hanya berisi izin yang benar-benar dipakai (card/menu/route/log/notify). Nama foldernya (data/plugins/cuaca/) menjadi id plugin. Contoh lengkap yang bisa dibaca ada di plugin hello bawaan.'],
     ['Error, menonaktifkan, dan backup', 'ul', [
       'Plugin yang error saat dimuat atau saat kartunya/rutenya dipanggil dicatat di log plugin dan tidak menjatuhkan panel.',
       'Menonaktifkan mencabut kartu, menu, dan rutenya saat itu juga, tetapi kode yang sudah terlanjur jalan baru benar-benar berhenti sesudah KeiNode dijalankan ulang.',
@@ -329,7 +437,7 @@ const GUIDE_TOPICS = {
     ]],
     ['Sebelum menjalankan ulang', 'p', 'Server, situs, aplikasi, dan tunnel ikut berhenti bersama KeiNode. Yang Autostart-nya mati tidak menyala lagi — nyalakan manual dari kartunya. Kamu juga harus masuk lagi, karena sesi masuk hanya disimpan di memori.'],
     ['Tombolnya tidak berefek?', 'ul', [
-      'Wake Lock gagal: Termux:API belum terpasang.',
+      'Wake Lock gagal: Termux:API belum lengkap — aplikasi Termux:API dari sumber yang sama dengan Termux, plus pkg install termux-api di dalam Termux.',
       'Alamat LAN tidak terbuka: perangkat lain harus satu WiFi, dan KeiNode harus sudah dijalankan ulang sesudah Mode LAN dinyalakan.',
     ]],
   ] },
@@ -366,7 +474,7 @@ const GUIDE_TOPICS = {
   ] },
   'galeri': { title: 'Galeri', help: 'Pengelola Berkas', sections: [
     ['Foto dari tiga folder', 'p', 'Galeri membaca DCIM/Camera, Pictures, dan Screenshots. Pilih sumber foldernya, ketuk foto untuk ukuran penuh dan tombol Unduh.'],
-    ['Galeri kosong?', 'p', 'Biasanya izin penyimpanan Termux belum diberikan, atau folder sumber yang dipilih memang kosong. Periksa izinnya di pengaturan Android, lalu muat ulang.'],
+    ['Galeri kosong?', 'p', 'Galeri membaca folder bersama Android lewat ~/storage, yang baru ada sesudah termux-setup-storage dijalankan sekali di Termux dan izin penyimpanannya disetujui. Belum pernah? Jalankan termux-setup-storage, setujui dialog izin Android, lalu muat ulang galeri. Folder sumber yang memang kosong juga tampil kosong — coba folder lain (Kamera/Pictures/Screenshots).'],
     ['Kenapa foto besar lambat?', 'p', 'Pratinjau memakai berkas asli, bukan thumbnail kecil. Foto belasan MB memang butuh waktu dimuat lewat WiFi.'],
   ] },
   'git-berkas': { title: 'Git di Berkas', help: 'Pengelola Berkas', sections: [
@@ -376,6 +484,7 @@ const GUIDE_TOPICS = {
       'Pull mengambil perubahan, dan hanya fast-forward. KeiNode tidak akan membuat merge commit diam-diam.',
     ]],
     ['Pull ditolak?', 'p', 'Ada berkas lokal yang berubah atau branch-mu berpisah dari remote. Selesaikan lewat Terminal, tempat kamu bisa melihat konfliknya dengan jelas. Kartu Git tidak muncul berarti folder itu bukan repositori.'],
+    ['Repo privat dan kredensialnya', 'p', 'Fetch/Pull dari kartu ini hanya untuk remote https publik tanpa kredensial — panel tidak menyimpan token atau password Git. Repo privat: atur kredensialnya sendiri di Terminal (mis. token akses pribadi lewat credential helper Git, atau kunci SSH), lalu fetch/pull repo itu dari Terminal. Jangan menempel token Git ke URL remote yang tersimpan di .git/config — token itu ikut terbaca siapa pun yang membuka folder repo.'],
   ] },
   'tong-sampah': { title: 'Tong Sampah', help: 'Pengelola Berkas', sections: [
     ['Hapus di Berkas belum benar-benar hilang', 'p', 'Tombol Hapus memindahkan berkas ke tong sampah, bukan menghapus permanen. Salah hapus masih bisa diselamatkan dari sini.'],
@@ -394,6 +503,12 @@ const GUIDE_TOPICS = {
     ['Link mati sendiri', 'p', 'Masa berlaku habis, kuota unduhan tercapai, atau link sudah kamu cabut — ketiganya membuat link berhenti bekerja. Buat link baru bila masih dibutuhkan.'],
   ] },
   'pengguna': { title: 'Pengguna Terbatas', help: 'Pengguna Terbatas', sections: [
+    ['Membuat akun tamu langkah demi langkah', 'ol', [
+      'Buka Pengaturan > Pengguna Terbatas, isi nama pengguna (mis. tamu) dan password minimal 8 karakter.',
+      'Centang izinnya: Lihat Dashboard, Baca berkas, Tulis berkas, Lihat Panel Server, dan/atau Start/Stop/Restart server. Izin tulis otomatis mencakup baca; kendali server mencakup lihat.',
+      'Ketuk Tambah Pengguna, lalu berikan nama + password itu ke orangnya. Ia masuk dari halaman masuk yang sama dan hanya melihat menu yang diizinkan.',
+      'Mau mengubahnya nanti: centang ulang lalu Simpan Izin, atau Reset Password — keduanya langsung memutuskan sesi pengguna itu.',
+    ]],
     ['Akun tamu dengan izin seperlunya', 'p', 'Pengguna terbatas cocok untuk keluarga atau teman yang hanya perlu melihat Dashboard, membaca berkas, atau menyalakan server — tanpa memberi password pemilik. Centang izinnya satu per satu; tanpa centang, ia hanya dapat membuka Bantuan.'],
     ['Yang tidak pernah bisa mereka buka', 'p', 'Pengaturan, Terminal, token API, backup, WebDAV, SSH, tunnel, hosting, aplikasi, database, log, jadwal, galeri, Papan Tempel, dan membuat link berbagi selalu khusus pemilik. Penegakannya di server: mengetik alamat API-nya manual tetap ditolak.'],
     ['Mengubah izin atau menghapus', 'ul', [
@@ -407,7 +522,7 @@ const GUIDE_TOPICS = {
     ['Clone repo publik, atau mulai dari template', 'p', 'Dua jalan pintas menuju server baru: ambil proyek jadi dari GitHub, atau mulai dari rangka kosong Node, Python, Go, dan situs statis. Keduanya berakhir di formulir Buat Server yang sudah terisi.'],
     ['Clone dari GitHub', 'ol', [
       'Isi URL https repo publik dan nama folder tujuan yang masih baru/kosong.',
-      'Ketuk Clone. Hanya https publik tanpa kredensial — repo privat clone lewat Terminal.',
+      'Ketuk Clone. Hanya https publik tanpa kredensial — repo privat clone lewat Terminal sesudah kredensial Git diatur di sana (token akses pribadi atau kunci SSH); panel tidak menyimpan kredensial Git dan URL berisi token ditolak.',
       'Periksa formulir Buat Server yang terisi otomatis, sesuaikan perintahnya, lalu buat servernya.',
     ]],
     ['Template starter', 'p', 'Pilih bahasa, isi nama folder, ketuk Buat Template. Runtime bahasanya harus sudah terpasang di Aplikasi, bagian Runtime — template Node tidak jalan tanpa Node.'],
@@ -447,7 +562,8 @@ const GUIDE_TOPICS = {
       'Ketuk Tambah Jadwal.',
       'Jadwal hanya menyalakan. Server yang sudah berjalan dilewati, dan jadwal tidak pernah menghentikan server.',
     ]],
-    ['Jadwal tidak menyalakan?', 'p', 'KeiNode harus sedang berjalan pada jam itu. Kalau Termux ditidurkan Android, jadwal ikut tertidur — Wake Lock di Aksi Cepat membantu.'],
+    ['Jam jadwal mengikuti jam HP ini', 'p', 'Mode harian memakai zona waktu perangkat HP ini (jam yang tampil di HP), bukan zona waktu browser yang membuka panel. Panel dibuka dari laptop di zona lain pun, jadwal 07:30 tetap berarti 07:30 di HP. Ganti zona waktu HP berarti jadwal ikut bergeser.'],
+    ['Jadwal tidak menyalakan?', 'p', 'KeiNode harus sedang berjalan pada jam itu. Kalau Termux ditidurkan Android, jadwal ikut tertidur — Wake Lock di Aksi Cepat membantu. Jadwal harian yang menitnya terlewat karena KeiNode mati tetap dikejar di hari yang sama begitu KeiNode menyala lagi; jadwal yang baru dibuat sesudah jamnya hari ini menunggu besok.'],
   ] },
   'konsol': { title: 'Konsol Server', help: 'Panel Server', sections: [
     ['Log, grafik, dan stdin servermu', 'p', 'Konsol menampilkan keluaran server secara langsung, grafik CPU/RAM prosesnya, dan kolom untuk mengirim perintah ke stdin — berguna untuk server yang menunggu masukan, misalnya perintah stop bawaan programnya.'],
@@ -477,8 +593,14 @@ const GUIDE_TOPICS = {
     ['Hostname domainmu sendiri lewat tunnel', 'p', 'Mode Token menjalankan tunnel Cloudflare milikmu, sehingga layanan di HP bisa dibuka lewat hostname seperti blog.domainmu.com — tetap, tidak acak seperti Quick Tunnel.'],
     ['Yang disiapkan di Cloudflare dulu', 'ul', [
       'Domain terdaftar di Cloudflare.',
-      'Tunnel sudah dibuat di Cloudflare Zero Trust dan token konektornya disalin.',
       'cloudflared terpasang di Termux: pkg install cloudflared.',
+      'Tunnel dibuat dan token konektornya disalin (jalur menunya di bawah).',
+    ]],
+    ['Mengambil token konektor di dashboard Cloudflare', 'ol', [
+      'Buka one.dash.cloudflare.com, masuk, lalu menu Networks > Tunnels (di dashboard baru: Networking > Tunnels).',
+      'Create a tunnel > Cloudflared > beri nama (mis. keinode-hp) > Save tunnel.',
+      'Di halaman Install and run a connector, salin token dari perintah yang ditampilkan — potongan panjang sesudah --token. Itulah yang ditempel di kartu ini; perintah lengkapnya tidak perlu dijalankan, KeiNode yang menjalankan cloudflared-nya.',
+      'Token yang sama bisa dilihat lagi kapan pun: Networks > Tunnels > nama tunnel > Configure > token konektor ditampilkan di sana.',
     ]],
     ['Urutan menyalakannya', 'ol', [
       'Simpan token konektor di kartu ini. Token tersimpan terproteksi dan tidak pernah ditampilkan lagi.',
@@ -495,7 +617,13 @@ const GUIDE_TOPICS = {
     ['Syarat sebelum Tambah Rute', 'ul', [
       'Domain terdaftar di Cloudflare dan tunnel sudah dibuat.',
       'Mode Token sedang berjalan, dan layanan tujuan sedang berjalan juga.',
-      'Token API Cloudflare terbatas dengan izin Account Tunnel dan Zone DNS.',
+      'Token API Cloudflare terbatas dengan izin Account Tunnel dan Zone DNS (jalur menunya di bawah).',
+    ]],
+    ['Membuat token API di dashboard Cloudflare', 'ol', [
+      'Buka dash.cloudflare.com > foto profil kanan atas > My Profile > API Tokens > Create Token > Create Custom Token.',
+      'Beri nama (mis. keinode-rute), tambahkan dua izin: Account > Cloudflare Tunnel > Edit, dan Zone > DNS > Edit.',
+      'Account Resources: akunmu. Zone Resources: Include > Specific zone > domainmu saja — jangan All zones.',
+      'Continue to summary > Create Token, lalu salin token yang tampil sekali itu ke kartu Rute Hostname Publik. Account ID ada di halaman ringkasan domain (Overview, kolom kanan) bila panel tidak menemukannya sendiri.',
     ]],
     ['Memasang rute', 'ol', [
       'Simpan token API, ketuk Muat Tunnel, pilih tunnel-nya.',
@@ -551,9 +679,10 @@ const GUIDE_TOPICS = {
     ['Filebrowser, Syncthing, Nextcloud, dan kawan-kawan', 'p', 'Aplikasi server siap pakai yang dipasang dan dijalankan dari panel, tanpa kamu mengurus unduhan dan konfigurasinya manual.'],
     ['Memasang aplikasi', 'ul', [
       'Pemasangan butuh internet dan ruang penyimpanan yang cukup.',
-      'Sebagian aplikasi meminta password admin buatanmu sendiri — buat yang kuat dan catat.',
+      'Filebrowser dan Nextcloud meminta password admin buatanmu sendiri — nama pengguna admin-nya selalu admin, yang kamu buat hanya password-nya. Masuk pertama kali sebagai admin dengan password itu, lalu catat di tempat aman.',
       'Ikuti tahap pemasangannya sampai selesai; jangan tutup panel di tengah jalan.',
     ]],
+    ['Syncthing: pasangkan perangkatnya dulu', 'p', 'Syncthing tidak punya akun admin. Sesudah Start, buka halaman Syncthing dari kartunya, lalu tambahkan perangkat lain lewat Add Remote Device dengan Device ID perangkat itu (di aplikasi Syncthing perangkat tujuan: menu > Show device ID), dan setujui permintaan pasangan yang muncul di kedua sisi. Folder baru ikut tersinkron sesudah kamu membagikannya ke perangkat yang sudah berpasangan — memasang aplikasinya saja belum menyinkronkan apa pun.'],
     ['Sesudah terpasang', 'p', 'Start dari kartunya, lalu buka alamat lokal yang tampil. Aplikasi berhenti bersama KeiNode; aktifkan Autostart bila tersedia dan kamu ingin ia menyala lagi sendiri. Pemasangan gagal? Log pemasangan di kartu aplikasi menyebut tahap yang bermasalah.'],
     ['Menghapus aplikasi menghapus datanya', 'p', 'Hapus aplikasi membuang folder beserta seluruh datanya dan tidak dapat dibatalkan. Cadangkan dulu yang penting.'],
   ] },
@@ -567,6 +696,7 @@ const GUIDE_TOPICS = {
     ]],
     ['Dibuka dari perangkat lain?', 'p', 'Mode LAN harus sudah aktif sebelum situs dinyalakan. Situs yang Start saat panel masih loopback hanya bisa dibuka dari HP ini — jalankan ulang KeiNode dengan Mode LAN, lalu Start lagi situsnya.'],
     ['PHP tidak jalan di sini', 'p', 'Hosting hanya statis: tidak ada PHP dan tidak ada kode server-side. Berkas .php akan disajikan sebagai teks, bukan dijalankan. Menghapus situs dari daftar tidak menghapus foldernya.'],
+    ['.env dan .git tidak ikut terbuka', 'p', 'Folder situs sering folder proyek yang ikut memuat .env dan .git/config. Berkas/folder diawali titik tidak pernah disajikan (404) — termasuk lewat symlink bernama polos — dan folder diawali titik tidak bisa jadi root situs. Satu-satunya pengecualian .well-known di akar situs untuk verifikasi domain/ACME. Situs tetap tanpa login, jadi secret tetap jangan disimpan di folder situs.'],
   ] },
   'log': { title: 'Log', help: 'Log', sections: [
     ['Tiga sumber log, satu tempat', 'p', 'Log server KeiNode, log tunnel cloudflared, dan catatan insiden dibaca dari sini tanpa membuka Terminal. Saat ada yang aneh, ini tempat melihatnya.'],
@@ -594,6 +724,7 @@ const GUIDE_TOPICS = {
       'Konfirmasi dengan kode 6 digit dari autentikator.',
       'Menonaktifkan juga wajib password plus kode yang sah.',
     ]],
+    ['Autentikator yang cocok dan parameternya', 'p', 'Google Authenticator, Microsoft Authenticator, Aegis, dan 2FAS semuanya cocok: tambah akun manual (Enter a setup key / Masukkan kunci penyiapan), isi nama akun bebas (mis. KeiNode), tempel secret-nya, jenisnya Time-based (berbasis waktu). Parameter KeiNode standar: TOTP SHA-1, 6 digit, periode 30 detik — alamat otpauth yang ditampilkan panel sudah memuat semuanya bila autentikatormu menerima tempel alamat. Kode berganti tiap 30 detik; jam HP yang meleset jauh membuat kode selalu ditolak.'],
     ['Tidak ada kode cadangan', 'p', 'KeiNode tidak menerbitkan kode pemulihan. Autentikator hilang berarti akun harus dibuat ulang dari Termux seperti lupa password. Simpan secret-nya di tempat aman saat pertama tampil.'],
     ['Kode ditolak?', 'p', 'Pastikan jam perangkat tepat — kode TOTP bergantung waktu — dan kode itu belum pernah dipakai; kode yang sama tidak diterima dua kali.'],
   ] },
@@ -606,6 +737,7 @@ const GUIDE_TOPICS = {
     ]],
     ['Alamat tidak terbuka?', 'p', 'Perangkat lain beda WiFi, atau KeiNode belum dijalankan ulang sesudah Mode LAN dinyalakan. Dua sebab itu menutupi hampir semua kasus.'],
     ['Matikan sesudah selesai', 'p', 'Selama Mode LAN aktif, halaman masuk terbuka ke seluruh jaringan lokal. Di WiFi publik jangan dinyalakan; selesai pakai, matikan dan jalankan ulang.'],
+    ['Cookie sesi di alamat yang sama', 'p', 'Lewat Tunnel (HTTPS) cookie sesi memakai nama __Host- dengan flag Secure, jadi aplikasi lain di hostname yang sama tidak dapat menimpanya. Lewat Mode LAN (HTTP polos) flag Secure tidak mungkin dipakai — browser menolaknya di HTTP — sehingga cookie sesi berbagi ruang nama dengan aplikasi lain di alamat IP/hostname yang sama: aplikasi tidak tepercaya di alamat yang sama dapat mencoba menimpa cookie panel. Jangan menjalankan aplikasi tidak tepercaya di alamat yang sama dengan panel, dan untuk akses rutin dari luar lebih aman memakai hostname khusus panel lewat Tunnel.'],
   ] },
   'kesehatan': { title: 'Cek Kesehatan Layanan', help: 'Panel Server', sections: [
     ['KeiNode mengetuk port layananmu', 'p', 'Berkala, KeiNode membuka alamat lokal tiap server dan situs yang berjalan untuk memastikan mereka benar-benar menjawab — bukan sekadar prosesnya hidup.'],
@@ -615,11 +747,12 @@ const GUIDE_TOPICS = {
       'Atur interval pemeriksaannya, atau Mati untuk manual lewat tombol Cek sekarang.',
     ]],
     ['Server tidak ikut diperiksa?', 'p', 'Port server harus diketahui KeiNode, dari variabel PORT atau argumen --port pada perintahnya. Server tanpa port yang terbaca dilewati, bukan dinyatakan bermasalah.'],
+    ['Situs diperiksa penandanya', 'p', 'Situs Hosting wajib membalas dengan penanda khusus KeiNode; layanan asing yang kebetulan menduduki port situs dinyatakan bermasalah, bukan sehat. Server pengguna tidak punya penanda baku, jadi pemeriksaannya tetap generik: menjawab HTTP 2xx/3xx dianggap sehat.'],
   ] },
   'notifikasi': { title: 'Notifikasi Termux', help: 'Pengaturan & Akun', sections: [
     ['Kejadian penting jadi notifikasi Android', 'p', 'Server berhenti sendiri, Watchdog menjalankan ulang, backup selesai, layanan berubah sehat/bermasalah — semuanya dikirim sebagai notifikasi, jadi kamu tahu tanpa membuka panel.'],
-    ['Termux:API wajib ada', 'p', 'Notifikasi dikirim lewat aplikasi Termux:API, dan izin notifikasinya harus diberikan di pengaturan Android. Nyalakan saklar Notifikasi di Pengaturan sesudah keduanya siap.'],
-    ['Notifikasi tidak muncul?', 'p', 'Periksa Termux:API terpasang dan izin notifikasinya tidak diblokir. Status di kartu Pengaturan ditulis jujur — kalau tertulis tidak tersedia, di situlah masalahnya.'],
+    ['Dua syarat Termux:API sebelum saklar dinyalakan', 'p', 'Notifikasi dikirim lewat perintah termux-notification. Syaratnya dua-duanya: aplikasi Termux:API terpasang dari sumber yang sama dengan Termux (F-Droid dengan F-Droid, Play Store dengan Play Store — campuran sumber sering gagal diam-diam), dan paketnya di dalam Termux: pkg install termux-api. Sesudah itu beri izin notifikasi untuk aplikasi Termux:API di pengaturan Android, baru nyalakan saklar Notifikasi di Pengaturan.'],
+    ['Notifikasi tidak muncul?', 'p', 'Periksa berurutan: aplikasi Termux:API terpasang dari sumber yang sama dengan Termux, paket termux-api terpasang (pkg install termux-api), dan izin notifikasi Termux:API tidak diblokir Android. Status di kartu Pengaturan ditulis jujur — kalau tertulis tidak tersedia, di situlah masalahnya.'],
   ] },
   'rotasi-log': { title: 'Rotasi Log', help: 'Pengaturan & Akun', sections: [
     ['Log tidak tumbuh tanpa batas', 'p', 'Berkas log server dan pemasangan yang melewati batas ukuran diputar: isinya menjadi arsip .1 dan berkas baru dimulai dari kosong. Penyimpanan HP tidak habis oleh log lama.'],
@@ -640,14 +773,15 @@ const GUIDE_TOPICS = {
       'Periksa nama pengguna (hasil whoami), port 8022, alamat IP HP, dan kedua perangkat di WiFi yang sama.',
       'Peringatan post-quantum key exchange di OpenSSH versi lama itu tidak berbahaya dan bukan error — abaikan saja, sambungan tetap jalan.',
       'Kunci publik sifatnya opsional dan lebih aman daripada password: tempel kunci .pub perangkat penyambung di kartu ini. Kunci privat jangan pernah ditempel di mana pun.',
-      'Ingat: SSH mendengarkan semua antarmuka jaringan, jadi perangkat lain di jaringan yang sama dapat mencoba masuk. Matikan SSH bila tidak dipakai.',
+      'Ingat: SSH mendengarkan semua antarmuka jaringan (0.0.0.0/::), jadi perangkat lain di jaringan yang sama dapat mencoba masuk. Matikan SSH bila tidak dipakai.',
     ]],
+    ['Status autentikasi password', 'p', 'Panel membaca konfigurasi efektif sshd (termasuk berkas Include) untuk menyatakan autentikasi password aktif atau nonaktif. Bila konfigurasi tidak terbaca atau nilainya hanya berlaku dalam blok Match, panel menyatakan tidak diketahui — itu bukan berarti aktif maupun nonaktif, periksa sshd_config sendiri bila ragu.'],
   ] },
   'pembaruan': { title: 'Pembaruan & Catatan Versi', help: 'Pengaturan & Akun', sections: [
     ['Ada versi baru atau tidak?', 'p', 'Periksa Pembaruan menanyakan rilis terbaru KeiNode di GitHub dan membandingkannya dengan versi yang sedang berjalan di HP ini. Butuh internet.'],
     ['Catatan versi tanpa internet', 'p', 'Ringkasan perubahan versi-versi terakhir terbundel di aplikasi, jadi tetap terbaca tanpa jaringan dari kartu ini.'],
     ['Tidak ada pasang otomatis', 'p', 'KeiNode tidak memperbarui dirinya sendiri. Mengunduh dan memasang versi baru tetap keputusan dan tindakanmu.'],
-    ['Periksa gagal bukan berarti terbaru', 'p', 'Repositori KeiNode bersifat privat, jadi tanpa token pemeriksaan bisa gagal dibaca. Itu berarti "tidak dapat diperiksa", bukan "sudah versi terbaru".'],
+    ['Periksa gagal bukan berarti terbaru', 'p', 'Repositori KeiNode bersifat publik, jadi pemeriksaan tidak butuh token. Kalau tetap gagal — internet mati, GitHub membatasi permintaan, atau belum ada rilis yang diterbitkan — artinya "tidak dapat diperiksa", bukan "sudah versi terbaru".'],
   ] },
   'diagnostik': { title: 'Ekspor Diagnostik', help: 'Pengaturan & Akun', sections: [
     ['Satu ZIP untuk menjelaskan masalahmu', 'p', 'Bundel diagnostik berisi ringkasan status, log terakhir, dan insiden — cukup untuk menunjukkan apa yang terjadi tanpa kamu menyalin satu-satu dari layar.'],
@@ -659,16 +793,22 @@ const GUIDE_TOPICS = {
       'Ekspor JSON: daftar server, jadwal, catatan, pengaturan, dan ringkasan riwayat — tanpa password. Aman dibagikan sebagai contoh konfigurasi.',
       'Backup Lengkap: seluruh data KeiNode, untuk memulihkan panel seperti semula.',
     ]],
-    ['Backup Lengkap berisi secret', 'p', 'Di dalamnya ada hash password pemilik dan pengguna terbatas, secret 2FA, dan token tunnel. Simpan di tempat pribadi, jangan kirim ke grup atau unggah ke tempat publik.'],
-    ['Memulihkan mengganti data saat ini', 'p', 'Pulihkan menimpa data KeiNode yang sekarang; sesudahnya jalankan ulang KeiNode sendiri, lalu masuk lagi. Pastikan berkas backup-nya memang yang kamu maksud.'],
+    ['Backup Lengkap setara kredensial root', 'p', 'Di dalamnya ada hash password pemilik dan pengguna terbatas, secret 2FA, token tunnel/API, dan kode plugin. Siapa pun yang memegang berkas ini dan bisa masuk panel dapat mengambil alih akun pemilik lewat pemulihan. Simpan di tempat pribadi, jangan kirim ke grup atau unggah ke tempat publik.'],
+    ['Pratinjau dulu, password lagi, baru pulihkan', 'ol', [
+      'Pilih berkas backup; KeiNode menampilkan pratinjau isinya: versi, tanggal, akun pemilik yang akan berlaku, dan jumlah berkas config/data.',
+      'Periksa akun pemilik dan tanggalnya memang yang kamu maksud — sesudah pulih, akun itulah yang berlaku.',
+      'Masukkan ulang password pemilik saat ini untuk menerapkan; sesi login saja tidak cukup, dan password salah berulang mengunci seperti login.',
+      'Sesudah selesai jalankan ulang KeiNode sendiri, lalu masuk dengan password dari backup itu — bukan password yang berlaku sebelum pemulihan. Backup lama berarti password lama; lupa password saat backup dibuat berarti akun hasil pulihan tidak bisa dimasuki (jalan keluarnya hapus config/auth.json dari Termux seperti lupa password).',
+    ]],
     ['Backup otomatis tetap di HP ini', 'p', 'Backup Otomatis menyimpan tujuh terbaru di HP yang sama. Itu melindungi dari salah hapus, bukan dari HP hilang atau rusak — unduh Backup Lengkap sesekali ke tempat lain.'],
+    ['Ada yang dilewati dari backup?', 'p', 'Symlink, folder kosong, berkas tak terbaca, dan berkas khusus (socket/FIFO/perangkat) tidak ikut ZIP backup. Sesudah unduh manual, panel menampilkan laporan jumlah yang dilewati per jenis; backup otomatis mencatatnya di log dan notifikasi. Angka bukan nol berarti ada isi yang tidak ikut — periksa sebelum mengandalkan backup itu.'],
   ] },
   'sesi': { title: 'Sesi Aktif', help: 'Pengaturan & Akun', sections: [
     ['Siapa saja yang sedang masuk?', 'p', 'Daftar perangkat yang sesinya masih berlaku, lengkap dengan label browsernya. Lihat ada perangkat asing? Cabut saat itu juga.'],
     ['Mencabut perangkat', 'ul', [
       'Cabut memutuskan perangkat itu seketika; ia harus masuk lagi dengan password.',
       'Keluar semua sesi memutus semuanya, termasuk perangkat yang sedang kamu pakai ini.',
-      'Maksimal 10 sesi; yang tertua dicabut otomatis saat sesi ke-11 masuk.',
+      'Maksimal 10 sesi aktif per pengguna; sesi ke-11 milik pengguna yang sama mencabut sesi tertuanya sendiri, bukan sesi pengguna lain. Plafon keseluruhan 100 sesi untuk semua pengguna.',
     ]],
     ['Sesi ini tidak bisa dicabut dari daftar', 'p', 'Sengaja, supaya kamu tidak mengunci diri sendiri tanpa sadar. Mau memutus perangkat ini juga? Pakai Keluar semua sesi.'],
     ['Menjalankan ulang memutus semua sesi', 'p', 'Sesi hanya disimpan di memori server. KeiNode berhenti, semua sesi gugur, semua perangkat masuk lagi. Itu juga sebabnya mengganti password dan menjalankan ulang terasa "mengeluarkan" semua orang.'],
@@ -680,7 +820,9 @@ const GUIDE_TOPICS = {
       'Ketuk Buat Token dan salin tokennya saat itu juga — yang tersimpan hanya hash-nya.',
       'Token bocor atau tidak dipakai? Cabut dari daftar; scope dan nama bisa diubah tanpa membuat token baru.',
     ]],
+    ['Memakai token dari curl', 'p', 'Token dikirim sebagai header Authorization. Contoh membaca status dari perangkat lain di WiFi yang sama (ganti IP dan tokennya): curl -H "Authorization: Bearer <redacted>" http://192.168.1.10:8080/api/v1/status — dan scope control menyalakan server dengan: curl -X POST -H "Authorization: Bearer <redacted>" http://192.168.1.10:8080/api/v1/processes/api-demo/start. Token salah atau sudah dicabut menjawab 401; scope read yang meminta start menjawab 403.'],
     ['Webhook: KeiNode yang mengetuk pintumu', 'p', 'Saat proses berhenti, sehat lagi, atau backup selesai, KeiNode mengirim POST JSON ke URL pilihanmu dengan header X-KeiNode-Signature berisi HMAC-SHA256 atas body mentah. Penerima yang memverifikasi tanda tangan itu tahu pengirimnya benar KeiNode ini. Secret-nya tampil sekali saat webhook pertama disimpan atau diganti.'],
+    ['Memverifikasi tanda tangan di penerima', 'p', 'Header X-KeiNode-Signature berbentuk sha256=<heksa>. Penerima menghitung HMAC-SHA256 atas body mentah persis seperti diterima (jangan parse lalu stringify ulang — urutan/spasi mengubah hasil) dengan secret webhook sebagai kunci, lalu membandingkannya secara constant-time. Contoh Node.js: const crypto = require("crypto"); const hitung = "sha256=" + crypto.createHmac("sha256", SECRET).update(bodyMentah).digest("hex"); const cocok = crypto.timingSafeEqual(Buffer.from(hitung), Buffer.from(req.headers["x-keinode-signature"] || "")); — tolak permintaan yang tidak cocok.'],
     ['Tujuan lokal harus kamu izinkan sendiri', 'ul', [
       'Penerima di WiFi yang sama (mis. Home Assistant) butuh centang Izinkan alamat lokal/LAN.',
       'Alamat metadata cloud selalu ditolak, dan redirect tidak diikuti — pakai URL tujuan akhir.',
@@ -705,10 +847,24 @@ const GUIDE_TOPICS = {
   ] },
   'telegram': { title: 'Peringatan Telegram', help: 'Pengaturan & Akun', sections: [
     ['Bot milikmu sendiri yang mengabari', 'p', 'Peringatan Telegram dikirim lewat bot yang kamu buat sendiri di BotFather, bukan bot bersama. Proses berhenti, baterai rendah, dan penyimpanan hampir penuh masuk sebagai pesan ke chat pilihanmu.'],
-    ['Menyiapkan bot dan chat ID', 'ol', [
-      'Buat bot lewat @BotFather dan salin token bot-nya.',
-      'Ajak bot itu bicara sekali (atau masukkan ke grup tujuan) supaya Telegram mengizinkan bot mengirim ke chat itu.',
-      'Isi token bot + chat ID di kartu ini, simpan, lalu ketuk Tes Telegram sampai pesan tes masuk.',
+    ['Membuat bot di BotFather', 'ol', [
+      'Di Telegram, buka @BotFather (centang biru), kirim /newbot.',
+      'Isi nama bot (bebas, mis. KeiNode HPku), lalu username bot yang wajib berakhiran bot, mis. keinode_hpku_bot.',
+      'BotFather membalas token berbentuk 123456789:AAE... — salin token itu; itulah token bot untuk kartu ini. Token bocor? /revoke di BotFather, lalu isi token baru di sini.',
+    ]],
+    ['Chat ID pribadi: tanya @userinfobot', 'ol', [
+      'Buka bot barumu, ketuk Start dan kirim pesan apa pun (mis. halo). Langkah ini wajib: Telegram melarang bot mengirim ke orang yang belum pernah mengajaknya bicara.',
+      'Buka @userinfobot dan ketuk Start — ia membalas Id: 123456789. Angka itulah chat ID pribadi kamu.',
+      'Alternatif tanpa bot lain: buka https://api.telegram.org/bot<token>/getUpdates di browser sesudah mengirim pesan ke botmu, lalu baca "chat":{"id":123456789,...} di jawabannya.',
+    ]],
+    ['Chat ID grup: awalan -100', 'ol', [
+      'Masukkan bot ke grup tujuan (info grup > Tambah anggota > username bot), lalu kirim satu pesan di grup itu. Bot yang belum pernah melihat pesan grup tidak bisa mengirim ke sana.',
+      'Buka https://api.telegram.org/bot<token>/getUpdates dan cari "chat":{"id":-1001234567890,"type":"supergroup"} — chat ID grup selalu negatif dan grup super diawali -100. Salin utuh termasuk tanda minusnya.',
+      'Peringatan masuk ke grup berarti semua anggota grup membacanya. Untuk peringatan pribadi, chat ID pribadi lebih tepat.',
+    ]],
+    ['Mengisi dan mengetesnya di kartu ini', 'ol', [
+      'Isi token bot + chat ID di kartu Peringatan Telegram, nyalakan saklarnya, simpan.',
+      'Ketuk Tes Telegram sampai pesan tes masuk ke chat tujuan. Belum masuk? Baca pesan errornya di bawah.',
     ]],
     ['Ambang dan cooldown anti banjir', 'p', 'Baterai dan penyimpanan diperingatkan saat menyebrangi ambang yang kamu atur, bukan setiap menit selama masih rendah/penuh. Kejadian yang sama juga ditahan cooldown pilihanmu, jadi proses yang berhenti berulang tidak membanjiri chat.'],
     ['Token tidak pernah ditampilkan lagi', 'ul', [
@@ -1104,9 +1260,7 @@ function renderLan(d) {
 async function copyLanUrl() {
   const url = $('lanUrl').textContent;
   if (!url) return;
-  try { await navigator.clipboard.writeText(url); }
-  catch { await copyTextFallback(url); }
-  toast('Alamat LAN tersalin', 'success');
+  await copyWithToast(url, 'Alamat LAN tersalin');
 }
 $('lanCopy').onclick = (e) => copyLanUrl(e.currentTarget);
 $('setLanCopy').onclick = (e) => copyLanUrl(e.currentTarget);
@@ -1134,8 +1288,8 @@ async function loadNotes() {
     $('notesList').querySelectorAll('[data-note]').forEach((b) => b.onclick = async () => {
       const note = notes.find((x) => x.id === b.dataset.id);
       if (b.dataset.note === 'copy' && note) {
-        try { await navigator.clipboard.writeText(note.text); b.innerHTML = faIcon('check', 'ic ic-inline') + ' Tersalin'; setTimeout(() => { b.innerHTML = faIcon('copy', 'ic ic-inline') + ' Salin'; }, 1500); }
-        catch { prompt('Salin teks ini:', note.text); }
+        if (await copyText(note.text)) { b.innerHTML = faIcon('check', 'ic ic-inline') + ' Tersalin'; setTimeout(() => { b.innerHTML = faIcon('copy', 'ic ic-inline') + ' Salin'; }, 1500); }
+        else prompt('Salin otomatis gagal — salin teks ini manual:', note.text);
       }
       if (b.dataset.note === 'del' && confirm('Hapus catatan ini? Catatan tidak dapat dikembalikan.')) {
         try { await api('/api/notes/' + encodeURIComponent(b.dataset.id), { method: 'DELETE' }); } catch (e) { toast(e.message, 'error'); }
@@ -1225,7 +1379,7 @@ function fileRowHtml(e) {
   const isArchive = e.type === 'file' && (lowerPath.endsWith('.zip') || lowerPath.endsWith('.tar.gz') || lowerPath.endsWith('.tgz'));
   return `
     <div class="filerow">
-      <button type="button" class="name" data-path="${esc(e.path)}" data-type="${e.type}" data-size="${e.size == null ? '' : e.size}">${e.type === 'dir' ? faIcon('folder', 'ic ic-folder') : faIcon('file', 'ic ic-file')} ${esc(label)}</button>
+      <button type="button" class="name" data-path="${esc(e.path)}" data-type="${e.type}" data-size="${e.size == null ? '' : e.size}">${e.type === 'dir' ? faIcon('folder', 'ic ic-folder') : faIcon('file', 'ic ic-file')} ${esc(label)}${e.symlink ? ' <span class="muted">(tautan)</span>' : ''}</button>
       <div class="filemeta">
       <span class="muted">${e.type === 'file' ? fmtBytes(e.size) : ''}</span>
       <span class="fileactions">
@@ -1388,7 +1542,9 @@ async function gitAction(kind) {
 $('gitFetchBtn').onclick = () => gitAction('fetch');
 $('gitPullBtn').onclick = () => gitAction('pull');
 // ---------- Pencarian berkas (rekursif, dari folder yang sedang dibuka) ----------
+let searchSeq = 0;
 function clearSearch() {
+  searchSeq++; // hasil pencarian yang masih terbang tidak boleh mendarat
   $('searchClear').classList.add('hidden');
   $('searchInfo').classList.add('hidden');
 }
@@ -1406,9 +1562,15 @@ $('searchModeContent').onclick = () => setSearchMode('content');
 async function runSearch() {
   const q = $('searchInput').value.trim();
   if (!q) return;
+  // Penjaga urutan (temuan 38): pencarian lambat yang selesai belakangan
+  // tidak boleh menimpa hasil pencarian yang lebih baru.
+  const seq = ++searchSeq;
+  const mode = searchMode;
+  const pathAtStart = currentPath;
   try {
-    if (searchMode === 'content') {
-      const data = await api('/api/files/search-content?q=' + encodeURIComponent(q) + '&path=' + encodeURIComponent(currentPath));
+    if (mode === 'content') {
+      const data = await api('/api/files/search-content?q=' + encodeURIComponent(q) + '&path=' + encodeURIComponent(pathAtStart));
+      if (seq !== searchSeq) return;
       $('searchInfo').textContent = `${data.matches.length} kecocokan untuk "${q}" di /${data.path} — ${data.scanned} berkas dipindai, ${data.skipped} dilewati${data.truncated ? ' (hasil dibatasi)' : ''}`;
       $('searchInfo').classList.remove('hidden');
       $('searchClear').classList.remove('hidden');
@@ -1423,13 +1585,14 @@ async function runSearch() {
       });
       return;
     }
-    const data = await api('/api/files/search?q=' + encodeURIComponent(q) + '&path=' + encodeURIComponent(currentPath));
+    const data = await api('/api/files/search?q=' + encodeURIComponent(q) + '&path=' + encodeURIComponent(pathAtStart));
+    if (seq !== searchSeq) return;
     $('searchInfo').textContent = `${data.results.length} hasil untuk "${q}" di /${data.path}${data.truncated ? ' (dibatasi 200 hasil pertama)' : ''}`;
     $('searchInfo').classList.remove('hidden');
     $('searchClear').classList.remove('hidden');
     $('fileList').innerHTML = data.results.map(fileRowHtml).join('') || emptyState('magnifying-glass', 'Tidak ada berkas yang cocok dengan pencarian itu. Coba kata kunci lain.');
     bindFileRows();
-  } catch (e) { toast(e.message, 'error'); }
+  } catch (e) { if (seq === searchSeq) toast(e.message, 'error'); }
 }
 // ---------- Tong sampah (v0.19.0) ----------
 async function loadTrash() {
@@ -1536,7 +1699,12 @@ $('shareCreate').onclick = async () => {
       const qr = await fetchShareQr(d.token);
       $('shareQrBox').innerHTML = qrSvgHtml(qr);
       $('shareQrBox').classList.remove('hidden');
-    } catch { /* QR gagal tidak menggagalkan linknya; tombol Kode QR mencoba lagi */ }
+    } catch {
+      // QR gagal tidak menggagalkan linknya, tapi kegagalannya terlihat
+      // (temuan 52) — bukan kotak kosong yang membingungkan.
+      $('shareQrBox').innerHTML = '<p class="muted">Kode QR gagal dibuat — salin linknya manual, atau ketuk Kode QR untuk mencoba lagi.</p>';
+      $('shareQrBox').classList.remove('hidden');
+    }
     loadShares();
   } catch (e) { toast(e.message, 'error'); }
   finally { $('shareCreate').disabled = false; }
@@ -1548,9 +1716,7 @@ $('shareQrBtn').onclick = () => {
 $('shareCopy').onclick = async (e) => {
   const url = $('shareUrl').value;
   if (!url) return;
-  try { await navigator.clipboard.writeText(url); }
-  catch { await copyTextFallback(url); }
-  toast('Alamat link tersalin', 'success');
+  await copyWithToast(url, 'Alamat link tersalin');
 };
 const SHARE_STATUS_LABEL = { aktif: 'Aktif', kedaluwarsa: 'Kedaluwarsa', habis: 'Kuota habis', dicabut: 'Dicabut' };
 async function loadShares() {
@@ -1572,8 +1738,7 @@ async function loadShares() {
     $('shareList').querySelectorAll('[data-share-qr]').forEach((b) => b.onclick = () => openQrDialog(b.dataset.shareQr));
     $('shareList').querySelectorAll('[data-share-copy]').forEach((b) => b.onclick = async () => {
       const url = location.origin + '/s/' + b.dataset.shareCopy;
-      try { await navigator.clipboard.writeText(url); } catch { await copyTextFallback(url); }
-      toast('Alamat link tersalin', 'success');
+      await copyWithToast(url, 'Alamat link tersalin');
     });
     $('shareList').querySelectorAll('[data-revoke]').forEach((b) => b.onclick = async () => {
       if (!confirm('Cabut link berbagi ini? Link langsung berhenti bekerja.')) return;
@@ -2038,10 +2203,15 @@ $('editorPreviewReload').onclick = () => {
   requestAnimationFrame(() => { if (editorState.preview) renderEditorPreview(); });
 };
 
+let editorOpenSeq = 0;
 async function openEditor(p, opts = {}) {
   if (!opts.skipDirtyConfirm && !confirmDiscardEditor()) return false;
+  // Penjaga urutan (temuan 38): dua berkas dibuka beruntun, yang
+  // selesai belakangan tapi diminta lebih dulu tidak boleh menang.
+  const seq = ++editorOpenSeq;
   try {
     const d = await api('/api/files/read?path=' + encodeURIComponent(p));
+    if (seq !== editorOpenSeq) return false;
     editorPath = d.path;
     const [lang, langLabel] = detectEditorLanguage(d.path);
     const lineCount = d.content.split('\n').length;
@@ -2065,7 +2235,7 @@ async function openEditor(p, opts = {}) {
     $('editorSurface').scrollTop = 0; $('editorSurface').scrollLeft = 0;
     $('editorCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
     return true;
-  } catch (e) { toast(e.message, 'error'); return false; }
+  } catch (e) { if (seq === editorOpenSeq) toast(e.message, 'error'); return false; }
 }
 
 // Buka editor lalu lompat ke baris tertentu (hasil pencarian isi v0.19.0).
@@ -2423,6 +2593,15 @@ function uploadOne(file, row, uploadPath) {
     xhr.send(file);
   });
 }
+// Label berkas sebagai tombol keyboard (temuan 41): Enter/Spasi pada
+// label unggah/pulihkan membuka pemilih berkas, sama seperti ketukan.
+[['uploadLabel', 'uploadInput'], ['restoreLabel', 'restoreInput']].forEach(([labelId, inputId]) => {
+  const label = $(labelId);
+  if (!label) return;
+  label.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $(inputId).click(); }
+  });
+});
 let uploadInFlight = false;
 $('uploadInput').onchange = async (ev) => {
   const files = [...(ev.target.files || [])];
@@ -2439,6 +2618,7 @@ $('uploadInput').onchange = async (ev) => {
   if (clash.length && !confirm(clash.length + ' berkas sudah ada di folder ini dan akan ditimpa:\n' + clash.join('\n') + '\n\nLanjutkan unggahan?')) return;
   uploadInFlight = true;
   const list = $('uploadList');
+  list.innerHTML = ''; // antrean baru menggantikan daftar lama, tidak menumpuk
   try {
   for (const f of files) {
     const row = document.createElement('div');
@@ -2490,6 +2670,7 @@ async function loadGallery(reset) {
       $('galleryName').textContent = it.name;
       $('galleryDownload').href = galleryViewUrl(it) + '&dl=1';
       $('galleryOverlay').classList.remove('hidden');
+      trapFocus($('galleryOverlay'), el);
       $('galleryClose').focus();
     });
     galleryOffset += d.items.length;
@@ -2502,6 +2683,7 @@ function closeGallery() {
   if ($('galleryOverlay').classList.contains('hidden')) return;
   $('galleryOverlay').classList.add('hidden');
   $('galleryFull').src = '';
+  releaseFocusTrap(false);
   if (galleryOpener && document.contains(galleryOpener)) galleryOpener.focus();
   galleryOpener = null;
 }
@@ -2554,10 +2736,16 @@ function drawConsoleSparks() {
   drawMiniSpark($('consCpuSpark'), $('consCpuMeta'), hist.map((h) => h.cpu), '%');
   drawMiniSpark($('consRamSpark'), $('consRamMeta'), hist.map((h) => h.memMB), ' MB');
 }
+let consoleLogSeq = 0;
 async function refreshConsoleLog() {
   if (!consoleName) return;
+  // Penjaga urutan (temuan 38): polling 2 detik + ganti server bisa
+  // membuat log server lama mendarat sesudah log server baru.
+  const seq = ++consoleLogSeq;
+  const nameAtStart = consoleName;
   try {
-    const d = await api('/api/processes/logs?name=' + encodeURIComponent(consoleName));
+    const d = await api('/api/processes/logs?name=' + encodeURIComponent(nameAtStart));
+    if (seq !== consoleLogSeq || consoleName !== nameAtStart) return;
     const pre = $('logText');
     const nearBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
     pre.textContent = (d.logs || []).join('\n') || 'Log kosong. Server belum berjalan atau sudah berhenti.';
@@ -2593,9 +2781,12 @@ setInterval(() => {
 async function sendConsoleInput() {
   if (!consoleName || consoleAdopted) return;
   const input = $('consoleInput').value;
+  const nameAtStart = consoleName;
   try {
-    await api('/api/processes/' + encodeURIComponent(consoleName) + '/console', { method: 'POST', body: JSON.stringify({ input }) });
-    $('consoleInput').value = '';
+    await api('/api/processes/' + encodeURIComponent(nameAtStart) + '/console', { method: 'POST', body: JSON.stringify({ input }) });
+    // Ketikan baru selama pengiriman berjalan tidak boleh tertelan
+    // (temuan 38): kosongkan hanya bila isinya masih persis yang terkirim.
+    if ($('consoleInput').value === input) $('consoleInput').value = '';
     setTimeout(refreshConsoleLog, 300);
   } catch (e) { toast(e.message, 'error'); }
 }
@@ -3604,20 +3795,23 @@ $('termFontDown').onclick = () => setTermFont(termFontSize - 1);
   // cubit, dan roda mouse tidak boleh ikut mengubah font saat scroll.
 })();
 
-async function copyTextFallback(text) {
+function copyTextFallback(text) {
   const ta = document.createElement('textarea');
   ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
   document.body.appendChild(ta); ta.select();
-  try { document.execCommand('copy'); } catch { /* abaikan */ }
+  let ok = false;
+  try { ok = document.execCommand('copy') === true; } catch { ok = false; }
   ta.remove();
+  return ok;
 }
 $('termCopy').onclick = async () => {
   const t = activeTermTab();
   if (!t || !t.term) { $('termStatus').textContent = 'Ketuk Hubungkan untuk memulai terminal'; return; }
   const sel = t.term.getSelection();
   if (!sel) { $('termStatus').textContent = 'Tidak ada teks terpilih'; return; }
-  try { await navigator.clipboard.writeText(sel); $('termStatus').textContent = 'Teks tersalin'; }
-  catch { await copyTextFallback(sel); $('termStatus').textContent = 'Teks tersalin'; }
+  $('termStatus').textContent = await copyText(sel)
+    ? 'Teks tersalin'
+    : 'Gagal menyalin otomatis — pilih teksnya lalu salin manual';
 };
 $('termPaste').onclick = async () => {
   const t = activeTermTab();
@@ -3968,8 +4162,10 @@ $('tunStop').onclick = async () => {
 };
 $('tunCopy').onclick = async () => {
   if (!tunnelState || !tunnelState.url) return;
-  try { await navigator.clipboard.writeText(tunnelState.url); $('tunMsg').textContent = 'Alamat tunnel tersalin.'; }
-  catch { $('tunMsg').textContent = 'Gagal menyalin otomatis — salin manual: ' + tunnelState.url; }
+  $('tunMsg').textContent = await copyText(tunnelState.url)
+    ? 'Alamat tunnel tersalin.'
+    : 'Gagal menyalin otomatis — salin manual: ' + tunnelState.url;
+  $('tunMsg').className = '';
 };
 // Polling tunnel: tiap 5 dtk selama tab Tunnel aktif ATAU tunnel sedang
 // starting/online. Hanya status proses — rute Cloudflare tidak diambil
@@ -4072,10 +4268,10 @@ function installableHtml(a) {
         ${canRun ? `<button class="btn small yellow" data-ncstage="${n}">${st === 'failed' ? 'Ulangi tahap ' + n : 'Jalankan tahap ' + n}</button>` : ''}
       </div>`;
     }).join(''));
-    parts.push(installFormHtml('nextcloud-3', a.id, 'Password admin Nextcloud (minimal 10 karakter)'));
+    parts.push(installFormHtml('nextcloud-3', a.id, 'Password admin Nextcloud (minimal 10 karakter) — masuk nanti sebagai pengguna admin'));
   } else if (ins.kind === 'download') {
     parts.push(`<div class="row"><button class="btn small yellow" data-install="${esc(a.id)}">${faIcon('download', 'ic ic-inline')} ${btnLabel}</button></div>`);
-    parts.push(installFormHtml(a.id, a.id, `Password admin ${a.name} (minimal 12 karakter) — tidak ada password bawaan`));
+    parts.push(installFormHtml(a.id, a.id, `Password admin ${a.name} (minimal 12 karakter) — masuk nanti sebagai pengguna admin, tidak ada password bawaan`));
   } else {
     parts.push(`<div class="row"><button class="btn small yellow" data-install="${esc(a.id)}">${faIcon('download', 'ic ic-inline')} ${btnLabel}</button></div>`);
   }
@@ -4273,9 +4469,9 @@ async function loadDatabases() {
           loadDatabases();
         };
         out.querySelector('[data-db-copyurl]').onclick = async () => {
-          try { await navigator.clipboard.writeText(d.connectionUrl); }
-          catch { await copyTextFallback(d.connectionUrl); }
-          toast('URL koneksi tersalin', 'success');
+          const copied = await copyText(d.connectionUrl);
+          if (copied) toast('URL koneksi tersalin', 'success');
+          else toast('Gagal menyalin otomatis — salin manual URL koneksi di atas, password hanya tampil sekali', 'error');
         };
         toast('Database dibuat', 'success');
         const listBox = box.querySelector(`[data-db-dbs="${engine}"]`);
@@ -4631,9 +4827,7 @@ async function loadSites() {
     });
     $('siteList').querySelectorAll('[data-sitehealth]').forEach((b) => b.onclick = () => checkHealthNow('site:' + b.dataset.sitehealth, loadSites));
     $('siteList').querySelectorAll('[data-sitecopy]').forEach((b) => b.onclick = async () => {
-      try { await navigator.clipboard.writeText(b.dataset.sitecopy); }
-      catch { await copyTextFallback(b.dataset.sitecopy); }
-      toast('Alamat situs tersalin', 'success');
+      await copyWithToast(b.dataset.sitecopy, 'Alamat situs tersalin');
     });
     // Log: pindah ke tab Panel Server, lalu buka log proses hosting-<id>
     // lewat openProcessLog — mekanisme log yang sama dengan kartu proses.
@@ -4978,6 +5172,7 @@ async function loadSsh() {
         + ` · kunci host ${d.hostKeys ? 'ada' : 'belum ada'}`
         + ` · autentikasi password ${d.passwordAuth}`
         + (d.managed ? ` · proses panel: ${d.managedStatus === 'running' ? 'berjalan' : 'berhenti'}` : '');
+    if (d.bindWarning) $('sshBindWarning').textContent = d.bindWarning;
     $('sshPortInput').value = d.port;
     $('sshStartBtn').disabled = !d.installed || d.running;
     $('sshStopBtn').disabled = !(d.managed && d.managedStatus === 'running');
@@ -4985,7 +5180,7 @@ async function loadSsh() {
       <div class="filerow">
         <span class="name">${faIcon('lock', 'ic ic-file')} ${esc(k.type)}${k.comment ? ' · ' + esc(k.comment) : ''}</span>
         <div class="filemeta">
-          <span class="muted session-meta">${esc(k.fingerprint)}</span>
+          <span class="muted session-meta">${esc(k.fingerprint)}${k.options ? ' · opsi: ' + esc(k.options) : ''}</span>
           <span class="fileactions"><button class="btn small danger" data-remove-key="${esc(k.fingerprint)}">Hapus</button></span>
         </div>
       </div>`).join('')
@@ -5006,7 +5201,7 @@ $('sshStartBtn').onclick = async () => {
   catch (e) { toast(e.message, 'error'); loadSsh(); }
 };
 $('sshStopBtn').onclick = async () => {
-  if (!confirm('Hentikan SSH server dari panel ini? Sesi SSH yang tersambung akan putus.')) return;
+  if (!confirm('Stop SSH server dari panel ini? Sesi SSH yang tersambung akan putus.')) return;
   try { await api('/api/ssh/stop', { method: 'POST', body: '{}' }); toast('SSH server dihentikan', 'success'); loadSsh(); }
   catch (e) { toast(e.message, 'error'); loadSsh(); }
 };
@@ -5099,23 +5294,107 @@ async function loadBackups() {
       </div>`).join('') || emptyState('hard-drive', 'Belum ada backup otomatis. Pilih jadwal di atas untuk membuat backup berkala.');
   } catch { /* abaikan */ }
 }
+// Unduh Backup Lengkap lewat fetch supaya laporan berkas yang
+// dilewati (header X-KeiNode-Backup-Skipped) bisa ditampilkan,
+// bukan hilang begitu saja di unduhan biasa (temuan 29).
+$('backupDownloadBtn').onclick = async () => {
+  const btn = $('backupDownloadBtn');
+  btn.disabled = true;
+  $('backupDownloadMsg').textContent = 'Menyiapkan backup…';
+  try {
+    const res = await fetch('/api/backup/download', { credentials: 'same-origin' });
+    if (!res.ok) {
+      let msg = 'Unduh backup gagal (' + res.status + ')';
+      try { const d = await res.json(); if (d && d.error) msg = d.error; } catch { /* abaikan */ }
+      throw new Error(msg);
+    }
+    let skipped = null;
+    try { skipped = JSON.parse(res.headers.get('X-KeiNode-Backup-Skipped') || 'null'); } catch { skipped = null; }
+    const blob = await res.blob();
+    const disp = res.headers.get('Content-Disposition') || '';
+    const m = /filename="([^"]+)"/.exec(disp);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = m ? m[1] : 'keinode-backup.zip';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    if (skipped && skipped.total > 0) {
+      $('backupDownloadMsg').textContent = `Backup terunduh, tetapi ${skipped.total} entri dilewati dan TIDAK ikut ZIP: ${skipped.symlink} symlink, ${skipped.emptyDir} folder kosong, ${skipped.unreadable} tak terbaca, ${skipped.special} berkas khusus. Periksa isi config/data sebelum mengandalkan backup ini.`;
+      toast('Backup terunduh dengan ' + skipped.total + ' entri dilewati', 'error');
+    } else {
+      $('backupDownloadMsg').textContent = 'Backup terunduh lengkap — tidak ada entri yang dilewati.';
+      toast('Backup Lengkap terunduh', 'success');
+    }
+  } catch (e) {
+    $('backupDownloadMsg').textContent = e.message;
+    toast(e.message, 'error');
+  } finally { btn.disabled = false; }
+};
 $('backupScheduleSel').onchange = async () => {
   try {
     const d = await api('/api/backup/schedule', { method: 'POST', body: JSON.stringify({ schedule: $('backupScheduleSel').value }) });
     toast('Jadwal backup otomatis: ' + ({ off: 'Mati', daily: 'Harian', weekly: 'Mingguan' }[d.backupSchedule] || 'Tidak diketahui'), 'success');
   } catch (e) { toast(e.message, 'error'); }
 };
+// Restore dua langkah (v0.32.0): pilih berkas -> pratinjau isi dari
+// server (belum menerapkan apa pun) -> password pemilik dimasukkan
+// ulang -> berkas yang sama diunggah ke /restore. Password dikirim
+// sebagai header encodeURIComponent, tidak pernah disimpan UI.
+let restoreFile = null;
+function hideRestorePreview() {
+  restoreFile = null;
+  $('restorePreview').classList.add('hidden');
+  $('restorePassword').value = '';
+  $('restoreMsg').textContent = '';
+}
 $('restoreInput').onchange = async (ev) => {
   const f = (ev.target.files || [])[0];
   ev.target.value = '';
   if (!f) return;
-  if (!confirm('Pulihkan backup dari berkas "' + f.name + '"?\n\nPengaturan dan data saat ini akan diganti dengan isi backup. Kondisi sekarang dicadangkan dulu. Setelah selesai, KeiNode harus dijalankan ulang.\n\nLanjutkan?')) return;
+  hideRestorePreview();
   try {
-    const res = await fetch('/api/backup/restore', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: f });
+    const res = await fetch('/api/backup/restore/preview', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: f });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || ('Pratinjau gagal (kode ' + res.status + ')'));
+    restoreFile = f;
+    const when = d.createdAt ? new Date(d.createdAt).toLocaleString('id-ID') : 'tanggal tidak diketahui';
+    const listed = (d.entries || []).slice(0, 12).map((e) => esc(e.name)).join(', ');
+    $('restorePreviewBody').innerHTML =
+      '<p class="muted">Berkas <strong>' + esc(f.name) + '</strong> · KeiNode v' + esc(d.version || '?') + ' · dibuat ' + esc(when) + '</p>'
+      + '<p class="muted">Akun pemilik sesudah pulih: <strong>' + esc(d.ownerUsername || '(tidak ada config)') + '</strong>'
+      + (d.limitedUsers ? ' · ' + d.limitedUsers + ' pengguna terbatas' : '')
+      + ' · ' + d.configFiles + ' berkas config (' + fmtBytes(d.configBytes) + ')'
+      + ' · ' + d.dataFiles + ' berkas data (' + fmtBytes(d.dataBytes) + ')</p>'
+      + (listed ? '<p class="muted">Isi antara lain: ' + listed + (d.entriesTruncated || d.totalFiles > 12 ? ', …' : '') + '</p>' : '')
+      + '<p class="muted"><strong>' + esc(d.warning || '') + '</strong> Pengaturan dan data saat ini diganti; kondisi sekarang dicadangkan dulu ke snapshot pre-restore. Setelah selesai, KeiNode harus dijalankan ulang.</p>';
+    $('restorePreview').classList.remove('hidden');
+    $('restorePreview').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    $('restorePassword').focus();
+  } catch (e) { toast(e.message, 'error'); }
+};
+$('restoreCancel').onclick = hideRestorePreview;
+$('restoreConfirm').onclick = async () => {
+  if (!restoreFile) return;
+  const password = $('restorePassword').value;
+  if (!password) { $('restoreMsg').textContent = 'Masukkan password pemilik dulu.'; return; }
+  if (!confirm('Pulihkan backup ini sekarang?\n\nAkun pemilik, pengaturan, dan data saat ini akan diganti dengan isi backup. Kondisi sekarang dicadangkan dulu. Setelah selesai, KeiNode harus dijalankan ulang.')) return;
+  $('restoreConfirm').disabled = true;
+  try {
+    const res = await fetch('/api/backup/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/zip', 'X-KeiNode-Owner-Password': encodeURIComponent(password) },
+      body: restoreFile,
+    });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(d.error || ('Pemulihan gagal (kode ' + res.status + ')'));
+    hideRestorePreview();
     toast('Pemulihan selesai — jalankan ulang KeiNode untuk menerapkan', 'success');
-  } catch (e) { toast(e.message, 'error'); }
+  } catch (e) {
+    $('restoreMsg').textContent = e.message;
+    $('restorePassword').value = '';
+  } finally { $('restoreConfirm').disabled = false; }
 };
 $('logoutAllBtn').onclick = async () => {
   if (!confirm('Keluar dari semua sesi, termasuk perangkat lain? Kamu harus masuk lagi.')) return;
@@ -5133,10 +5412,15 @@ function deliveryText(d) {
 }
 async function copyOnceValue(inputId, msgId) {
   const v = $(inputId).value;
-  try { await navigator.clipboard.writeText(v); }
-  catch { await copyTextFallback(v); }
-  $(msgId).textContent = 'Tersalin. Simpan di tempat aman.';
-  $(msgId).className = '';
+  const ok = await copyText(v);
+  // Nilai ini hanya tampil sekali: kegagalan salin wajib dinyatakan
+  // apa adanya dan kolomnya jangan ditutup sebelum tersimpan manual.
+  $(msgId).textContent = ok
+    ? 'Tersalin. Simpan di tempat aman.'
+    : 'Gagal menyalin otomatis — nilai ini hanya tampil sekali, salin manual dari kolom di atas sebelum menutupnya.';
+  $(msgId).className = ok ? '' : 'error';
+  if (!ok) { $(inputId).focus(); $(inputId).select(); }
+  return ok;
 }
 async function loadApiTokens() {
   try {

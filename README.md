@@ -11,7 +11,7 @@
 Panel self-hosted yang berjalan di Termux, dibuka dari browser.
 Tanpa root, tanpa sewa server, tanpa dependensi.
 
-[![versi](https://img.shields.io/badge/versi-0.31.2-FFC900?style=flat-square)](CHANGELOG.md)
+[![versi](https://img.shields.io/badge/versi-0.34.0-FFC900?style=flat-square)](CHANGELOG.md)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A513-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![lisensi](https://img.shields.io/badge/lisensi-MIT-blue?style=flat-square)](LICENSE)
 
@@ -30,6 +30,13 @@ Tanpa root, tanpa sewa server, tanpa dependensi.
 KeiNode ditulis dari nol hanya dengan modul bawaan Node.js. Tidak ada
 `node_modules`, tidak ada backend yang disamarkan, tidak ada akun bawaan.
 Setiap berkas di repo ini bisa dibaca dan diperiksa pemiliknya sendiri.
+Satu pembedaan jujur: "modul bawaan" itu soal backend Node.js — frontend
+memakai aset pihak ketiga yang ter-vendor lokal di `public/vendor/`
+(xterm.js + FitAddon, MIT) dan `public/vendor/fonts/` (Archivo + Space
+Grotesk, SIL OFL), plus ikon Font Awesome yang terbenam di
+`public/fa-icons.js`. Semuanya berkas lokal terbaca di repo ini, bukan
+unduhan CDN saat panel dibuka, dan tidak satu pun menjadi dependensi
+runtime backend.
 
 Panel mini-server untuk Termux sebenarnya sudah ada, tapi yang pernah
 diperiksa backend-nya disamarkan dan tidak bisa diaudit. Untuk panel yang
@@ -112,7 +119,7 @@ dari pengelola berkas. Model lengkapnya: [docs/keamanan.md](docs/keamanan.md)
 
 ---
 
-<sub>KeiNode v0.31.2 · 636 pemeriksaan smoke test lolos · rilis publik pertama. Filebrowser sudah terbukti di perangkat nyata;
+<sub>KeiNode v0.34.0 · 684 pemeriksaan smoke test lolos · rilis publik. Filebrowser sudah terbukti di perangkat nyata;
 Syncthing dan Nextcloud belum dibuktikan ujung-ke-ujung.</sub>
 
 ## Pengembangan
@@ -121,7 +128,7 @@ Syncthing dan Nextcloud belum dibuktikan ujung-ke-ujung.</sub>
 npm test
 ```
 
-636 pemeriksaan smoke test, semuanya harus lolos.
+684 pemeriksaan smoke test, semuanya harus lolos.
 
 ## Kontribusi
 

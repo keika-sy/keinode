@@ -1,5 +1,7 @@
 # Audit Lanjutan Keamanan & Kebenaran — KeiNode v0.11.3
 
+> **Arsip — Laporan audit lama.** Dokumen ini catatan sejarah pada tanggalnya dan tidak diperbarui mengikuti versi sekarang; keadaan terkini ada di [README](../README.md), [fitur](fitur.md), dan [CHANGELOG](../CHANGELOG.md). Klaim di dalamnya (versi, jumlah tes, status temuan) berlaku untuk saat ditulis.
+
 Tanggal: 6 Des 2026 · Sifat: **read-only** (tidak ada file project yang diubah selain laporan ini, tidak ada deploy)
 Tujuan: (1) verifikasi klaim perbaikan Top-5 dari audit v0.11.0 yang dikerjakan di v0.11.1, (2) status temuan RENDAH/INFO lama, (3) pindai isu baru di permukaan perubahan v0.11.1–v0.11.3, (4) pindai rahasia di pohon project.
 Verifikasi dasar: `npm test` = **153 PASS, 0 FAIL** (138 cek lama + 12 regresi v0.11.1 + 3 cek layout v0.11.3); `node --check` bersih di semua file JS. Tidak ada repo git di pohon ini (bukan repository), jadi perbandingan dilakukan terhadap referensi file:baris audit v0.11.0.

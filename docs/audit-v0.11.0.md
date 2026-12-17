@@ -1,5 +1,7 @@
 # Audit Keamanan & Kebenaran — KeiNode v0.11.0
 
+> **Arsip — Laporan audit lama.** Dokumen ini catatan sejarah pada tanggalnya dan tidak diperbarui mengikuti versi sekarang; keadaan terkini ada di [README](../README.md), [fitur](fitur.md), dan [CHANGELOG](../CHANGELOG.md). Klaim di dalamnya (versi, jumlah tes, status temuan) berlaku untuk saat ditulis.
+
 Tanggal: 5 Des 2026 · Sifat: **read-only** (tidak ada file project yang diubah, tidak ada deploy)
 Model ancaman: penyerang yang bisa mencapai port server (mode LAN `0.0.0.0` / tunnel Cloudflare publik) tapi **tidak punya kredensial**; sudut file/ZIP/link berbahaya; dan aplikasi lain di HP yang sama (loopback tidak diisolasi antar-app di Android).
 Verifikasi dasar: `npm test` = **138 PASS, 0 FAIL**; `node --check` bersih di semua file JS.

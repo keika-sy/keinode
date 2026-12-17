@@ -29,11 +29,29 @@ check_node_version() {
   fi
 }
 
+# Pidfile hanya dipercaya bila pid-nya benar proses Node server.js
+# KeiNode (temuan 35): PID bisa dipakai ulang proses lain sesudah
+# reboot/mati, dan CLI tidak boleh membunuh / melaporkan proses asing
+# sebagai KeiNode. Tanpa /proc yang terbaca, identitas tidak dapat
+# diverifikasi dan pidfile diperlakukan basi (tidak dibunuh).
+pid_is_keinode() {
+  _pid="$1"
+  case "$_pid" in ''|*[!0-9]*) return 1 ;; esac
+  kill -0 "$_pid" 2>/dev/null || return 1
+  [ -r "/proc/$_pid/cmdline" ] || return 1
+  _cmd="$(tr '\0' ' ' < "/proc/$_pid/cmdline" 2>/dev/null)"
+  case "$_cmd" in
+    *node*server.js*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 case "${1:-}" in
   start)
-    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+    if [ -f "$PIDFILE" ] && pid_is_keinode "$(cat "$PIDFILE")"; then
       echo "KeiNode sudah jalan (pid $(cat "$PIDFILE"))"; exit 0
     fi
+    rm -f "$PIDFILE"
     if ! check_node_version; then
       exit 1
     fi
@@ -51,10 +69,19 @@ case "${1:-}" in
     echo "KeiNode jalan di background (pid $(cat "$PIDFILE")) — http://127.0.0.1:${PORT:-8080}"
     ;;
   stop)
-    if [ -f "$PIDFILE" ]; then kill "$(cat "$PIDFILE")" 2>/dev/null || true; rm -f "$PIDFILE"; echo "KeiNode berhenti."; else echo "Tidak ada pidfile."; fi
+    if [ -f "$PIDFILE" ]; then
+      _pid="$(cat "$PIDFILE")"
+      if pid_is_keinode "$_pid"; then
+        kill "$_pid" 2>/dev/null || true
+        echo "KeiNode berhenti."
+      else
+        echo "Pidfile basi (pid $_pid bukan proses KeiNode) — tidak ada yang dibunuh."
+      fi
+      rm -f "$PIDFILE"
+    else echo "Tidak ada pidfile."; fi
     ;;
   status)
-    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then echo "running (pid $(cat "$PIDFILE"))"; else echo "stopped"; fi
+    if [ -f "$PIDFILE" ] && pid_is_keinode "$(cat "$PIDFILE")"; then echo "running (pid $(cat "$PIDFILE"))"; else echo "stopped"; fi
     ;;
   logs) tail -n "${2:-100}" -f "$LOGFILE" ;;
   *) echo "Pakai: keinode {start|stop|status|logs}" ;;

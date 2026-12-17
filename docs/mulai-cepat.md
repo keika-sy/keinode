@@ -56,7 +56,7 @@ Skrip boot menunggu jaringan sebentar, mengambil wake-lock bila `termux-wake-loc
 | Jaringan lokal | Mode LAN di Pengaturan, lalu buka alamat IP HP port 8080 | Opt-in; semua perangkat di WiFi yang sama dapat mencoba masuk |
 | Internet | Cloudflare Tunnel (Quick Tunnel atau mode token + rute) | Manual penuh; mati bersama server; password kuat wajib |
 | Nama lokal | Reverse proxy, mis. `http://blogku.localhost:8090` | Untuk layanan di HP ini; `.localhost` tanpa DNS |
-| SSH | Manajer SSH di Pengaturan | Kunci publik saja yang dikelola; gunakan autentikasi kunci |
+| SSH | Manajer SSH di Pengaturan | Password SSH dibuat dulu dengan `passwd` di Termux (nama pengguna = `whoami`, mis. `u0_a146`); kunci publik opsional yang lebih aman, dikelola panel |
 
 Konfigurasi lewat variabel lingkungan:
 

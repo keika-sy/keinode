@@ -6,7 +6,7 @@
 
 - [ ] Pembuktian pemasangan **Syncthing** dan **Nextcloud** ujung-ke-ujung di HP pemilik (installer sudah ada, vonis perangkat belum).
 - [ ] **Vaultwarden** sebagai installer eksperimental terpandu (riset: berisiko — tidak ada binary resmi dan tidak ada di repo Termux; bukan sekali ketuk).
-- [ ] Rilis publik bila sudah matang: tag versi dan catatan rilis.
+- [x] Rilis publik: repositori publik sejak v0.27.6, demo GitHub Pages, dan catatan rilis per versi di CHANGELOG.
 
 ## Diputuskan Tidak
 

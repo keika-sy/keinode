@@ -20,7 +20,7 @@ const http = require('http');
 const net = require('net');
 const fs = require('fs');
 const path = require('path');
-const { rmrfSync } = require('./lib/compat');
+const { rmrfAsync, tempPathFor , resolveBinary } = require('./lib/compat');
 const { createAuth } = require('./lib/auth');
 const { getStatus } = require('./lib/status');
 const { createFiles } = require('./lib/files');
@@ -59,10 +59,23 @@ const { createSsh } = require('./lib/ssh');
 const { checkUpdates } = require('./lib/updates');
 const { CHANGELOG } = require('./lib/changelog');
 const { buildDiagnostics } = require('./lib/diagnostics');
-const { rotateFiles, collectLogFiles } = require('./lib/logrotate');
+const { rotateFiles, collectLogFiles, tailLinesFromFile, capLogLine } = require('./lib/logrotate');
 const { archiveKind, archiveBaseName, extractArchive, MAX_ARCHIVE_BYTES } = require('./lib/archive');
 const { spawn, execFile } = require('child_process');
 const PKG = require('./package.json');
+
+// Penangkap global (temuan 33): rejection yang lolos tidak boleh
+// membunuh panel diam-diam (Node >= 15 mematikan proses untuk
+// unhandled rejection) — dicatat jelas dan panel tetap hidup.
+// uncaughtException berarti keadaan proses tidak dapat dipercaya:
+// dicatat lalu keluar dengan kode gagal supaya pengawas/CLI melihatnya.
+process.on('unhandledRejection', (reason) => {
+  console.error('[keinode] unhandledRejection:', reason && reason.stack ? reason.stack : reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('[keinode] uncaughtException:', err && err.stack ? err.stack : err);
+  setTimeout(() => process.exit(1), 100).unref();
+});
 
 const PORT = parseInt(process.env.PORT || '8080', 10);
 
@@ -97,7 +110,11 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 fs.mkdirSync(CONFIG_DIR, { recursive: true });
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
-const settings = createSettings(CONFIG_DIR);
+// Port WebDAV kustom ikut tabel cadangan dinamis (temuan 19); webdav
+// dibuat belakangan, jadi getter membaca referensi yang diisi nanti.
+let webdavRef = null;
+const getWebdavPort = () => (webdavRef ? webdavRef.getPort() : 8083);
+const settings = createSettings(CONFIG_DIR, { getWebdavPort });
 // Batas rotasi log berkas (v0.25.0) dalam byte; 0 = rotasi mati.
 const getLogMaxBytes = () => settings.get().logMaxMB * 1024 * 1024;
 // Host listen: env KEINODE_HOST selalu menang; selain itu ikuti Mode LAN
@@ -162,8 +179,8 @@ const tunnel = createTunnel(PORT, { configDir: CONFIG_DIR });
 // tunnel/API tersimpan config/tunnel.json 0600 dan tidak pernah
 // dikembalikan API; proxy hanya bind loopback kecuali pemilik
 // mengaktifkan LAN-nya sendiri.
-const proxy = createProxy({ dataDir: DATA_DIR, panelPort: PORT, getSshPort: () => settings.get().sshPort });
-const cfRoutes = createCfRoutes({ tunnel, panelPort: PORT, getProxyPort: () => proxy.status().port, getSshPort: () => settings.get().sshPort });
+const proxy = createProxy({ dataDir: DATA_DIR, panelPort: PORT, getSshPort: () => settings.get().sshPort, getWebdavPort });
+const cfRoutes = createCfRoutes({ tunnel, panelPort: PORT, getProxyPort: () => proxy.status().port, getSshPort: () => settings.get().sshPort, getWebdavPort });
 // WebDAV (v0.29.0): layanan terkelola di dalam proses (pola proxy),
 // loopback secara bawaan, kredensial terpisah hash scrypt 0600, root
 // terkurung jail Berkas, hanya-baca secara bawaan. Lockout dipercepat
@@ -175,6 +192,7 @@ const webdav = createWebdav({
   getLanIp: () => computeLanIp(true),
   lockoutMs: process.env.KEINODE_TEST === '1' ? (Number(process.env.KEINODE_WEBDAV_LOCKOUT_MS) || undefined) : undefined,
 });
+webdavRef = webdav;
 const installer = createInstaller({ dataDir: DATA_DIR, catalogFile: path.join(__dirname, 'apps', 'catalog.json'), processes, filesRoot: files.root, getLogMaxBytes });
 const apps = createApps(path.join(__dirname, 'apps', 'catalog.json'), processes, installer);
 const notes = createNotes(DATA_DIR);
@@ -247,6 +265,7 @@ const ssh = createSsh({
   setPort: (port) => settings.setSshPort(port),
   panelPort: PORT,
   getProxyPort: () => proxy.status().port,
+  getWebdavPort,
 });
 // Rotasi log berkas (v0.25.0): putar yang sudah kegedean saat boot,
 // lalu periksa berkala tiap jam. Penulis log per baris juga memutar
@@ -276,6 +295,7 @@ const sites = createSites(DATA_DIR, {
   panelPort: PORT,
   getProxyPort: () => proxy.status().port,
   getSshPort: () => settings.get().sshPort,
+  getWebdavPort,
 });
 
 // Cek kesehatan layanan (v0.20.0, lib/health.js): probe HTTP loopback
@@ -332,15 +352,19 @@ async function maybeAutoBackup() {
     // Dump database disegarkan dulu; kegagalan dump dicatat di
     // dumps/status.json dan tidak membatalkan backup itu sendiri.
     try { await databases.refreshDumps(); } catch (e) { console.log(`[backup] dump database gagal disegarkan: ${e.message}`); }
-    const name = backupSvc.runAutoBackup();
-    console.log(`[backup] backup otomatis (${sched}) dibuat: ${name}`);
-    notifier.notify('backup-auto-ok', 'Backup otomatis selesai dibuat.');
-    alerts.emit('backup.done', { kind: 'auto', file: name }, 'auto');
+    const result = backupSvc.runAutoBackup();
+    const skippedNote = result.skipped && result.skipped.total
+      ? ` (${result.skipped.total} item dilewati: ${result.skipped.symlink} symlink, ${result.skipped.emptyDir} folder kosong, ${result.skipped.unreadable} tak terbaca, ${result.skipped.special} berkas khusus)` : '';
+    console.log(`[backup] backup otomatis (${sched}) dibuat: ${result.name}${skippedNote}`);
+    notifier.notify('backup-auto-ok', 'Backup otomatis selesai dibuat.' + skippedNote);
+    alerts.emit('backup.done', { kind: 'auto', file: result.name, skipped: result.skipped }, 'auto');
   } catch (e) {
     console.log(`[backup] backup otomatis GAGAL: ${e.message}`);
     notifier.notify('backup-auto-fail', `Backup otomatis gagal: ${e.message}`);
+  } finally {
+    // Flag selalu dilepas (temuan 33), termasuk bila notify/emit melempar.
+    autoBackupBusy = false;
   }
-  autoBackupBusy = false;
 }
 const autoBackupFirst = setTimeout(maybeAutoBackup, 45000);
 if (autoBackupFirst.unref) autoBackupFirst.unref();
@@ -360,7 +384,7 @@ async function checkAlertThresholds() {
   thresholdBusy = true;
   try { await alerts.evaluateThresholds(await getStatus(files.root)); }
   catch (e) { console.log(`[telegram] cek ambang gagal: ${alerts.redact(e.message)}`); }
-  thresholdBusy = false;
+  finally { thresholdBusy = false; }
 }
 const thresholdTimer = setInterval(checkAlertThresholds, 60 * 1000);
 if (thresholdTimer.unref) thresholdTimer.unref();
@@ -378,7 +402,7 @@ function findInPath(cmd) {
 function runWakeLock(cmd) {
   return new Promise((resolve) => {
     if (!findInPath(cmd)) return resolve({ ok: false, error: 'termux-api-not-available' });
-    execFile(cmd, [], { timeout: 5000 }, (err) => {
+    execFile(resolveBinary(cmd), [], { timeout: 5000 }, (err) => {
       if (err) return resolve({ ok: false, error: 'wake-lock-failed' });
       resolve({ ok: true });
     });
@@ -419,7 +443,11 @@ function originAllowed(req) {
 function clientKey(req) {
   const ip = req.socket.remoteAddress || '';
   const loopback = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
-  if (loopback) {
+  // Header CF/XFF hanya dipercaya saat tunnel BENAR-BENAR aktif
+  // (temuan 18): peer loopback lain (aplikasi tetangga di HP yang
+  // sama) tidak boleh memalsukan IP klien untuk mengacak bucket
+  // rate-limit login saat tunnel mati.
+  if (loopback && tunnel.isActive()) {
     const cfIp = String(req.headers['cf-connecting-ip'] || '').trim();
     if (cfIp && net.isIP(cfIp)) return cfIp;
     const xff = req.headers['x-forwarded-for'];
@@ -430,6 +458,20 @@ function clientKey(req) {
     }
   }
   return ip;
+}
+// Permintaan ini datang lewat HTTPS publik (tunnel Cloudflare aktif)?
+// Hanya saat itu cookie sesi memakai __Host- + Secure (temuan 15);
+// LAN HTTP polos tetap cookie biasa supaya login tidak rusak.
+function isSecureRequest(req) {
+  const ip = req.socket.remoteAddress || '';
+  const loopback = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+  if (!loopback || !tunnel.isActive()) return false;
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  if (proto === 'https') return true;
+  try {
+    const visitor = JSON.parse(String(req.headers['cf-visitor'] || ''));
+    return visitor && visitor.scheme === 'https';
+  } catch { return false; }
 }
 
 function sendJson(res, code, obj, headers = {}) {
@@ -498,20 +540,25 @@ function contentDisposition(type, filename) {
 // sesudah open, sebelum header — kembalikan false untuk membatalkan
 // dengan 404 generik (dipakai konsumsi kuota link berbagi).
 function streamFile(req, res, abs, headers, opts = {}) {
-  const stream = fs.createReadStream(abs);
+  const stream = fs.createReadStream(opts.fd != null ? null : abs, { fd: opts.fd, autoClose: true });
   let started = false;
-  stream.once('open', () => {
+  // Stream dari fd yang sudah terbuka tidak memancarkan 'open' —
+  // mulai langsung; stream dari path menunggu 'open' seperti biasa.
+  const beginStream = () => {
     if (opts.beforeStart && !opts.beforeStart()) {
       stream.destroy();
       if (opts.onAbort) opts.onAbort();
       else sendJson(res, 404, { error: 'Tidak ditemukan' });
       return;
     }
+    if (started) return;
     started = true;
     try { res.writeHead(opts.status || 200, headers); }
     catch { stream.destroy(); try { res.destroy(); } catch { /* abaikan */ } return; }
     stream.pipe(res);
-  });
+  };
+  if (opts.fd != null) process.nextTick(beginStream);
+  else stream.once('open', beginStream);
   stream.once('error', (err) => {
     if (opts.onError) { try { opts.onError(err); } catch { /* abaikan */ } }
     if (!started && !res.headersSent) {
@@ -527,7 +574,7 @@ function streamFile(req, res, abs, headers, opts = {}) {
   return stream;
 }
 
-const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 // Content-Type untuk file yang dilayani lewat link berbagi publik.
 const SHARE_MIME = {
   '.txt': 'text/plain; charset=utf-8', '.md': 'text/markdown; charset=utf-8', '.json': 'application/json',
@@ -625,11 +672,9 @@ function getLogLines(source, linesParam) {
   if (!LOG_SOURCES.includes(source)) throw new Error('Sumber log tidak dikenal');
   if (source === 'server') {
     const file = path.join(DATA_DIR, 'keinode.log');
-    let raw;
-    try { raw = fs.readFileSync(file, 'utf8'); }
-    catch { return { source, lines: [], note: 'Log server belum tersedia.' }; }
-    const all = raw.split('\n').filter((l) => l.length > 0);
-    return { source, lines: all.slice(-lines) };
+    if (!fs.existsSync(file)) return { source, lines: [], note: 'Log server belum tersedia.' };
+    // Ekor log lewat seek (temuan 27), bukan baca seluruh berkas.
+    return { source, lines: tailLinesFromFile(file, lines).filter((l) => l.length > 0) };
   }
   if (source === 'tunnel') {
     const t = tunnel.getStatus();
@@ -778,7 +823,7 @@ const server = http.createServer(async (req, res) => {
       const b = await readJson(req);
       auth.setup(b.username, b.password);
       const token = await auth.login(b.username, b.password, clientKey(req), { meta: { userAgent: req.headers['user-agent'] } });
-      return sendJson(res, 200, { ok: true }, { 'Set-Cookie': auth.cookieHeader(token) });
+      return sendJson(res, 200, { ok: true }, { 'Set-Cookie': auth.cookieHeader(token, isSecureRequest(req)) });
     }
     if (p === '/api/login' && req.method === 'POST') {
       const b = await readJson(req);
@@ -790,7 +835,7 @@ const server = http.createServer(async (req, res) => {
         // 2FA aktif + password benar + kode belum diberikan: minta kode,
         // TANPA membuat sesi/cookie.
         if (result && result.needTotp) return sendJson(res, 200, { needTotp: true });
-        return sendJson(res, 200, { ok: true }, { 'Set-Cookie': auth.cookieHeader(result) });
+        return sendJson(res, 200, { ok: true }, { 'Set-Cookie': auth.cookieHeader(result, isSecureRequest(req)) });
       } catch (e) {
         // Lockout rate-limit (v0.11.1) menjawab 429 + retryAfterSeconds;
         // kegagalan biasa tetap 400 dengan pesan generik yang sama.
@@ -801,7 +846,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/api/logout' && req.method === 'POST') {
       const s = auth.getSession(req); auth.logout(s && s.token);
-      return sendJson(res, 200, { ok: true }, { 'Set-Cookie': 'keinode_session=; HttpOnly; Path=/; Max-Age=0' });
+      return sendJson(res, 200, { ok: true }, { 'Set-Cookie': auth.clearCookieHeaders() });
     }
 
     // --- Link berbagi publik (TANPA login) ---
@@ -814,7 +859,7 @@ const server = http.createServer(async (req, res) => {
     if (sharePub && req.method === 'GET') {
       const served = shares.tryServe(sharePub[1]);
       if (!served) return shareUnavailable(res);
-      const st = fs.statSync(served.abs);
+      const st = { size: served.size };
       if (!sharePub[2]) {
         const name = path.basename(served.abs);
         const expires = served.share.expiresAt
@@ -823,6 +868,7 @@ const server = http.createServer(async (req, res) => {
         const remaining = served.share.maxDownloads != null
           ? `${Math.max(0, served.share.maxDownloads - served.share.downloads)} kali lagi`
           : 'Tanpa batas';
+        try { fs.closeSync(served.fd); } catch { /* abaikan */ }
         return sendSharePage(res, 200, 'Unduh ' + name,
           '<h1>' + escapeHtml(name) + '</h1>'
           + '<p class="meta">Berkas dibagikan lewat KeiNode.</p>'
@@ -840,6 +886,7 @@ const server = http.createServer(async (req, res) => {
         'Content-Length': st.size,
         'Cache-Control': 'no-store',
       }, {
+        fd: served.fd,
         // Kuota dikonsumsi hanya sesudah berkas berhasil dibuka.
         beforeStart: () => shares.consume(sharePub[1]),
         onAbort: () => shareUnavailable(res),
@@ -923,7 +970,7 @@ const server = http.createServer(async (req, res) => {
       // Logout SEMUA sesi (termasuk sesi ini) — Pengaturan > Sesi.
       if (p === '/api/logout-all' && req.method === 'POST') {
         auth.logoutAll();
-        return sendJson(res, 200, { ok: true }, { 'Set-Cookie': 'keinode_session=; HttpOnly; Path=/; Max-Age=0' });
+        return sendJson(res, 200, { ok: true }, { 'Set-Cookie': auth.clearCookieHeaders() });
       }
 
       // Viewer log (tab Log): server | tunnel | incidents.
@@ -957,20 +1004,42 @@ const server = http.createServer(async (req, res) => {
         // Segarkan dump database dulu supaya ZIP memuat dump terbaru;
         // mesin yang mati dilewati dengan catatan di dumps/status.json.
         try { await databases.refreshDumps(); } catch (e) { console.log(`[backup] dump database gagal disegarkan: ${e.message}`); }
-        const tmpFile = path.join(DATA_DIR, `.backup-dl-${process.pid}.zip`);
-        backupSvc.writeBackupZip(tmpFile);
-        alerts.emit('backup.done', { kind: 'manual' }, 'manual');
+        const tmpFile = tempPathFor(path.join(DATA_DIR, 'backup-download.zip'), 'dl');
+        const written = backupSvc.writeBackupZip(tmpFile);
+        alerts.emit('backup.done', { kind: 'manual', skipped: written.skipped }, 'manual');
         const st = fs.statSync(tmpFile);
         return streamFile(req, res, tmpFile, {
           'Content-Type': 'application/zip',
           'Content-Disposition': contentDisposition('attachment', `keinode-backup-${fileStamp(new Date(), false)}.zip`),
           'Content-Length': st.size,
+          // Laporan yang dilewati (temuan 29) untuk UI.
+          'X-KeiNode-Backup-Skipped': JSON.stringify(written.skipped),
         }, { onClose: () => { try { fs.unlinkSync(tmpFile); } catch { /* sudah hilang */ } } });
+      }
+      // Pratinjau restore (v0.32.0, audit temuan 6): body mentah ZIP
+      // yang sama, dijawab ringkasan isi TANPA menerapkan apa pun.
+      // UI menampilkan ini dulu; berkas yang sama diunggah lagi saat
+      // restore sungguhan supaya password diverifikasi terhadap byte
+      // yang benar-benar diterapkan (tidak ada titipan di server).
+      if (p === '/api/backup/restore/preview' && req.method === 'POST') {
+        const buf = await readBody(req, 200 * 1024 * 1024);
+        return sendJson(res, 200, backupSvc.preview(buf));
       }
       // Restore: body mentah = file ZIP (batas 200MB, pola raw-body yang
       // sama seperti upload file manager). Sesudah restore WAJIB restart.
+      // Backup Lengkap setara kredensial root (mengganti akun pemilik
+      // itu sendiri), jadi sesi cookie saja TIDAK cukup: password
+      // pemilik wajib dimasukkan ulang lewat header
+      // X-KeiNode-Owner-Password (encodeURIComponent supaya password
+      // non-ASCII utuh; header tidak pernah ditulis ke log) dan
+      // diverifikasi scrypt + lockout login oleh auth.reauthOwner
+      // SEBELUM satu byte pun diterapkan.
       if (p === '/api/backup/restore' && req.method === 'POST') {
         const buf = await readBody(req, 200 * 1024 * 1024);
+        let ownerPassword = '';
+        try { ownerPassword = decodeURIComponent(String(req.headers['x-keinode-owner-password'] || '')); }
+        catch { ownerPassword = ''; }
+        await auth.reauthOwner(session, ownerPassword, clientKey(req));
         return sendJson(res, 200, backupSvc.restore(buf));
       }
       if (p === '/api/backup/list' && req.method === 'GET') {
@@ -1339,8 +1408,7 @@ const server = http.createServer(async (req, res) => {
           const lines = processes.logs(d.name);
           if (lines.length) procLogs['server ' + d.name] = lines.join('\n');
         }
-        let serverLog = '';
-        try { serverLog = fs.readFileSync(path.join(DATA_DIR, 'keinode.log'), 'utf8'); } catch { /* belum ada */ }
+        const serverLog = tailLinesFromFile(path.join(DATA_DIR, 'keinode.log'), 200).join('\n');
         const text = buildDiagnostics({
           version: PKG.version,
           generatedAt: new Date().toISOString(),
@@ -1488,7 +1556,7 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 200, { ok: true });
         setTimeout(async () => {
           try { terminalSvc.closeAll(); health.stop(); } catch { /* best-effort */ }
-          await stopAllManaged();
+          try { await stopAllManaged(); } catch (e) { console.error('[restart] stop proses gagal:', e.message); }
           try { tunnel.stop(); await proxy.stop({ internal: true }); await webdav.stop({ internal: true }); } catch { /* best-effort */ }
           try {
             const logFd = fs.openSync(path.join(DATA_DIR, 'keinode.log'), 'a');
@@ -1524,10 +1592,16 @@ const server = http.createServer(async (req, res) => {
         let createdDest = false;
         if (b.dest !== 'here') {
           const base = archiveBaseName(path.basename(abs)).replace(/[/\\]/g, '_') || 'arsip';
-          destAbs = path.join(parentAbs, base);
-          let n = 1;
-          while (fs.existsSync(destAbs)) { destAbs = path.join(parentAbs, `${base} (${n})`); n++; }
-          fs.mkdirSync(destAbs, { recursive: true });
+          // mkdir non-rekursif + coba nama berikut saat EEXIST
+          // (temuan 44): cek-ada-lalu-buat rekursif bisa ditanami
+          // symlink di antaranya; mkdir biasa gagal bila nama sudah
+          // diambil apa pun, termasuk symlink.
+          let n = 0;
+          for (;;) {
+            destAbs = path.join(parentAbs, n === 0 ? base : `${base} (${n})`);
+            try { fs.mkdirSync(destAbs); break; }
+            catch (e) { if (e.code !== 'EEXIST') throw e; n++; }
+          }
           createdDest = true;
         }
         try {
@@ -1539,7 +1613,7 @@ const server = http.createServer(async (req, res) => {
           });
           return sendJson(res, 200, { ok: true, dest: path.relative(files.root, destAbs), ...result });
         } catch (e) {
-          if (createdDest) { try { rmrfSync(destAbs, { recursive: true, force: true }); } catch { /* abaikan */ } }
+          if (createdDest) { try { await rmrfAsync(destAbs, { recursive: true, force: true }); } catch { /* abaikan */ } }
           throw e;
         }
       }
@@ -1561,16 +1635,16 @@ const server = http.createServer(async (req, res) => {
         let n = 1;
         while (fs.existsSync(destAbs)) { destAbs = path.join(parentAbs, `${stem} (${n}).zip`); n++; }
         const zipBuf = createZip(entries);
-        const tmpDest = destAbs + '.tmp-' + process.pid;
-        fs.writeFileSync(tmpDest, zipBuf);
+        const tmpDest = tempPathFor(destAbs);
+        fs.writeFileSync(tmpDest, zipBuf, { flag: 'wx', mode: 0o600 });
         fs.renameSync(tmpDest, destAbs);
         return sendJson(res, 200, { ok: true, path: path.relative(files.root, destAbs), size: zipBuf.length, entries: entries.length, skipped });
       }
       // Tong sampah (v0.19.0).
       if (p === '/api/files/trash' && req.method === 'GET') return sendJson(res, 200, trash.list());
       if (p === '/api/files/trash/restore' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, trash.restore(b.id)); }
-      if (p === '/api/files/trash/delete' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, trash.removePermanent(b.id)); }
-      if (p === '/api/files/trash/empty' && req.method === 'POST') return sendJson(res, 200, trash.empty());
+      if (p === '/api/files/trash/delete' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await trash.removePermanentAsync(b.id)); }
+      if (p === '/api/files/trash/empty' && req.method === 'POST') return sendJson(res, 200, await trash.emptyAsync());
       if (p === '/api/files/zip' && req.method === 'GET') {
         const target = url.searchParams.get('path') || '';
         const { entries, skipped } = await collectZipEntries(target);
@@ -1884,6 +1958,13 @@ let shuttingDown = false;
 async function shutdownServer() {
   if (shuttingDown) return; // sinyal kedua tidak menumpuk shutdown
   shuttingDown = true;
+  // Pidfile dibuang saat shutdown (temuan 35) — hanya bila isinya
+  // pid KITA; server pengganti hasil restart sudah menulis pid-nya
+  // sendiri dan tidak boleh ikut terhapus.
+  try {
+    const pidFile = path.join(DATA_DIR, 'keinode.pid');
+    if (fs.readFileSync(pidFile, 'utf8').trim() === String(process.pid)) fs.unlinkSync(pidFile);
+  } catch { /* abaikan */ }
   // Matikan juga proses tunnel (best-effort) supaya tidak ada
   // cloudflared yatim yang tetap membuka akses publik.
   try { tunnel.stop(); } catch { /* abaikan */ }
@@ -1895,8 +1976,22 @@ async function shutdownServer() {
   setTimeout(() => process.exit(0), 2000).unref();
 }
 for (const sig of ['SIGINT', 'SIGTERM']) {
-  process.on(sig, () => { shutdownServer(); });
+  process.on(sig, () => {
+    shutdownServer().catch((e) => {
+      console.error('[shutdown] gagal:', e && e.message ? e.message : e);
+      process.exit(1);
+    });
+  });
 }
+// Timeout HTTP eksplisit (temuan 49): header wajib tiba dalam 60
+// detik (slowloris), tetapi body TIDAK dibatasi requestTimeout
+// karena unggahan/restore besar lewat LAN bisa berjalan lama —
+// plafon ukuran body ditegakkan per rute. Di Node 13 requestTimeout
+// belum dikenal dan penetapan ini tidak berpengaruh; headersTimeout
+// yang bekerja di sana.
+server.headersTimeout = 60 * 1000;
+server.requestTimeout = 0;
+server.keepAliveTimeout = 5000;
 
 let listenHandled = false;
 function onListen() {

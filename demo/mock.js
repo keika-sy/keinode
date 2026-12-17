@@ -4,25 +4,25 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.31.2';
+  var VERSION = '0.34.0';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
   // ---------- Data contoh ----------
   var files = {
     '': [
-      { name: 'proyekku', path: 'proyekku', type: 'dir', size: 4096, mtime: iso(now - 864e5) },
-      { name: 'situsku', path: 'situsku', type: 'dir', size: 4096, mtime: iso(now - 1728e5) },
-      { name: 'catatan.txt', path: 'catatan.txt', type: 'file', size: 128, mtime: iso(now - 36e5) },
-      { name: 'README.md', path: 'README.md', type: 'file', size: 214, mtime: iso(now - 2592e5) },
+      { name: 'proyekku', path: 'proyekku', type: 'dir', symlink: false, size: 4096, mtime: iso(now - 864e5) },
+      { name: 'situsku', path: 'situsku', type: 'dir', symlink: false, size: 4096, mtime: iso(now - 1728e5) },
+      { name: 'catatan.txt', path: 'catatan.txt', type: 'file', symlink: false, size: 128, mtime: iso(now - 36e5) },
+      { name: 'README.md', path: 'README.md', type: 'file', symlink: false, size: 214, mtime: iso(now - 2592e5) },
     ],
     proyekku: [
-      { name: 'index.js', path: 'proyekku/index.js', type: 'file', size: 342, mtime: iso(now - 864e5) },
-      { name: 'package.json', path: 'proyekku/package.json', type: 'file', size: 96, mtime: iso(now - 864e5) },
+      { name: 'index.js', path: 'proyekku/index.js', type: 'file', symlink: false, size: 342, mtime: iso(now - 864e5) },
+      { name: 'package.json', path: 'proyekku/package.json', type: 'file', symlink: false, size: 96, mtime: iso(now - 864e5) },
     ],
     situsku: [
-      { name: 'index.html', path: 'situsku/index.html', type: 'file', size: 512, mtime: iso(now - 1728e5) },
-      { name: 'style.css', path: 'situsku/style.css', type: 'file', size: 288, mtime: iso(now - 1728e5) },
+      { name: 'index.html', path: 'situsku/index.html', type: 'file', symlink: false, size: 512, mtime: iso(now - 1728e5) },
+      { name: 'style.css', path: 'situsku/style.css', type: 'file', symlink: false, size: 288, mtime: iso(now - 1728e5) },
     ],
   };
   var contents = {
@@ -52,26 +52,36 @@
     proc('api-demo', ['node', 'index.js'], 'proyekku', 'running', 3000),
     proc('bot-contoh', ['python3', 'app.py'], 'proyekku', 'stopped', null),
   ];
+  processes[0].health = { status: 'up', httpCode: 200, ms: 9, error: null, checkedAt: iso(now - 6e4), history: [{ t: iso(now - 6e4), status: 'up', httpCode: 200, ms: 9 }] };
   var sites = [{
     id: 'demo-site', name: 'situsku', root: 'situsku', port: 8100, autostart: true,
     createdAt: iso(now - 1728e5), processName: 'hosting-demo-site', status: 'running', pid: 12346,
     urls: { local: 'http://127.0.0.1:8100', lan: null },
-    health: { status: 'ok', httpCode: 200, ms: 12, error: null, checkedAt: now, history: [] },
+    health: { status: 'up', httpCode: 200, ms: 12, error: null, checkedAt: iso(now - 6e4), history: [{ t: iso(now - 6e4), status: 'up', httpCode: 200, ms: 12 }] },
   }];
   var shares = [{
     token: 'demo-share-token', path: 'README.md', createdAt: iso(now - 36e5),
     expiresAt: iso(now + 864e5), maxDownloads: 5, downloads: 1, revoked: false,
     status: 'aktif', url: '/s/demo-share-token',
   }];
-  var schedules = [{
-    id: 'demo-sched', name: 'Restart api-demo tiap malam', processName: 'api-demo',
-    action: 'restart', cron: '0 3 * * *', enabled: true, lastRunAt: now - 864e5,
-  }];
+  // Bentuk sama persis lib/scheduler.js: mode daily memakai time
+  // "HH:MM" (zona waktu HP) + intervalMinutes null; mode interval
+  // sebaliknya. Jadwal hanya MENYALAKAN server (yang sudah berjalan
+  // dilewati) — tidak ada aksi restart/stop/cron.
+  var schedules = [
+    { id: 'demo-sched', name: 'Nyalakan api-demo tiap malam', processName: 'api-demo',
+      mode: 'daily', time: '03:00', intervalMinutes: null, enabled: true,
+      createdAt: iso(now - 864e5 * 7), lastRunAt: iso(now - 864e5) },
+    { id: 'demo-sched-2', name: 'Nyalakan bot-contoh tiap jam', processName: 'bot-contoh',
+      mode: 'interval', time: null, intervalMinutes: 60, enabled: false,
+      createdAt: iso(now - 864e5 * 2), lastRunAt: iso(now - 36e5) },
+  ];
   var apps = [
-    { id: 'filebrowser', name: 'Filebrowser', kind: 'installable', port: 8082, url: 'http://127.0.0.1:8082', homepage: 'https://filebrowser.org', checkPath: '/', status: 'online', description: 'Pengelola berkas web dengan berbagi link dan pratinjau. KeiNode mengunduh rilis resmi dan memeriksa checksum-nya.', install: { kind: 'download', version: '2.63.23', state: 'idle', stage: null, stageLabel: null, stageStates: null, error: null, installed: true } },
-    { id: 'syncthing', name: 'Syncthing', kind: 'installable', port: 8384, url: 'http://127.0.0.1:8384', homepage: 'https://syncthing.net', checkPath: '/', status: 'not-installed', description: 'Sinkronisasi folder antarperangkat tanpa cloud.', install: { kind: 'pkg', state: 'idle', stage: null, stageLabel: null, stageStates: null, error: null, installed: false } },
-    { id: 'nextcloud', name: 'Nextcloud', kind: 'installable', port: 8081, url: 'http://127.0.0.1:8081', homepage: 'https://nextcloud.com', checkPath: '/status.php', status: 'not-installed', description: 'Cloud pribadi untuk berkas, kalender, dan kontak. Pemasangan terpandu 3 tahap dengan PostgreSQL lokal.', warning: 'Membutuhkan RAM sekitar 0,5–1 GB saat berjalan.', install: { kind: 'staged', stages: ['Paket Termux (PHP, PostgreSQL, nginx)', 'Database PostgreSQL', 'Aplikasi Nextcloud'], version: '35.0.3', state: 'idle', stage: null, stageLabel: null, stageStates: { 1: { state: 'idle', error: null, finishedAt: null }, 2: { state: 'idle', error: null, finishedAt: null }, 3: { state: 'idle', error: null, finishedAt: null } }, error: null, installed: false } },
-    { id: 'python-fileserver', name: 'Server Berkas (Python)', kind: 'managed', port: 8000, url: 'http://127.0.0.1:8000', homepage: '', checkPath: '/', status: 'stopped', processName: 'app-python-fileserver', reachable: null, description: 'Server berkas sederhana dari Python untuk folder utama KeiNode, hanya di alamat lokal HP ini.' },
+    { id: '9router', name: '9Router', kind: 'detected', port: 20128, url: 'http://127.0.0.1:20128', homepage: '', checkPath: '/', status: 'offline', description: 'Perantara model AI. KeiNode hanya memeriksa apakah 9Router berjalan di port 20128; pemasangan dan pengelolaannya manual di luar KeiNode.' },
+    { id: 'filebrowser', name: 'Filebrowser', kind: 'installable', port: 8082, url: 'http://127.0.0.1:8082', homepage: 'https://filebrowser.org', checkPath: '/', status: 'online', description: 'Pengelola berkas web dengan berbagi link dan pratinjau. KeiNode mengunduh rilis resmi dan memeriksa checksum-nya; nama pengguna admin-nya "admin" — buat password admin sendiri (minimal 12 karakter), lalu masuk sebagai admin.', install: { kind: 'download', version: '2.63.23', state: 'idle', stage: null, stageLabel: null, stageStates: null, error: null, installed: true } },
+    { id: 'syncthing', name: 'Syncthing', kind: 'installable', port: 8384, url: 'http://127.0.0.1:8384', homepage: 'https://syncthing.net', checkPath: '/', status: 'not-installed', description: 'Sinkronisasi folder antarperangkat tanpa cloud, tanpa akun admin. Sesudah Start, pasangkan perangkat lain dari halaman Syncthing (Add Remote Device + setujui di kedua sisi), lalu bagikan foldernya.', install: { kind: 'pkg', state: 'idle', stage: null, stageLabel: null, stageStates: null, error: null, installed: false } },
+    { id: 'nextcloud', name: 'Nextcloud', kind: 'installable', port: 8081, url: 'http://127.0.0.1:8081', homepage: 'https://nextcloud.com', checkPath: '/status.php', status: 'not-installed', description: 'Cloud pribadi untuk berkas, kalender, dan kontak. Pemasangan terpandu 3 tahap dengan PostgreSQL lokal; nama pengguna admin-nya "admin" — siapkan password admin (minimal 10 karakter) untuk tahap terakhir.', warning: 'Membutuhkan RAM sekitar 0,5–1 GB saat berjalan.', install: { kind: 'staged', stages: ['Paket Termux (PHP, PostgreSQL, nginx)', 'Database PostgreSQL', 'Aplikasi Nextcloud'], version: '35.0.3', state: 'idle', stage: null, stageLabel: null, stageStates: { 1: { state: 'idle', error: null, finishedAt: null }, 2: { state: 'idle', error: null, finishedAt: null }, 3: { state: 'idle', error: null, finishedAt: null } }, error: null, installed: false } },
+    { id: 'python-fileserver', name: 'Server Berkas (Python)', kind: 'managed', port: 8000, url: 'http://127.0.0.1:8000', homepage: '', checkPath: '/', status: 'stopped', processName: 'app-python-fileserver', reachable: null, description: 'Server berkas sederhana dari Python untuk folder utama KeiNode, hanya di alamat lokal HP ini. Dapat dinyalakan dan dihentikan dari sini; siapa pun yang dapat menjangkau port-nya dapat membaca seluruh folder utama, termasuk config/ dan data/ KeiNode, tanpa password — jangan dirutekan ke Tunnel atau Mode LAN.' },
   ];
   var apiTokens = [
     { id: 'demo-token-1', name: 'skrip-monitor', scope: 'read', prefix: 'kn_demo123…', createdAt: now - 864e5, lastUsedAt: now - 36e5 },
@@ -117,6 +127,9 @@
     return { pluginsDir: 'data/plugins', permissions: ['card', 'menu', 'route', 'log', 'notify'], plugins: demoPlugins };
   }
   var changelog = [
+    { version: '0.34.0', title: 'Perbaikan audit frontend, panduan, demo, dan docs', notes: ['Sesi kedaluwarsa kembali ke layar masuk, panduan Telegram/Cloudflare/plugin/token dilengkapi contoh konkret, Termux:API dan username admin katalog dijelaskan, salin yang gagal dinyatakan jujur, jebakan fokus sheet/drawer/galeri, font terbenam lokal tanpa CDN, demo diselaraskan bentuk API-nya (pencarian isi, jadwal, kesehatan, proxy, katalog), dan symlink Berkas dioperasikan sebagai tautan (bukan targetnya) dengan akar jail/config terlindungi dari ganti nama.'] },
+    { version: '0.33.0', title: 'Perbaikan audit backend', notes: ['Temuan audit 15–35 dan backend 44–50 diperbaiki: cookie __Host- lewat Tunnel HTTPS, klasifikasi SQL per mesin, batas masuk global per pengguna, port WebDAV kustom terlarang dinamis, restore berstaging + rollback, SHA256 installer dipin, laporan backup yang dilewati, dan banyak pengerasan lain — batas jujurnya (LAN HTTP, DNS rebinding clone, probe generik) tertulis di catatan versi lengkap.'] },
+    { version: '0.32.0', title: 'Perbaikan audit keamanan backend', notes: ['Sembilan temuan audit kritis/tinggi diperbaiki: plafon gunzip TAR.GZ di Node 13, SSRF webhook IPv6 mapped heksa, cek ulang sesi terminal + bunuh pohon shell, dotfile Hosting ditolak, fetch/pull Git hanya remote https publik tanpa perintah dari config repo, restore backup dengan pratinjau + password pemilik ulang, kunci SSH beropsi terkelola benar, dan race dump/query database ditutup.'] },
     { version: '0.31.0', title: 'Speed test dan plugin', notes: ['Speed test ping/unduh/unggah ke Cloudflare dengan riwayat grafik + jadwal otomatis (sekitar 15 MB kuota per jalan), dan sistem plugin folder-drop di data/plugins — mati sebagai bawaan, khusus pemilik, bukan sandbox.'] },
     { version: '0.30.0', title: 'Multi-pengguna dan QR link berbagi', notes: ['Pengguna terbatas dengan izin per fitur (Dashboard/Berkas/Panel Server), halaman unduh link berbagi, dan kode QR yang dibuat lokal.'] },
     { version: '0.29.0', title: 'WebDAV dan konsol query SQL', notes: ['Server WebDAV terkurung hanya-baca sebagai bawaan dan konsol query SQL MariaDB/PostgreSQL/SQLite dengan mode hanya-baca.'] },
@@ -204,7 +217,7 @@
     '/api/proxy': function () {
       return {
         running: true, port: 8090, lan: false, enabled: true, boundHost: '127.0.0.1', boundPort: 8090, lastError: null,
-        mappings: [{ hostname: 'blogku.localhost', port: 8100, createdAt: iso(now - 864e5) }],
+        mappings: [{ id: 'demo-proxy-1', hostname: 'blogku.localhost', port: 8100, label: 'situsku', createdAt: iso(now - 864e5) }],
       };
     },
     '/api/tunnel': function () {
@@ -212,12 +225,18 @@
     },
     '/api/tunnel/routes': function () { return { configured: false, hasApiToken: false, accountId: null, tunnelId: null, routes: [] }; },
     '/api/ssh': function () {
-      return { installed: true, sshdPath: '/data/data/com.termux/files/usr/bin/sshd', port: 8022, running: false, managed: false, managedStatus: null, hostKeys: true, passwordAuth: 'tidak diketahui', username: 'demo', keys: [], otherLines: 0 };
+      return { installed: true, sshdPath: '/data/data/com.termux/files/usr/bin/sshd', port: 8022, running: false, managed: false, managedStatus: null, hostKeys: true, passwordAuth: 'tidak diketahui', listenAddress: '0.0.0.0 / :: (semua antarmuka)', bindWarning: 'SSH mendengarkan SEMUA antarmuka jaringan (0.0.0.0/::): perangkat lain di jaringan yang sama dapat mencoba masuk. Gunakan password kuat atau autentikasi kunci, dan matikan SSH bila tidak dipakai.', username: 'demo', keys: [{ type: 'ssh-ed25519', comment: 'laptop-demo', fingerprint: 'SHA256:demo', options: 'restrict,no-pty' }], otherLines: 0 };
     },
     '/api/shares': function () { return shares; },
     '/api/schedules': function () { return schedules; },
     '/api/backup/list': function () { return { backups: [], schedule: 'off' }; },
-    '/api/health': function () { return { intervalSec: 60, notifications: { enabled: true, available: true, testMode: false }, items: {} }; },
+    '/api/health': function () {
+      return { intervalSec: 60, notifications: { enabled: true, available: true, testMode: false },
+        items: {
+          'server:api-demo': processes[0].health,
+          'site:demo-site': sites[0].health,
+        } };
+    },
     '/api/system/info': function () { return { name: 'KeiNode', version: VERSION, nodeVersion: 'v24.0.0', uptimeSeconds: 259200, port: 8080, host: '127.0.0.1' }; },
     '/api/system/lan': function () { return { lanMode: false, effectiveHost: '127.0.0.1', restartRequired: false, lanUrl: null }; },
     '/api/system/wakelock': function () { return { state: 'held' }; },
@@ -270,13 +289,34 @@
     '/api/files/trash': function () { return { items: [], totalSize: 0, retentionDays: 30 }; },
     '/api/files/search': function (q) {
       var needle = (q.get('q') || '').toLowerCase();
+      var base = q.get('path') || '';
       var hits = [];
       Object.keys(files).forEach(function (dir) {
-        files[dir].forEach(function (e) { if (e.name.toLowerCase().includes(needle)) hits.push(e); });
+        if (base && dir !== base && dir.indexOf(base + '/') !== 0) return;
+        files[dir].forEach(function (e) {
+          if (e.name.toLowerCase().includes(needle)) hits.push({ path: e.path, type: e.type, size: e.size == null ? null : e.size });
+        });
       });
-      return { results: hits };
+      return { query: q.get('q') || '', path: base, results: hits, truncated: false };
     },
-    '/api/files/search-content': function () { return { results: [] }; },
+    '/api/files/search-content': function (q) {
+      // Bentuk sama persis lib/files.js searchContent():
+      // { query, path, matches: [{path, line, snippet}], scanned, skipped, truncated }
+      var needle = (q.get('q') || '').toLowerCase();
+      var base = q.get('path') || '';
+      var matches = [];
+      var scanned = 0;
+      Object.keys(contents).forEach(function (path) {
+        if (base && path.indexOf(base + '/') !== 0) return;
+        scanned++;
+        contents[path].split('\n').forEach(function (line, i) {
+          if (needle && line.toLowerCase().indexOf(needle) !== -1 && matches.length < 200) {
+            matches.push({ path: path, line: i + 1, snippet: line.trim().slice(0, 200) });
+          }
+        });
+      });
+      return { query: q.get('q') || '', path: base, matches: matches, scanned: scanned, skipped: 0, truncated: false };
+    },
     '/api/git/status': function () { return { repo: false }; },
     '/api/logs': function (q) {
       var source = q.get('source') || 'server';
@@ -443,6 +483,32 @@
       shares.unshift(share);
       return share;
     }
+    if (path === '/api/schedules' && method === 'POST' && body) {
+      var job = { id: 'demo-sched-' + Math.random().toString(36).slice(2, 8),
+        name: body.name || body.processName, processName: body.processName,
+        mode: body.mode === 'interval' ? 'interval' : 'daily',
+        time: body.mode === 'interval' ? null : (body.time || '07:30'),
+        intervalMinutes: body.mode === 'interval' ? Math.max(5, Math.floor(body.intervalMinutes) || 60) : null,
+        enabled: body.enabled !== false, createdAt: iso(Date.now()),
+        lastRunAt: body.mode === 'interval' ? iso(Date.now()) : null };
+      schedules.push(job);
+      return job;
+    }
+    if (path.indexOf('/api/schedules/') === 0 && method === 'PUT' && body) {
+      var sid = decodeURIComponent(path.slice('/api/schedules/'.length));
+      var foundJob = null;
+      schedules.forEach(function (j) {
+        if (j.id !== sid) return;
+        if (body.enabled !== undefined) j.enabled = !!body.enabled;
+        foundJob = j;
+      });
+      return foundJob || { ok: true };
+    }
+    if (path.indexOf('/api/schedules/') === 0 && method === 'DELETE') {
+      var did = decodeURIComponent(path.slice('/api/schedules/'.length));
+      schedules = schedules.filter(function (j) { return j.id !== did; });
+      return { ok: true };
+    }
     if (path === '/api/speedtest/run') {
       var entry = { t: Date.now(), trigger: 'manual', ok: true, pingMs: 15.9,
         downloadMbps: 45 + Math.round(Math.random() * 60) / 10, uploadMbps: 12 + Math.round(Math.random() * 30) / 10,
@@ -466,8 +532,23 @@
       });
       return { plugin: demoPlugins[0] };
     }
-    if (path === '/api/health/check') return { ok: true, status: 'ok', httpCode: 200, ms: 12 };
-    if (path === '/api/proxy/mappings/test') return { ok: true, status: 'ok', httpCode: 200, ms: 9 };
+    if (path === '/api/backup/restore/preview') {
+      return { ok: true, version: VERSION, createdAt: iso(now - 864e5), ownerUsername: 'demo',
+        limitedUsers: 1, hasConfig: true, hasData: true, configFiles: 6, configBytes: 4096,
+        dataFiles: 12, dataBytes: 65536, totalFiles: 18, totalBytes: 69632, ignoredFiles: 0,
+        entries: [{ name: 'config/auth.json', size: 512 }, { name: 'data/notes.json', size: 1024 }],
+        entriesTruncated: false,
+        warning: 'Backup Lengkap setara kredensial root KeiNode: memulihkannya mengganti akun pemilik, secret 2FA, token, dan kode plugin dengan isi backup ini.' };
+    }
+    if (path === '/api/backup/restore') return { ok: true, restartRequired: true, snapshot: 'pre-restore-demo', restoredFrom: iso(now - 864e5) };
+    if (path === '/api/health/check') {
+      var h = { status: 'up', httpCode: 200, ms: 12, error: null, checkedAt: iso(Date.now()), history: [] };
+      return body && body.key ? { key: body.key, health: h } : { ok: true, health: h };
+    }
+    if (path === '/api/proxy/mappings/test') {
+      return { ok: true, hostname: 'blogku.localhost', port: 8100, status: 'up', label: 'Sehat', httpCode: 200, ms: 9, error: null,
+        dnsNote: 'Tes ini hanya memeriksa layanan tujuan di HP ini; resolusi DNS hostname terjadi di browser dan tidak ikut dites.' };
+    }
     return { ok: true };
   }
 
@@ -480,6 +561,18 @@
     var method = ((init && init.method) || 'GET').toUpperCase();
     var body = null;
     try { body = init && init.body ? JSON.parse(init.body) : null; } catch (e) { /* abaikan */ }
+    // Unduhan berkas lewat fetch (Backup Lengkap): berkas contoh
+    // sungguhan yang terunduh, bukan JSON menyamar ZIP / 404 Pages.
+    if (method === 'GET' && u.pathname === '/api/backup/download') {
+      demoToast();
+      return Promise.resolve(new Response(
+        'Ini berkas contoh dari demo KeiNode v' + VERSION + '.\nDi KeiNode asli, tombol ini mengunduh Backup Lengkap ZIP berisi config + data.\n',
+        { status: 200, headers: {
+          'Content-Type': 'text/plain;charset=utf-8',
+          'Content-Disposition': 'attachment; filename="keinode-backup-demo.txt"',
+          'X-KeiNode-Backup-Skipped': JSON.stringify({ total: 0, symlink: 0, emptyDir: 0, unreadable: 0, special: 0 }),
+        } }));
+    }
     var data;
     if (method === 'GET' && /^\/api\/shares\/[^/]+\/qr$/.test(u.pathname)) {
       data = { url: 'https://keika-sy.github.io/keinode/', version: demoQr.version, size: demoQr.size, rows: demoQr.rows };
@@ -491,6 +584,87 @@
       status: statusCode, headers: { 'Content-Type': 'application/json' },
     }));
   };
+
+  // ---------- Unduh/unggah simulasi (temuan 42) ----------
+  // Tautan unduh biasa (<a href="/api/...">) dan tombol ZIP folder
+  // adalah navigasi halaman: di GitHub Pages itu 404. Di demo keduanya
+  // dicegat dan menghasilkan berkas contoh yang benar-benar terunduh.
+  function demoDownload(filename, text) {
+    var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    demoToast();
+  }
+  document.addEventListener('click', function (e) {
+    var zipBtn = e.target.closest ? e.target.closest('#zipCurrentBtn') : null;
+    if (zipBtn) {
+      e.preventDefault(); e.stopPropagation();
+      demoDownload('keinode-demo-folder.txt',
+        'Ini berkas contoh dari demo KeiNode v' + VERSION + '.\nDi KeiNode asli, tombol ZIP folder ini mengunduh arsip ZIP folder yang sedang dibuka.\n');
+      return;
+    }
+    var a = e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a) return;
+    var href = a.getAttribute('href') || '';
+    if (href.indexOf('/api/') !== 0) return;
+    e.preventDefault();
+    var name = 'keinode-demo-unduhan.txt';
+    try {
+      var du = new URL(href, location.href);
+      var wanted = du.searchParams.get('path') || du.searchParams.get('name') || du.searchParams.get('file');
+      if (wanted) name = wanted.split('/').pop() || name;
+      if (du.pathname === '/api/settings/export') name = 'keinode-ekspor-demo.txt';
+      if (du.pathname === '/api/diagnostics/download') name = 'keinode-diagnostik-demo.txt';
+    } catch (err) { /* nama bawaan */ }
+    var body = contents[(new URL(href, location.href)).searchParams.get('path') || ''];
+    demoDownload(name, body || ('Ini berkas contoh dari demo KeiNode v' + VERSION + '.\nDi KeiNode asli, tautan ini mengunduh berkas sungguhan dari HP.\n'));
+  }, true);
+
+  // Unggah berkas memakai XHR (progress), bukan fetch: tanpa cegatan
+  // ini unggahan demo POST ke GitHub Pages dan gagal 404. XHR palsu
+  // ini mensimulasikan progress + sukses dan berkasnya muncul di daftar.
+  var RealXHR = window.XMLHttpRequest;
+  function DemoXHR() {
+    this.upload = {};
+    this.status = 0;
+    this.responseText = '';
+    this._url = '';
+  }
+  DemoXHR.prototype.open = function (method, url) { this._method = method; this._url = url; };
+  DemoXHR.prototype.send = function (file) {
+    var self = this;
+    var total = file && file.size ? file.size : 1;
+    var steps = [25, 55, 85, 100];
+    var i = 0;
+    var tick = function () {
+      if (self.upload.onprogress) {
+        self.upload.onprogress({ lengthComputable: true, loaded: Math.round(total * steps[i] / 100), total: total });
+      }
+      i++;
+      if (i < steps.length) { setTimeout(tick, 120); return; }
+      try {
+        var u = new URL(self._url, location.href);
+        var dir = u.searchParams.get('path') || '';
+        var fname = u.searchParams.get('name') || (file && file.name) || 'unggahan.txt';
+        if (!files[dir]) files[dir] = [];
+        var entryPath = dir ? dir + '/' + fname : fname;
+        files[dir] = files[dir].filter(function (e) { return e.path !== entryPath; });
+        files[dir].push({ name: fname, path: entryPath, type: 'file', symlink: false, size: total, mtime: iso(Date.now()) });
+        if (file && file.text) file.text().then(function (t) { contents[entryPath] = t; }).catch(function () {});
+      } catch (err) { /* daftar contoh tidak kritis */ }
+      self.status = 200;
+      self.responseText = JSON.stringify({ ok: true, demo: true });
+      demoToast();
+      if (self.onload) self.onload();
+    };
+    setTimeout(tick, 120);
+  };
+  window.XMLHttpRequest = function () { return new DemoXHR(); };
 
   // ---------- Terminal palsu ----------
   var BANNER = [

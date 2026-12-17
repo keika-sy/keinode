@@ -74,4 +74,4 @@ Folder-drop di `data/plugins/<id>/`: `manifest.json` (name/version/description/m
 
 ## Antarmuka
 
-Neobrutalism (krem, border tinta, bayangan keras, kuning `#FFC900` dan pink `#FF90E8`), dock melayang 5 pill dengan sheet Lainnya dan drawer hamburger, tombol Panduan ikon `?` per fitur dengan dialog spesifik, view Bantuan dengan pencarian dan Pemecahan Masalah, mode gelap, dan ikon Font Awesome lokal — tanpa CDN, tetap jalan offline.
+Neobrutalism (krem, border tinta, bayangan keras, kuning `#FFC900` dan pink `#FF90E8`), dock melayang 5 pill dengan sheet Lainnya dan drawer hamburger, tombol Panduan ikon `?` per fitur dengan dialog spesifik, view Bantuan dengan pencarian dan Pemecahan Masalah, mode gelap (awal mengikuti tema sistem), ikon Font Awesome lokal, dan font Archivo + Space Grotesk terbenam lokal — tanpa CDN, tetap jalan offline.
