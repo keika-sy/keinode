@@ -30,6 +30,7 @@ Menjalankan di latar belakang, dari folder mana pun:
 ```bash
 keinode start    # latar belakang
 keinode status
+keinode restart  # berhenti, tunggu sampai benar-benar berhenti, nyala lagi
 keinode logs
 keinode stop
 ```

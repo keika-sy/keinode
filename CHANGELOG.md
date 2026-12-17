@@ -6,6 +6,14 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.34.2
+
+Perintah `keinode restart`:
+
+- **Subcommand restart** — `keinode restart` menghentikan KeiNode yang jalan (hanya pid terverifikasi dari pidfile, logika yang sama dengan `stop`), menunggu sampai prosesnya benar-benar berhenti (polling, maksimal 20 detik) supaya start berikutnya tidak menabrak port yang belum dilepas shutdown anggun, lalu menyalakan lagi lewat jalur `start` yang sama. Bila 20 detik belum berhenti, restart dibatalkan dengan pesan jelas dan pidfile dibiarkan utuh supaya `status`/`stop` tetap menunjuk proses itu. Bila KeiNode belum jalan, `restart` langsung menyalakannya dan mengatakannya terus terang ("KeiNode belum jalan — menyalakan...").
+- CLI `keinode` dirapikan jadi fungsi `do_start`/`do_stop`/`do_restart` dengan satu sumber kebenaran `running_pid`, tanpa duplikasi logika bunuh; teks pakai kini `keinode {start|stop|restart|status|logs}`.
+- Smoke test: 689 pemeriksaan (687 sebelumnya + v0.34.2: restart saat berhenti menyalakan server, restart saat jalan mengganti pid dan tetap HTTP 200; penjaga versi dinaikkan ke 0.34.2).
+
 ## v0.34.1
 
 Perintah `keinode` dari mana saja — installer memasang symlink ke `$PREFIX/bin`:

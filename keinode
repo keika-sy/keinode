@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CLI KeiNode: start (background + pidfile) | stop | status | logs
+# CLI KeiNode: start (background + pidfile) | stop | restart | status | logs
 set -e
 # Temukan folder project walau dipanggil lewat symlink $PREFIX/bin/keinode
 # (v0.34.1): ikuti rantai symlink manual — readlink satu langkah itu
@@ -63,43 +63,88 @@ pid_is_keinode() {
   esac
 }
 
-case "${1:-}" in
-  start)
-    if [ -f "$PIDFILE" ] && pid_is_keinode "$(cat "$PIDFILE")"; then
-      echo "KeiNode sudah jalan (pid $(cat "$PIDFILE"))"; exit 0
+# Pid KeiNode yang benar-benar jalan (pidfile + identitas terverifikasi),
+# atau gagal bila tidak ada. Satu-satunya sumber kebenaran start/stop/
+# restart/status supaya logika bunuh tidak diduplikasi.
+running_pid() {
+  [ -f "$PIDFILE" ] || return 1
+  _pid="$(cat "$PIDFILE")"
+  pid_is_keinode "$_pid" || return 1
+  printf '%s' "$_pid"
+}
+
+do_start() {
+  if _pid="$(running_pid)"; then
+    echo "KeiNode sudah jalan (pid $_pid)"; return 0
+  fi
+  rm -f "$PIDFILE"
+  if ! check_node_version; then
+    return 1
+  fi
+  nohup node server.js >> "$LOGFILE" 2>&1 &
+  echo $! > "$PIDFILE"
+  # Jangan mengaku jalan kalau prosesnya langsung mati (mis. port
+  # dipakai): tunggu sebentar, periksa, tampilkan log terakhir.
+  sleep 1
+  if ! kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+    rm -f "$PIDFILE"
+    echo "KeiNode gagal jalan. Log terakhir ($LOGFILE):" >&2
+    tail -n 20 "$LOGFILE" >&2 || true
+    return 1
+  fi
+  echo "KeiNode jalan di background (pid $(cat "$PIDFILE")) — http://127.0.0.1:${PORT:-8080}"
+}
+
+do_stop() {
+  if [ -f "$PIDFILE" ]; then
+    _pid="$(cat "$PIDFILE")"
+    if pid_is_keinode "$_pid"; then
+      kill "$_pid" 2>/dev/null || true
+      echo "KeiNode berhenti."
+    else
+      echo "Pidfile basi (pid $_pid bukan proses KeiNode) — tidak ada yang dibunuh."
     fi
     rm -f "$PIDFILE"
-    if ! check_node_version; then
-      exit 1
-    fi
-    nohup node server.js >> "$LOGFILE" 2>&1 &
-    echo $! > "$PIDFILE"
-    # Jangan mengaku jalan kalau prosesnya langsung mati (mis. port
-    # dipakai): tunggu sebentar, periksa, tampilkan log terakhir.
-    sleep 1
-    if ! kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
-      rm -f "$PIDFILE"
-      echo "KeiNode gagal jalan. Log terakhir ($LOGFILE):" >&2
-      tail -n 20 "$LOGFILE" >&2 || true
-      exit 1
-    fi
-    echo "KeiNode jalan di background (pid $(cat "$PIDFILE")) — http://127.0.0.1:${PORT:-8080}"
-    ;;
-  stop)
-    if [ -f "$PIDFILE" ]; then
-      _pid="$(cat "$PIDFILE")"
-      if pid_is_keinode "$_pid"; then
-        kill "$_pid" 2>/dev/null || true
-        echo "KeiNode berhenti."
-      else
-        echo "Pidfile basi (pid $_pid bukan proses KeiNode) — tidak ada yang dibunuh."
+  else echo "Tidak ada pidfile."; fi
+}
+
+# Restart (v0.34.2): hentikan yang jalan lalu tunggu sampai benar-benar
+# berhenti sebelum menyalakan lagi — start terlalu cepat bisa menabrak
+# port yang belum dilepas shutdown anggun (server membatasi shutdown
+# proses terkelola ~6 detik). Bila 20 detik belum berhenti, restart
+# dibatalkan apa adanya dan pidfile dibiarkan supaya status/stop tetap
+# menunjuk proses itu. Belum jalan = langsung start, dikatakan terus
+# terang.
+do_restart() {
+  if _old_pid="$(running_pid)"; then
+    kill "$_old_pid" 2>/dev/null || true
+    echo "Menghentikan KeiNode (pid $_old_pid)..."
+    _waited=0
+    while pid_is_keinode "$_old_pid"; do
+      if [ "$_waited" -ge 20 ]; then
+        echo "[!] KeiNode (pid $_old_pid) belum berhenti sesudah 20 detik — restart dibatalkan." >&2
+        echo "    Periksa keinode logs, lalu coba keinode stop / keinode restart lagi." >&2
+        return 1
       fi
-      rm -f "$PIDFILE"
-    else echo "Tidak ada pidfile."; fi
-    ;;
+      sleep 1
+      _waited=$((_waited + 1))
+    done
+    rm -f "$PIDFILE"
+    echo "KeiNode berhenti, menyalakan ulang..."
+  else
+    rm -f "$PIDFILE"
+    echo "KeiNode belum jalan — menyalakan..."
+  fi
+  do_start
+}
+
+case "${1:-}" in
+  start) do_start ;;
+  stop) do_stop ;;
+  restart) do_restart ;;
   status)
-    if [ -f "$PIDFILE" ] && pid_is_keinode "$(cat "$PIDFILE")"; then echo "running (pid $(cat "$PIDFILE"))"; else echo "stopped"; fi
+    if _pid="$(running_pid)"; then echo "running (pid $_pid)"; else echo "stopped"; fi
     ;;
   logs) tail -n "${2:-100}" -f "$LOGFILE" ;;
-  *) echo "Pakai: keinode {start|stop|status|logs}" ;;
+  *) echo "Pakai: keinode {start|stop|restart|status|logs}" ;;
 esac
