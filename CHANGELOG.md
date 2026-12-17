@@ -6,6 +6,13 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.31.2
+
+Panduan SSH dilengkapi (pemilik bingung di HP lama: nama pengguna `u0_a146` dari mana, lalu `Permission denied` saat menyambung):
+
+- **Panduan SSH, Bantuan, dan kartu SSH Server** kini menulis urutan lengkapnya: nama pengguna SSH adalah hasil `whoami` di Termux (bentuknya seperti `u0_a146`, beda di tiap HP, dan panel menampilkannya di kartu); pertama kali password SSH harus dibuat dulu dengan `passwd` di Termux (diketik dua kali, huruf tidak kelihatan itu normal) sebelum menyambung; contoh sambung `ssh -p 8022 <nama-pengguna>@<IP-HP>` dari perangkat lain di WiFi yang sama; `Permission denied` berarti password belum dibuat atau salah ketik — jalankan `passwd` lagi; peringatan post-quantum key exchange di OpenSSH versi lama tidak berbahaya; kunci publik hanya alternatif opsional yang lebih aman daripada password.
+- Smoke test: 636 pemeriksaan (635 sebelumnya + 1 v0.31.2: panduan/Bantuan/kartu SSH memuat whoami, passwd, contoh sambung, Permission denied, post-quantum, dan versi 0.31.2).
+
 ## v0.31.1
 
 Backport Node 13 (bug dari HP Android lama pemilik: Termux mentok di Node v13.0.0 dan tidak bisa diperbarui):

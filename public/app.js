@@ -627,17 +627,20 @@ const GUIDE_TOPICS = {
     ['Log konsol tidak ikut diputar', 'p', 'Log konsol tiap server adalah buffer di memori, bukan berkas, jadi rotasi tidak menyentuhnya. Ia hilang saat server atau KeiNode berhenti.'],
   ] },
   'ssh': { title: 'SSH Server', help: 'Pengaturan & Akun', sections: [
-    ['Masuk ke Termux dari laptop', 'p', 'SSH server membuat Termux bisa dimasuki dari perangkat lain dengan keyboard sungguhan — enak untuk edit konfigurasi panjang atau transfer berkas.'],
-    ['Sekali pasang, sekali buat kunci host', 'ol', [
-      'Pasang OpenSSH: pkg install openssh.',
-      'Buat kunci host sekali: ssh-keygen -A.',
-      'Tambahkan kunci publik perangkat penyambung di kartu ini. Kunci privat jangan pernah ditempel di mana pun.',
+    ['Masuk ke Termux dari laptop', 'p', 'SSH server membuat Termux di HP ini bisa dimasuki dari perangkat lain di WiFi yang sama dengan keyboard sungguhan — enak untuk edit konfigurasi panjang atau transfer berkas.'],
+    ['Nama pengguna seperti u0_a146 itu dari whoami', 'p', 'Nama pengguna SSH adalah nama pengguna Termux di HP ini, bentuknya seperti u0_a146 dan angkanya beda di tiap HP. Panel menampilkannya di kartu ini ("pengguna u0_a146"); untuk memeriksa sendiri, jalankan whoami di Termux. Nama itulah yang dipakai sebelum tanda @ saat menyambung.'],
+    ['Pertama kali: buat password SSH dulu, baru menyambung', 'ol', [
+      'Pasang OpenSSH di Termux: pkg install openssh, lalu buat kunci host sekali: ssh-keygen -A.',
+      'Buat password SSH di Termux HP ini: jalankan passwd, ketik password baru dua kali. Hurufnya memang tidak kelihatan saat diketik — itu normal, tetap lanjutkan. Tanpa langkah ini tidak ada password yang bisa diterima SSH.',
+      'Ketuk Start SSH di kartu ini. Port bawaannya 8022.',
+      'Dari laptop atau HP lain di WiFi yang sama: ssh -p 8022 <nama-pengguna>@<IP-HP>, contohnya ssh -p 8022 u0_a146@192.168.1.6. Masukkan password yang dibuat dengan passwd tadi.',
     ]],
-    ['Menyambung', 'p', 'Start SSH, catat port-nya — bawaan 8022. Dari laptop: ssh -p 8022 nama-pengguna-termux@alamat-IP-HP. Matikan SSH bila tidak dipakai.'],
-    ['Ditolak masuk?', 'ul', [
-      'Periksa port dan alamat IP HP di WiFi yang sama.',
-      'Kunci publik perangkat itu sudah ditambahkan atau belum.',
-      'Ingat: SSH mendengarkan semua antarmuka jaringan. Autentikasi kunci jauh lebih aman daripada password.',
+    ['Permission denied, bukan berarti rusak', 'ul', [
+      'Permission denied, please try again artinya password-nya belum dibuat atau salah ketik. Jalankan passwd lagi di Termux HP ini untuk membuat/menggantinya, lalu sambung ulang.',
+      'Periksa nama pengguna (hasil whoami), port 8022, alamat IP HP, dan kedua perangkat di WiFi yang sama.',
+      'Peringatan post-quantum key exchange di OpenSSH versi lama itu tidak berbahaya dan bukan error — abaikan saja, sambungan tetap jalan.',
+      'Kunci publik sifatnya opsional dan lebih aman daripada password: tempel kunci .pub perangkat penyambung di kartu ini. Kunci privat jangan pernah ditempel di mana pun.',
+      'Ingat: SSH mendengarkan semua antarmuka jaringan, jadi perangkat lain di jaringan yang sama dapat mencoba masuk. Matikan SSH bila tidak dipakai.',
     ]],
   ] },
   'pembaruan': { title: 'Pembaruan & Catatan Versi', help: 'Pengaturan & Akun', sections: [
