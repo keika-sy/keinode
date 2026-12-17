@@ -11,7 +11,7 @@
 Panel self-hosted yang berjalan di Termux, dibuka dari browser.
 Tanpa root, tanpa sewa server, tanpa dependensi.
 
-[![versi](https://img.shields.io/badge/versi-0.34.2-FFC900?style=flat-square)](CHANGELOG.md)
+[![versi](https://img.shields.io/badge/versi-0.35.0-FFC900?style=flat-square)](CHANGELOG.md)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A513-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![lisensi](https://img.shields.io/badge/lisensi-MIT-blue?style=flat-square)](LICENSE)
 
@@ -52,7 +52,7 @@ KeiNode adalah jawabannya.
 - **Hosting** — situs statis per folder, port otomatis. Hosting PHP sengaja tidak dibuat.
 - **Aplikasi** — Filebrowser, Syncthing, Nextcloud, runtime, database MariaDB/PostgreSQL/SQLite, dan konsol query SQL hanya-baca sebagai bawaan.
 - **WebDAV** — bagikan satu folder terkurung ke klien WebDAV dengan kredensial terpisah, hanya-baca sebagai bawaan, loopback dan LAN opt-in.
-- **Tunnel & Proxy** — Cloudflare Tunnel manual, reverse proxy `*.localhost`.
+- **Tunnel & Proxy** — Cloudflare Tunnel manual, tunnel Pinggy gratis ±60 menit (TCP untuk SSH, HTTP untuk panel), reverse proxy `*.localhost`.
 - **Backup** — ZIP lengkap sekali ketuk, jadwal otomatis, pemulihan aman.
 - **Multi-Pengguna** — pengguna terbatas dengan izin per fitur (Dashboard, Berkas baca/tulis, Panel Server lihat/kendali); Pengaturan, Terminal, token, dan backup selalu khusus pemilik.
 - **Link Berbagi + QR** — halaman unduh publik per berkas dengan masa berlaku/kuota, kode QR dibuat lokal.
@@ -96,7 +96,7 @@ Autostart setelah reboot dan opsi lainnya:
 ## Akses
 
 Bawaannya panel hanya bisa dibuka dari HP ini di `127.0.0.1:8080`.
-Mode LAN membuka ke WiFi yang sama, Cloudflare Tunnel ke internet.
+Mode LAN membuka ke WiFi yang sama, Cloudflare Tunnel dan Pinggy ke internet.
 Keduanya selalu keputusan sadar pemilik, tidak pernah menyala sendiri.
 
 ## Keamanan
@@ -124,7 +124,7 @@ dari pengelola berkas. Model lengkapnya: [docs/keamanan.md](docs/keamanan.md)
 
 ---
 
-<sub>KeiNode v0.34.2 · 689 pemeriksaan smoke test lolos · rilis publik. Filebrowser sudah terbukti di perangkat nyata;
+<sub>KeiNode v0.35.0 · 698 pemeriksaan smoke test lolos · rilis publik. Filebrowser sudah terbukti di perangkat nyata;
 Syncthing dan Nextcloud belum dibuktikan ujung-ke-ujung.</sub>
 
 ## Pengembangan
@@ -133,7 +133,7 @@ Syncthing dan Nextcloud belum dibuktikan ujung-ke-ujung.</sub>
 npm test
 ```
 
-689 pemeriksaan smoke test, semuanya harus lolos.
+698 pemeriksaan smoke test, semuanya harus lolos.
 
 ## Kontribusi
 

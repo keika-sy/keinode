@@ -27,6 +27,7 @@ const { createFiles } = require('./lib/files');
 const { createProcesses } = require('./lib/processes');
 const { attachTerminal } = require('./lib/terminal');
 const { createTunnel } = require('./lib/tunnel');
+const { createPinggy } = require('./lib/pinggy');
 const { createCfRoutes } = require('./lib/cfroutes');
 const { createProxy } = require('./lib/proxy');
 const { createApps } = require('./lib/apps');
@@ -175,6 +176,10 @@ processes = createProcesses(DATA_DIR, ROOT_DIR, {
   },
 });
 const tunnel = createTunnel(PORT, { configDir: CONFIG_DIR });
+// Tunnel Pinggy (v0.35.0): gratis tanpa akun lewat ssh, ±60 menit,
+// alamat berubah tiap sambungan. Sama seperti Cloudflare: opt-in,
+// tidak pernah menyala sendiri, berhenti bersama KeiNode.
+const pinggy = createPinggy({ panelPort: PORT, getSshPort: () => settings.get().sshPort });
 // Rute Cloudflare + reverse proxy hostname lokal (v0.24.0). Token
 // tunnel/API tersimpan config/tunnel.json 0600 dan tidak pernah
 // dikembalikan API; proxy hanya bind loopback kecuali pemilik
@@ -1459,6 +1464,18 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, tunnel.start(b.mode));
       }
       if (p === '/api/tunnel/stop' && req.method === 'POST') return sendJson(res, 200, tunnel.stop());
+
+      // Tunnel Pinggy (v0.35.0, lib/pinggy.js) — khusus pemilik lewat
+      // default-deny lib/permissions.js seperti tunnel Cloudflare.
+      // Port database diblokir di lib/pinggy.js; panel/SSH memang
+      // tujuan yang sah (preset UI) dengan peringatan password kuat.
+      if (p === '/api/pinggy' && req.method === 'GET') return sendJson(res, 200, pinggy.getStatus());
+      if (p === '/api/pinggy/start' && req.method === 'POST') {
+        const b = await readJson(req).catch(() => ({}));
+        try { return sendJson(res, 200, pinggy.start(b)); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/pinggy/stop' && req.method === 'POST') return sendJson(res, 200, pinggy.stop());
       if (p === '/api/tunnel/token' && req.method === 'POST') {
         const b = await readJson(req);
         try { return sendJson(res, 200, tunnel.setConnectorToken(b.connectorToken)); }
@@ -1557,7 +1574,7 @@ const server = http.createServer(async (req, res) => {
         setTimeout(async () => {
           try { terminalSvc.closeAll(); health.stop(); } catch { /* best-effort */ }
           try { await stopAllManaged(); } catch (e) { console.error('[restart] stop proses gagal:', e.message); }
-          try { tunnel.stop(); await proxy.stop({ internal: true }); await webdav.stop({ internal: true }); } catch { /* best-effort */ }
+          try { tunnel.stop(); pinggy.stop(); await proxy.stop({ internal: true }); await webdav.stop({ internal: true }); } catch { /* best-effort */ }
           try {
             const logFd = fs.openSync(path.join(DATA_DIR, 'keinode.log'), 'a');
             const child = spawn(process.execPath, [path.join(__dirname, 'server.js')], {
@@ -1966,8 +1983,8 @@ async function shutdownServer() {
     if (fs.readFileSync(pidFile, 'utf8').trim() === String(process.pid)) fs.unlinkSync(pidFile);
   } catch { /* abaikan */ }
   // Matikan juga proses tunnel (best-effort) supaya tidak ada
-  // cloudflared yatim yang tetap membuka akses publik.
-  try { tunnel.stop(); } catch { /* abaikan */ }
+  // cloudflared/ssh Pinggy yatim yang tetap membuka akses publik.
+  try { tunnel.stop(); pinggy.stop(); } catch { /* abaikan */ }
   try { await proxy.stop({ internal: true }); await webdav.stop({ internal: true }); } catch { /* abaikan */ }
   try { terminalSvc.closeAll(); health.stop(); } catch { /* abaikan */ }
   try { history.stop(); scheduler.stop(); speedtest.stop(); clearInterval(autoBackupTimer); clearTimeout(autoBackupFirst); clearInterval(thresholdTimer); } catch { /* abaikan */ }

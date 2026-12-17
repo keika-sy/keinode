@@ -491,7 +491,7 @@
   <section id="tab-tunnel" class="tabpage hidden">
     <div class="view-head" data-view-head="tunnel">
       <div class="view-head-icon"><i data-fa="wifi" class="ic"></i></div>
-      <div class="view-head-text"><h2 class="view-title">Tunnel</h2><p class="view-desc">Tunnel Cloudflare, rute hostname, dan reverse proxy lokal.</p></div>
+      <div class="view-head-text"><h2 class="view-title">Tunnel</h2><p class="view-desc">Tunnel Cloudflare, tunnel Pinggy, rute hostname, dan reverse proxy lokal.</p></div>
     </div>
     <div class="warnbox">
       <strong><i data-fa="triangle-exclamation" class="ic ic-inline"></i> PERINGATAN — TUNNEL MEMBUKA AKSES DARI INTERNET</strong>
@@ -519,6 +519,42 @@
       <p id="tunMsg"></p>
       <h4>Log cloudflared</h4>
       <pre id="tunLogs">Belum ada log.</pre>
+    </div>
+    <div class="card">
+      <h3><i data-fa="wifi" class="ic ic-inline"></i> Tunnel Pinggy (Gratis, ±60 Menit) <button type="button" class="btn small guide-btn" data-guide="pinggy" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
+      <p class="muted">Tanpa akun, lewat <code>ssh</code> ke <code>free.pinggy.io</code>. Alamat publiknya <strong>berubah tiap kali menyambung</strong> dan tunnel gratisnya putus sesudah ±60 menit — nyalakan lagi untuk alamat baru. Urutan dan contohnya di Panduan.</p>
+      <div class="row"><span class="muted">ssh:</span> <span id="pinggyInstalled">—</span></div>
+      <div class="row"><span class="muted">Status:</span> <span id="pinggyStatus" class="badge">—</span> <span id="pinggyCountdown" class="muted"></span></div>
+      <div class="row"><span class="muted">Alamat publik:</span>
+        <a id="pinggyAddressLink" href="#" target="_blank" rel="noopener" class="hidden"></a>
+        <span id="pinggyAddress" class="hidden"></span>
+        <span id="pinggyNoAddress" class="muted">Belum ada</span>
+        <button id="pinggyCopy" class="btn small hidden"><i data-fa="copy" class="ic ic-inline"></i> Salin</button>
+      </div>
+      <div id="pinggyNotInstalled" class="hidden">
+        <p><strong>ssh belum terpasang.</strong> Pasang dulu di Termux:</p>
+        <pre>pkg install openssh</pre>
+        <p class="muted">Setelah terpasang, muat ulang halaman ini.</p>
+      </div>
+      <label>Mode
+        <select id="pinggyMode">
+          <option value="tcp">TCP — untuk SSH dan layanan non-web (host:port)</option>
+          <option value="http">HTTP — untuk panel/situs web (URL https)</option>
+        </select>
+      </label>
+      <label>Port lokal tujuan <input id="pinggyPort" type="number" min="1" max="65535" step="1" value="8022" inputmode="numeric" autocomplete="off"></label>
+      <div class="row">
+        <button id="pinggyPresetPanel" class="btn small" type="button">Panel KeiNode (8080)</button>
+        <button id="pinggyPresetSsh" class="btn small" type="button">SSH Termux (8022)</button>
+      </div>
+      <p class="muted"><i data-fa="triangle-exclamation" class="ic ic-inline"></i> Siapa pun yang tahu alamat publiknya dapat mencapai layanan itu dari internet. Panel/SSH wajib password kuat (panel: aktifkan TOTP juga); port database 3306/5432 diblokir. Layanan tujuan harus sedang berjalan — tunnel hanya meneruskan.</p>
+      <div class="row">
+        <button id="pinggyStart" class="btn yellow"><i data-fa="play" class="ic ic-inline"></i> Nyalakan Pinggy</button>
+        <button id="pinggyStop" class="btn"><i data-fa="stop" class="ic ic-inline"></i> Hentikan Pinggy</button>
+      </div>
+      <p id="pinggyMsg"></p>
+      <h4>Log ssh Pinggy</h4>
+      <pre id="pinggyLogs">Belum ada log.</pre>
     </div>
     <div class="card">
       <h3><i data-fa="wifi" class="ic ic-inline"></i> Tunnel Mode Token (Hostname Sendiri) <button type="button" class="btn small guide-btn" data-guide="tunnel-token" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
@@ -1134,6 +1170,7 @@
         <p><strong>Quick Tunnel</strong> memberi URL acak <code>*.trycloudflare.com</code> ke panel KeiNode untuk akses sementara. <strong>Mode token</strong> memakai tunnel milikmu sendiri di Cloudflare Zero Trust: ambil token konektornya di <code>one.dash.cloudflare.com</code> &gt; <em>Networks &gt; Tunnels</em> &gt; <em>Create a tunnel</em> &gt; <em>Cloudflared</em>, salin potongan sesudah <code>--token</code> dari perintah yang ditampilkan, simpan di halaman Tunnel, lalu nyalakan — token tersimpan di <code>config/tunnel.json</code> (izin 0600), tidak pernah ditampilkan lagi, dan hanya satu mode tunnel yang dapat berjalan pada satu waktu.</p>
         <p><strong>Rute hostname publik</strong> mengarahkan hostname domainmu (mis. <code>blog.contoh.com</code>) ke port situs/server lokal. Syaratnya domain terdaftar di Cloudflare, tunnel sudah dibuat, Mode Token berjalan, dan layanan tujuan sedang berjalan.</p>
         <p>Mengelolanya butuh token API Cloudflare terbatas: buat di <code>dash.cloudflare.com</code> &gt; profil &gt; <em>My Profile &gt; API Tokens &gt; Create Token &gt; Create Custom Token</em> dengan izin <em>Account &gt; Cloudflare Tunnel &gt; Edit</em> dan <em>Zone &gt; DNS &gt; Edit</em> terbatas pada domainmu; KeiNode memasang aturan ingress dan membuat/memperbarui CNAME ke tunnel terpilih. Port database (3306/5432), panel KeiNode, dan reverse proxy lokal diblokir dari rute publik. <strong>Tes Rute</strong> memeriksa layanan lokal dan alamat HTTPS publiknya; DNS baru dapat butuh waktu menyebar.</p>
+        <p><strong>Tunnel Pinggy</strong> membuka layanan lokal ke internet lewat <code>ssh</code> ke <code>free.pinggy.io</code>, gratis tanpa akun dan tanpa <code>cloudflared</code> — syaratnya hanya <code>pkg install openssh</code> di Termux. Mode <strong>TCP</strong> memberi alamat <code>host:port</code> untuk layanan non-web, contoh utamanya SSH Termux: nyalakan sshd dulu (Pengaturan &gt; SSH Server, password dibuat dengan <code>passwd</code>), pilih preset SSH Termux (8022), ketuk Nyalakan Pinggy, lalu dari mana pun jalankan <code>ssh -p &lt;port-publik&gt; &lt;nama-pengguna-termux&gt;@&lt;host-publik&gt;</code>. Mode <strong>HTTP</strong> memberi URL https untuk panel (8080) atau situs web. Paket gratisnya hidup <strong>±60 menit</strong> lalu putus (status Kedaluwarsa) dan alamat publiknya <strong>berubah setiap kali menyambung ulang</strong> — tidak ada penyambungan otomatis. Port database 3306/5432 diblokir; layanan tujuan harus sedang berjalan. Selama menyala siapa pun yang tahu alamatnya dapat mencoba masuk, jadi password panel/SSH wajib kuat dan hentikan sesudah selesai.</p>
         <p><strong>Reverse proxy hostname lokal</strong> adalah pintu masuk satu port (bawaan 8090) yang meneruskan berdasarkan hostname, mis. <code>blogku.localhost</code> ke port situs lalu dibuka lewat <code>http://blogku.localhost:8090/</code>. Di HP ini gunakan akhiran <code>.localhost</code>: Chrome otomatis mengarahkannya ke HP ini tanpa DNS.</p>
         <p>Nama khusus seperti <code>.local</code> atau <code>.locale</code> butuh DNS/hosts yang mengarah ke HP ini — tanpa itu browser menjawab NXDOMAIN sebelum permintaan sampai ke proxy. Layanan tujuan harus sedang berjalan; tujuan yang mati membuat proxy menjawab 502, hostname tidak dikenal menjawab 404. Tombol <strong>Tes</strong> pada pemetaan memeriksa layanan tujuan saja; resolusi DNS di browser tidak ikut dites. Secara bawaan hanya 127.0.0.1 yang mendengarkan; mode LAN membukanya ke WiFi yang sama. Proxy yang kamu nyalakan menyala lagi bersama KeiNode.</p>
       </div>
@@ -1168,6 +1205,7 @@
         <p><strong>Konsol tidak dapat mengirim perintah.</strong> Server berasal dari sesi KeiNode sebelumnya. Jalankan ulang server agar konsol berfungsi penuh.</p>
         <p><strong>Situs, server, atau aplikasi berhenti.</strong> Semuanya berhenti bersama KeiNode. Aktifkan <em>Autostart</em> atau nyalakan lagi dari kartunya.</p>
         <p><strong>Tunnel tidak tersambung.</strong> Pastikan <code>cloudflared</code> terpasang, ketuk Nyalakan Tunnel, lalu periksa lognya.</p>
+        <p><strong>Pinggy tidak tersambung atau alamatnya mati.</strong> Pastikan <code>ssh</code> terpasang (<code>pkg install openssh</code>), layanan tujuan berjalan (untuk SSH: sshd menyala dan password <code>passwd</code> sudah dibuat), lalu baca log ssh Pinggy di kartunya. Alamat yang kemarin jalan lalu mati itu normal: paket gratis ±60 menit dan alamat berubah tiap sambungan — nyalakan lagi dan pakai alamat barunya. Port 3306/5432 memang ditolak.</p>
         <p><strong>Server terus berhenti.</strong> Watchdog berhenti mencoba setelah 5 kali menjalankan ulang dalam 10 menit. Periksa Insiden Terakhir dan log konsol.</p>
         <p><strong>Hostname proxy NXDOMAIN atau 502.</strong> NXDOMAIN berarti nama tidak ter-resolve: pakai akhiran <code>.localhost</code> di HP ini, atau sediakan DNS/hosts untuk nama khusus. 502 berarti proxy tercapai tetapi layanan tujuan mati: nyalakan situs/server tujuannya, lalu ketuk <strong>Tes</strong> pada pemetaan.</p>
         <p><strong>Rute publik tidak terbuka.</strong> Periksa berurutan: layanan tujuan berjalan (Tes Rute bagian lokal), Mode Token berjalan, lalu DNS sudah menyebar (Tes Rute bagian publik). Rute terpasang saja tidak cukup tanpa tunnel yang berjalan.</p>

@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.34.2';
+  var VERSION = '0.35.0';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -126,7 +126,9 @@
   function pluginsState() {
     return { pluginsDir: 'data/plugins', permissions: ['card', 'menu', 'route', 'log', 'notify'], plugins: demoPlugins };
   }
+  var pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'stopped', mode: 'tcp', localPort: null, address: null, url: null, startedAt: null, expiresAt: null, ttlMinutes: 60, panelPort: 8080, sshPort: 8022, logs: [] };
   var changelog = [
+    { version: '0.35.0', title: 'Tunnel Pinggy gratis ±60 menit', notes: ['Kartu Tunnel Pinggy di halaman Tunnel: mode TCP (host:port, untuk SSH Termux) dan HTTP (URL https, untuk panel/situs) lewat ssh ke free.pinggy.io tanpa akun. Paket gratis hidup ±60 menit, alamat berubah tiap sambungan, port database diblokir.'] },
     { version: '0.34.2', title: 'Perintah keinode restart', notes: ['CLI kini punya keinode restart: menghentikan KeiNode yang jalan, menunggu sampai benar-benar berhenti, lalu menyalakan lagi; bila belum jalan, langsung menyalakan dan mengatakannya terus terang.'] },
     { version: '0.34.1', title: 'Perintah keinode dari mana saja', notes: ['Installer Termux memasang symlink $PREFIX/bin/keinode ke CLI project, jadi keinode start/status/logs/stop jalan dari folder mana pun tanpa cd ~/keinode dulu; berkas lain di sana tidak ditimpa, melepasnya cukup rm $PREFIX/bin/keinode.'] },
     { version: '0.34.0', title: 'Perbaikan audit frontend, panduan, demo, dan docs', notes: ['Sesi kedaluwarsa kembali ke layar masuk, panduan Telegram/Cloudflare/plugin/token dilengkapi contoh konkret, Termux:API dan username admin katalog dijelaskan, salin yang gagal dinyatakan jujur, jebakan fokus sheet/drawer/galeri, font terbenam lokal tanpa CDN, demo diselaraskan bentuk API-nya (pencarian isi, jadwal, kesehatan, proxy, katalog), dan symlink Berkas dioperasikan sebagai tautan (bukan targetnya) dengan akar jail/config terlindungi dari ganti nama.'] },
@@ -226,6 +228,7 @@
       return { installed: true, version: '2026.11.0', status: 'stopped', mode: 'quick', url: null, startedAt: null, hasConnectorToken: false, hasApiToken: false, accountId: null, tunnelId: null, logs: [] };
     },
     '/api/tunnel/routes': function () { return { configured: false, hasApiToken: false, accountId: null, tunnelId: null, routes: [] }; },
+    '/api/pinggy': function () { return pinggyState; },
     '/api/ssh': function () {
       return { installed: true, sshdPath: '/data/data/com.termux/files/usr/bin/sshd', port: 8022, running: false, managed: false, managedStatus: null, hostKeys: true, passwordAuth: 'tidak diketahui', listenAddress: '0.0.0.0 / :: (semua antarmuka)', bindWarning: 'SSH mendengarkan SEMUA antarmuka jaringan (0.0.0.0/::): perangkat lain di jaringan yang sama dapat mencoba masuk. Gunakan password kuat atau autentikasi kunci, dan matikan SSH bila tidak dipakai.', username: 'demo', keys: [{ type: 'ssh-ed25519', comment: 'laptop-demo', fingerprint: 'SHA256:demo', options: 'restrict,no-pty' }], otherLines: 0 };
     },
@@ -546,6 +549,21 @@
     if (path === '/api/health/check') {
       var h = { status: 'up', httpCode: 200, ms: 12, error: null, checkedAt: iso(Date.now()), history: [] };
       return body && body.key ? { key: body.key, health: h } : { ok: true, health: h };
+    }
+    if (path === '/api/pinggy/start') {
+      var pmode = body && body.mode === 'http' ? 'http' : 'tcp';
+      var pport = body && Number(body.port);
+      if (pport === 3306 || pport === 5432) return { error: 'Port database diblokir dari tunnel publik (demo)' };
+      pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'online', mode: pmode, localPort: pport || 8022,
+        address: pmode === 'http' ? 'https://demo-abc.pinggy.link' : 'demo-abc.pinggy.online:45678',
+        url: pmode === 'http' ? 'https://demo-abc.pinggy.link' : null,
+        startedAt: Date.now(), expiresAt: Date.now() + 3600000, ttlMinutes: 60, panelPort: 8080, sshPort: 8022,
+        logs: ['[demo] ssh Pinggy tersambung (simulasi)'] };
+      return Object.assign({ ok: true }, pinggyState);
+    }
+    if (path === '/api/pinggy/stop') {
+      pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'stopped', mode: pinggyState.mode, localPort: null, address: null, url: null, startedAt: null, expiresAt: null, ttlMinutes: 60, panelPort: 8080, sshPort: 8022, logs: pinggyState.logs };
+      return pinggyState;
     }
     if (path === '/api/proxy/mappings/test') {
       return { ok: true, hostname: 'blogku.localhost', port: 8100, status: 'up', label: 'Sehat', httpCode: 200, ms: 9, error: null,

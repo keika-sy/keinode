@@ -6,6 +6,16 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.35.0
+
+Tunnel Pinggy — gratis tanpa akun, ±60 menit:
+
+- **Kartu Tunnel Pinggy** di halaman Tunnel (lib/pinggy.js): menjalankan `ssh -p 443 -R0:localhost:<port> tcp@free.pinggy.io` (mode TCP, alamat `host:port` untuk SSH/layanan non-web) atau `qr@free.pinggy.io` (mode HTTP, URL https untuk panel/situs) dengan argv tetap tanpa shell, `StrictHostKeyChecking=accept-new`, `ServerAliveInterval=30`, `ExitOnForwardFailure=yes`. Preset Panel KeiNode (port panel) dan SSH Termux (port SSH terkonfigurasi), port lokal manual, Start/Stop, status, alamat publik ter-parse dari output ssh/Pinggy (ANSI dibuang, host server `free.pinggy.io:443` tidak tertukar alamat publik) + tombol Salin, hitung mundur kedaluwarsa, dan log ssh ring buffer.
+- **Batas gratis jujur**: ±60 menit lalu putus — status menjadi Kedaluwarsa, alamat lama mati, tidak ada auto-restart; alamat berubah tiap sambungan dan itu dinyatakan di kartu, Panduan, dan Bantuan. `ssh` belum terpasang dinyatakan dengan perintah perbaikannya (`pkg install openssh`).
+- **Keamanan**: rute `/api/pinggy*` khusus pemilik (default-deny lib/permissions.js), port database 3306/5432 diblokir seperti rute publik, peringatan password kuat panel/SSH di kartu, tunnel tidak pernah autostart, stop/shutdown/restart KeiNode membunuh process group ssh.
+- Panduan topik baru "Tunnel Pinggy" (42 topik), Bantuan Tunnel & Mode LAN + Pemecahan Masalah dilengkapi, demo mock endpoint Pinggy, README/docs fitur diperbarui.
+- Smoke test: 698 pemeriksaan (689 sebelumnya + v0.35.0: parser alamat HTTP/TCP + ANSI, validasi port + blokir database, stub ssh palsu start/online/stop + argv persis, rute tanpa auth 401, kartu/panduan/demo; penjaga versi dinaikkan ke 0.35.0).
+
 ## v0.34.2
 
 Perintah `keinode restart`:

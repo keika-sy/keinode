@@ -55,6 +55,7 @@ Cloudflare Tunnel yang sepenuhnya manual — tidak pernah menyala sendiri:
 - **Mode token** dengan hostname domain sendiri dan **rute hostname publik** (ingress dan DNS lewat API terbatas; port database, panel, dan proxy diblokir dari rute publik; ada Tes Rute lokal dan publik).
 - **Reverse proxy hostname lokal** satu port (bawaan 8090, bind loopback; LAN opt-in) — nama `.localhost` langsung bisa dibuka di HP ini tanpa DNS, lengkap dengan tombol Tes per pemetaan.
 - Log tunnel langsung dengan token tersensor.
+- **Tunnel Pinggy** gratis tanpa akun lewat `ssh` ke `free.pinggy.io` (syarat `pkg install openssh`): mode **TCP** memberi alamat `host:port` untuk layanan non-web seperti SSH Termux (8022), mode **HTTP** memberi URL https untuk panel/situs. Paket gratis hidup **±60 menit** lalu putus (status Kedaluwarsa, tanpa penyambungan otomatis) dan alamat publik **berubah tiap sambungan**; hitung mundur tampil di kartu. Port database 3306/5432 diblokir, preset Panel/SSH tersedia, alamat di-parse dari output ssh sendiri, stop membunuh process group, dan tunnel berhenti bersama KeiNode.
 
 ## Backup, Log, dan Pengaturan
 

@@ -589,6 +589,27 @@ const GUIDE_TOPICS = {
     ['Halaman masukmu terbuka ke internet', 'p', 'Selama tunnel menyala, siapa pun yang tahu URL bisa mencapai halaman masuk KeiNode. Password kuat bukan pilihan di sini — dan aktifkan TOTP kalau belum.'],
     ['URL berubah terus?', 'p', 'Memang acak dan berganti tiap dinyalakan. Untuk hostname tetap milik domainmu sendiri, pakai Mode Token. URL tidak tampil sama sekali? Periksa log cloudflared dan koneksi internet.'],
   ] },
+  'pinggy': { title: 'Tunnel Pinggy', help: 'Tunnel & Mode LAN', sections: [
+    ['Gratis tanpa akun, hidup ±60 menit', 'p', 'Pinggy membuka layanan di HP ini ke internet lewat ssh ke free.pinggy.io — tanpa akun dan tanpa memasang cloudflared. Paket gratisnya hidup sekitar 60 menit lalu putus sendiri, dan alamat publiknya berubah setiap kali menyambung ulang. Cocok untuk akses darurat sementara, bukan alamat tetap.'],
+    ['TCP untuk SSH, HTTP untuk panel', 'ul', [
+      'Mode TCP memberi alamat host:port (mis. abc123.pinggy.online:45678) untuk layanan non-web. Contoh utama: SSH Termux — dari perangkat lain jalankan ssh -p 45678 nama-pengguna-termux@abc123.pinggy.online.',
+      'Mode HTTP memberi URL https untuk layanan web seperti panel KeiNode (port 8080) atau situs Hosting — tinggal buka URL-nya di browser.',
+      'Di balik layar KeiNode menjalankan ssh -p 443 -R0:localhost:<port> tcp@free.pinggy.io (mode TCP) atau qr@free.pinggy.io (mode HTTP). Kamu tidak perlu mengetiknya sendiri.',
+    ]],
+    ['Menyalakan Pinggy dari kartu ini', 'ol', [
+      'Pastikan ssh terpasang di Termux: pkg install openssh. Kartu ini menampilkannya bila belum.',
+      'Pilih mode dan port lokal tujuan, atau ketuk preset Panel KeiNode (8080) / SSH Termux (8022). Preset SSH mengubah mode ke TCP, preset Panel ke HTTP.',
+      'Pastikan layanan tujuannya sedang berjalan — untuk SSH, sshd harus menyala (Pengaturan > SSH Server); tunnel hanya meneruskan, tidak menyalakan.',
+      'Ketuk Nyalakan Pinggy dan tunggu alamat publiknya tampil, lalu Salin.',
+      'Selesai? Hentikan Pinggy. Hitung mundur di kartu menunjukkan sisa waktu ±60 menitnya.',
+    ]],
+    ['Alamat berubah dan kedaluwarsa itu normal', 'ul', [
+      'Sesudah ±60 menit statusnya menjadi Kedaluwarsa dan alamat lama mati. Nyalakan lagi untuk alamat baru — tidak ada penyambungan ulang otomatis, supaya akses publik tidak terbuka tanpa kamu sadari.',
+      'Alamat tidak tampil sama sekali? Baca log ssh Pinggy di kartu ini: biasanya internet HP bermasalah, port tujuan mati, atau ssh belum terpasang.',
+      'Port database 3306/5432 ditolak memang disengaja — database tidak pernah dibuka ke internet.',
+    ]],
+    ['Siapa pun yang tahu alamatnya bisa mencoba masuk', 'p', 'Selama Pinggy menyala, halaman masuk panel atau pintu SSH terbuka ke internet. Password panel/SSH wajib kuat, aktifkan TOTP untuk panel, dan hentikan tunnel begitu selesai. Jangan bagikan alamat publiknya ke orang yang tidak kamu percaya.'],
+  ] },
   'tunnel-token': { title: 'Tunnel Mode Token', help: 'Tunnel & Mode LAN', sections: [
     ['Hostname domainmu sendiri lewat tunnel', 'p', 'Mode Token menjalankan tunnel Cloudflare milikmu, sehingga layanan di HP bisa dibuka lewat hostname seperti blog.domainmu.com — tetap, tidak acak seperti Quick Tunnel.'],
     ['Yang disiapkan di Cloudflare dulu', 'ul', [
@@ -3867,11 +3888,106 @@ function renderTunnel(s) {
 async function loadTunnel() {
   try {
     renderTunnel(await api('/api/tunnel'));
+    loadPinggy();
     loadCfRoutes();
     loadProxy();
     loadRouteTargets();
   } catch (e) { /* sesi habis dsb */ }
 }
+
+// ---------- Tunnel Pinggy (v0.35.0, gratis ±60 menit) ----------
+const PINGGY_STATUS_LABEL = { stopped: 'Berhenti', starting: 'Memulai…', online: 'Berjalan', stopping: 'Menghentikan…', expired: 'Kedaluwarsa', error: 'Gagal' };
+let pinggyState = null;
+function pinggyCountdownText(s) {
+  if (!s || s.status !== 'online' || !s.expiresAt) return '';
+  const sisaMs = s.expiresAt - Date.now();
+  if (sisaMs <= 0) return '· melewati batas ±60 menit, sebentar lagi putus';
+  const menit = Math.floor(sisaMs / 60000);
+  const detik = Math.floor((sisaMs % 60000) / 1000);
+  return '· sisa ±' + menit + ' mnt ' + String(detik).padStart(2, '0') + ' dtk (alamat berubah sesudahnya)';
+}
+function renderPinggy(s) {
+  pinggyState = s;
+  $('pinggyInstalled').textContent = s.installed ? ('Terpasang' + (s.version ? ' · ' + s.version : '')) : 'Tidak terpasang';
+  const badge = $('pinggyStatus');
+  badge.textContent = PINGGY_STATUS_LABEL[s.status] || 'Tidak diketahui';
+  badge.className = 'badge ' + s.status;
+  badge.style.background = '';
+  $('pinggyCountdown').textContent = pinggyCountdownText(s);
+  const addr = s.address || null;
+  const safeUrl = s.mode === 'http' ? safeHttpUrl(addr) : null;
+  if (safeUrl) {
+    $('pinggyAddressLink').textContent = addr; $('pinggyAddressLink').href = safeUrl;
+    $('pinggyAddressLink').classList.remove('hidden');
+    $('pinggyAddress').classList.add('hidden');
+  } else if (addr) {
+    $('pinggyAddress').textContent = addr;
+    $('pinggyAddress').classList.remove('hidden');
+    $('pinggyAddressLink').classList.add('hidden');
+  } else {
+    $('pinggyAddressLink').classList.add('hidden');
+    $('pinggyAddress').classList.add('hidden');
+  }
+  $('pinggyNoAddress').classList.toggle('hidden', !!addr);
+  $('pinggyCopy').classList.toggle('hidden', !addr);
+  $('pinggyNotInstalled').classList.toggle('hidden', !!s.installed);
+  const busy = s.status === 'starting' || s.status === 'online' || s.status === 'stopping';
+  $('pinggyStart').disabled = !s.installed || busy;
+  $('pinggyStop').disabled = !busy || s.status === 'stopping';
+  $('pinggyMode').disabled = busy;
+  $('pinggyPort').disabled = busy;
+  $('pinggyPresetPanel').disabled = busy;
+  $('pinggyPresetSsh').disabled = busy;
+  if (busy && s.mode) $('pinggyMode').value = s.mode;
+  if (busy && s.localPort) $('pinggyPort').value = s.localPort;
+  if (s.panelPort) $('pinggyPresetPanel').textContent = 'Panel KeiNode (' + s.panelPort + ')';
+  if (s.sshPort) $('pinggyPresetSsh').textContent = 'SSH Termux (' + s.sshPort + ')';
+  const pre = $('pinggyLogs');
+  const nearBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
+  pre.textContent = (s.logs && s.logs.length) ? s.logs.join('\n') : 'Belum ada log.';
+  if (nearBottom) pre.scrollTop = pre.scrollHeight;
+}
+async function loadPinggy() {
+  try { renderPinggy(await api('/api/pinggy')); } catch (e) { /* sesi habis dsb */ }
+}
+$('pinggyPresetPanel').onclick = () => {
+  $('pinggyMode').value = 'http';
+  $('pinggyPort').value = (pinggyState && pinggyState.panelPort) || 8080;
+};
+$('pinggyPresetSsh').onclick = () => {
+  $('pinggyMode').value = 'tcp';
+  $('pinggyPort').value = (pinggyState && pinggyState.sshPort) || 8022;
+};
+$('pinggyStart').onclick = async () => {
+  const port = Number($('pinggyPort').value);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    $('pinggyMsg').textContent = 'Port lokal harus bilangan bulat 1–65535.';
+    $('pinggyMsg').className = 'error';
+    return;
+  }
+  try {
+    const s = await api('/api/pinggy/start', { method: 'POST', body: JSON.stringify({ mode: $('pinggyMode').value, port }) });
+    if (s && s.ok === false) {
+      $('pinggyMsg').textContent = 'Gagal: ' + (s.message || 'tunnel Pinggy tidak dapat dimulai');
+      $('pinggyMsg').className = 'error';
+    } else {
+      $('pinggyMsg').textContent = 'Menyambung ke Pinggy… alamat publik tampil sesudah tersambung.';
+      $('pinggyMsg').className = '';
+    }
+    renderPinggy(s);
+  } catch (e) { $('pinggyMsg').textContent = e.message; $('pinggyMsg').className = 'error'; }
+};
+$('pinggyStop').onclick = async () => {
+  try { renderPinggy(await api('/api/pinggy/stop', { method: 'POST' })); $('pinggyMsg').textContent = ''; $('pinggyMsg').className = ''; }
+  catch (e) { $('pinggyMsg').textContent = e.message; $('pinggyMsg').className = 'error'; }
+};
+$('pinggyCopy').onclick = async () => {
+  if (!pinggyState || !pinggyState.address) return;
+  $('pinggyMsg').textContent = await copyText(pinggyState.address)
+    ? 'Alamat publik Pinggy tersalin.'
+    : 'Gagal menyalin otomatis — salin manual: ' + pinggyState.address;
+  $('pinggyMsg').className = '';
+};
 async function startTunnelMode(mode) {
   try {
     const s = await api('/api/tunnel/start', { method: 'POST', body: JSON.stringify({ mode }) });
@@ -4169,13 +4285,16 @@ $('tunCopy').onclick = async () => {
 };
 // Polling tunnel: tiap 5 dtk selama tab Tunnel aktif ATAU tunnel sedang
 // starting/online. Hanya status proses — rute Cloudflare tidak diambil
-// berkala supaya API Cloudflare tidak dipukul terus-menerus.
+// berkala supaya API Cloudflare tidak dipukul terus-menerus. Pinggy
+// ikut dipolling dengan aturan sama (alamat + hitung mundur ±60 menit).
 setInterval(async () => {
   const tabActive = !$('tab-tunnel').classList.contains('hidden');
   const busy = tunnelState && (tunnelState.status === 'starting' || tunnelState.status === 'online');
+  const pinggyBusy = pinggyState && (pinggyState.status === 'starting' || pinggyState.status === 'online' || pinggyState.status === 'stopping');
   if (tabActive || busy) {
     try { renderTunnel(await api('/api/tunnel')); } catch { /* sesi habis dsb */ }
   }
+  if (tabActive || pinggyBusy) loadPinggy();
 }, 5000);
 
 // ---------- Aplikasi ----------
