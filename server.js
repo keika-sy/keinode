@@ -1,10 +1,26 @@
 'use strict';
 // KeiNode server — zero dependency, cuma Node builtins.
 // Default bind 127.0.0.1 (localhost saja). Jangan ubah ke 0.0.0.0 tanpa sadar risikonya.
+//
+// Penjaga versi Node (v0.31.1) HARUS sebelum require apa pun: KeiNode
+// mendukung Node >= 13 (kode server di-backport, lihat lib/compat.js),
+// tetapi Node di bawah itu harus berhenti dengan pesan yang jelas,
+// bukan SyntaxError. Blok ini sintaks lama supaya Node tua tetap
+// bisa menjalankannya.
+var keinodeNodeMajor = parseInt(String(process.versions.node).split('.')[0], 10);
+if (!(keinodeNodeMajor >= 13)) {
+  console.error('[!] Node.js terlalu lama: v' + process.versions.node + '.');
+  console.error('    KeiNode butuh Node.js >= 13.');
+  console.error('    Di Termux, perbarui dengan:');
+  console.error('      pkg update && pkg upgrade nodejs');
+  console.error('    lalu jalankan lagi perintah ini.');
+  process.exit(1);
+}
 const http = require('http');
 const net = require('net');
 const fs = require('fs');
 const path = require('path');
+const { rmrfSync } = require('./lib/compat');
 const { createAuth } = require('./lib/auth');
 const { getStatus } = require('./lib/status');
 const { createFiles } = require('./lib/files');
@@ -1523,7 +1539,7 @@ const server = http.createServer(async (req, res) => {
           });
           return sendJson(res, 200, { ok: true, dest: path.relative(files.root, destAbs), ...result });
         } catch (e) {
-          if (createdDest) { try { fs.rmSync(destAbs, { recursive: true, force: true }); } catch { /* abaikan */ } }
+          if (createdDest) { try { rmrfSync(destAbs, { recursive: true, force: true }); } catch { /* abaikan */ } }
           throw e;
         }
       }

@@ -6,6 +6,15 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.31.1
+
+Backport Node 13 (bug dari HP Android lama pemilik: Termux mentok di Node v13.0.0 dan tidak bisa diperbarui):
+
+- **KeiNode kini jalan di Node >= 13** — dulu `install.sh` menerima Node v13, mengaku selesai, lalu `./start.sh` mati dengan `SyntaxError: Unexpected token '?'` di `lib/auth.js`. Kode server di-backport: operator nullish diganti cek eksplisit, `fs.rmSync`/`fs.promises.rm`/`fs.cpSync` diganti `rmrfSync`/`copyDirSync`, encoding `base64url` diganti helper manual (hasil identik, token lama tetap sah), dan fetch global + AbortController (API Cloudflare, GitHub Releases) diganti `httpFetch` berbasis modul http/https bawaan dengan redirect + timeout yang sama — semuanya di `lib/compat.js`, tanpa dependensi baru. Smoke test juga jalan di Node 13.
+- **Penjaga versi di semua pintu masuk** — di bawah Node 13, `install.sh`, `start.sh`, dan `./keinode start` memeriksa `node -v` di shell dan berhenti nonzero dengan pesan Indonesia yang menyebut versi terdeteksi, syarat >= 13, dan perbaikan persisnya di Termux: `pkg update && pkg upgrade nodejs`. `server.js` memasang penjaga yang sama sebelum `require` apa pun, ditulis sintaks lama supaya Node tua tetap bisa menjalankannya. `./keinode start` juga tidak lagi mengaku jalan bila prosesnya langsung mati — log terakhir ditampilkan.
+- **Catatan jujur** — Node 13 sudah end-of-life sejak 2020 dan tidak lagi menerima patch keamanan. Dukungan ini untuk perangkat yang tidak bisa naik versi; bila bisa memakai Node lebih baru, itu pilihan yang lebih aman.
+- Smoke test: 635 pemeriksaan (630 sebelumnya + 5 v0.31.1: parser versi Node termasuk v13.0.0 diterima/v12 ditolak, guard shell di tiga skrip, guard server + pindaian statis kode server bebas sintaks/API di atas Node 13, unit compat rmrf/copy/base64url, unit httpFetch redirect/header/timeout).
+
 ## v0.31.0
 
 Speed test + riwayat jaringan dan sistem plugin (Stage D):

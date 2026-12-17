@@ -6,12 +6,13 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { rmrfSync, copyDirSync } = require('../lib/compat');
 
 const root = path.join(__dirname, '..');
 const out = path.resolve(process.argv[2] || '/tmp/keinode-demo');
 
-fs.rmSync(out, { recursive: true, force: true });
-fs.cpSync(path.join(root, 'public'), out, { recursive: true });
+rmrfSync(out, { force: true });
+copyDirSync(path.join(root, 'public'), out);
 fs.copyFileSync(path.join(root, 'demo', 'mock.js'), path.join(out, 'mock.js'));
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
 

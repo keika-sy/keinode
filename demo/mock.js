@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.31.0';
+  var VERSION = '0.31.1';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 

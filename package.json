@@ -1,7 +1,7 @@
 {
   "description": "KeiNode — HP Android (Termux) jadi mini server / personal cloud / AI gateway. Dibangun dari nol, zero dependency.",
   "engines": {
-    "node": ">=18"
+    "node": ">=13"
   },
   "license": "MIT",
   "main": "server.js",
@@ -11,5 +11,5 @@
     "test": "node test/smoke.js"
   },
   "type": "commonjs",
-  "version": "0.31.0"
+  "version": "0.31.1"
 }

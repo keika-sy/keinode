@@ -6,14 +6,49 @@ mkdir -p data
 PIDFILE="data/keinode.pid"
 LOGFILE="data/keinode.log"
 
+# Penjaga versi Node (v0.31.1): KeiNode mendukung Node >= 13 (HP lama
+# pemilik mentok di Node v13.0.0, kode server di-backport ke sana).
+# Di bawah 13 ditolak dengan pesan jelas. Periksa `node -v` di shell,
+# sebelum Node menjalankan kode apa pun.
+check_node_version() {
+  if ! command -v node >/dev/null 2>&1; then
+    echo "[!] Node.js tidak ditemukan. KeiNode butuh Node.js >= 13." >&2
+    echo "    Di Termux, pasang dengan:" >&2
+    echo "      pkg install -y nodejs" >&2
+    return 1
+  fi
+  NODE_VERSION="$(node -v 2>/dev/null)"
+  NODE_MAJOR="$(printf '%s' "$NODE_VERSION" | sed -n 's/^v\([0-9][0-9]*\).*/\1/p')"
+  if [ -z "$NODE_MAJOR" ] || [ "$NODE_MAJOR" -lt 13 ]; then
+    echo "[!] Node.js terlalu lama: ${NODE_VERSION:-tidak diketahui}." >&2
+    echo "    KeiNode butuh Node.js >= 13." >&2
+    echo "    Di Termux, perbarui dengan:" >&2
+    echo "      pkg update && pkg upgrade nodejs" >&2
+    echo "    lalu jalankan lagi perintah ini." >&2
+    return 1
+  fi
+}
+
 case "${1:-}" in
   start)
     if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
       echo "KeiNode sudah jalan (pid $(cat "$PIDFILE"))"; exit 0
     fi
+    if ! check_node_version; then
+      exit 1
+    fi
     nohup node server.js >> "$LOGFILE" 2>&1 &
     echo $! > "$PIDFILE"
-    echo "KeiNode jalan di background (pid $!) — http://127.0.0.1:${PORT:-8080}"
+    # Jangan mengaku jalan kalau prosesnya langsung mati (mis. port
+    # dipakai): tunggu sebentar, periksa, tampilkan log terakhir.
+    sleep 1
+    if ! kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+      rm -f "$PIDFILE"
+      echo "KeiNode gagal jalan. Log terakhir ($LOGFILE):" >&2
+      tail -n 20 "$LOGFILE" >&2 || true
+      exit 1
+    fi
+    echo "KeiNode jalan di background (pid $(cat "$PIDFILE")) — http://127.0.0.1:${PORT:-8080}"
     ;;
   stop)
     if [ -f "$PIDFILE" ]; then kill "$(cat "$PIDFILE")" 2>/dev/null || true; rm -f "$PIDFILE"; echo "KeiNode berhenti."; else echo "Tidak ada pidfile."; fi

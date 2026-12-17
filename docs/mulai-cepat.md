@@ -6,7 +6,7 @@ Pemasangan, akun pertama, autostart, dan jalur akses KeiNode.
 
 ## Pemasangan
 
-Syarat: aplikasi Termux dan Node.js dari paket Termux.
+Syarat: aplikasi Termux dan Node.js >= 13 dari paket Termux. Termux lama di Android lama yang mentok di Node v13.0.0 tetap didukung — kode server KeiNode di-backport ke Node 13. Bila `node -v` menunjukkan versi di bawah 13, perbarui dulu dengan `pkg update && pkg upgrade nodejs`; `install.sh`, `start.sh`, dan `./keinode start` akan berhenti dengan pesan itu daripada mati dengan SyntaxError. Catatan jujur: Node 13 sudah end-of-life sejak 2020 dan tidak lagi menerima patch keamanan. Dukungan ini ada untuk perangkat yang tidak bisa naik versi; bila perangkatmu bisa memakai Node lebih baru, itu pilihan yang lebih aman.
 
 ```bash
 pkg install -y git nodejs

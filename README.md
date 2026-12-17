@@ -11,8 +11,8 @@
 Panel self-hosted yang berjalan di Termux, dibuka dari browser.
 Tanpa root, tanpa sewa server, tanpa dependensi.
 
-[![versi](https://img.shields.io/badge/versi-0.31.0-FFC900?style=flat-square)](CHANGELOG.md)
-[![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A518-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
+[![versi](https://img.shields.io/badge/versi-0.31.1-FFC900?style=flat-square)](CHANGELOG.md)
+[![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A513-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![lisensi](https://img.shields.io/badge/lisensi-MIT-blue?style=flat-square)](LICENSE)
 
 [Demo](https://keika-sy.github.io/keinode/) · [Fitur](#fitur) · [Mulai Cepat](#mulai-cepat) · [Akses](#akses) ·
@@ -56,7 +56,11 @@ Detail dan batas jujur tiap fitur: [docs/fitur.md](docs/fitur.md)
 
 ## Mulai Cepat
 
-Butuh aplikasi [Termux](https://termux.dev). Tidak perlu root.
+Butuh aplikasi [Termux](https://termux.dev) dan Node.js >= 13. Tidak perlu root.
+Termux lama di Android lama yang mentok di Node v13 tetap didukung; di bawah
+13 installer berhenti dengan pesan jelas. Catatan jujur: Node 13 sudah
+end-of-life sejak 2020 dan tidak menerima patch keamanan — bila perangkatmu
+bisa memakai Node lebih baru, itu pilihan yang lebih aman.
 
 ```bash
 pkg install -y git nodejs
@@ -108,7 +112,7 @@ dari pengelola berkas. Model lengkapnya: [docs/keamanan.md](docs/keamanan.md)
 
 ---
 
-<sub>KeiNode v0.31.0 · 630 pemeriksaan smoke test lolos · rilis publik pertama. Filebrowser sudah terbukti di perangkat nyata;
+<sub>KeiNode v0.31.1 · 635 pemeriksaan smoke test lolos · rilis publik pertama. Filebrowser sudah terbukti di perangkat nyata;
 Syncthing dan Nextcloud belum dibuktikan ujung-ke-ujung.</sub>
 
 ## Pengembangan
@@ -117,7 +121,7 @@ Syncthing dan Nextcloud belum dibuktikan ujung-ke-ujung.</sub>
 npm test
 ```
 
-630 pemeriksaan smoke test, semuanya harus lolos.
+635 pemeriksaan smoke test, semuanya harus lolos.
 
 ## Kontribusi
 
