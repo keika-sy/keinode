@@ -6,6 +6,15 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.35.1
+
+Perbaikan Tunnel Pinggy dari bukti HP pemilik:
+
+- **Parser alamat Pinggy** (lib/pinggy.js): alamat gratis asli berbentuk `tcp://<acak>.run.pinggy-free.link:<port>`, sedangkan parser v0.35.0 hanya mengenal `*.pinggy.*` — tunnel tersambung (log menampilkan alamatnya) tetapi status macet "Memulai..." dan alamat publik kosong. Domain yang diterima kini pinggy.io, pinggy.online, pinggy.link, dan pinggy-free.link termasuk subdomain bertingkat `run.*`, untuk mode TCP (`tcp://host:port`) dan HTTP (`https://host`); host server `free.pinggy.io:443` tetap ditolak supaya tidak tertukar alamat publik. Status berubah menjadi berjalan begitu alamat ter-parse.
+- **Log ssh Pinggy** di kartu membungkus baris panjang (`white-space:pre-wrap;word-break:break-all`) — sebelumnya baris alamat/peringatan terpotong horizontal di HP.
+- Contoh host di Panduan dan alamat demo diselaraskan ke bentuk `*.run.pinggy-free.link`.
+- Smoke test: 700 pemeriksaan (698 sebelumnya + v0.35.1: parser baris asli screenshot termasuk "Allocated port 9", "You are not authenticated.", "Your tunnel will expire in 60 minutes.", status online dari urutan output asli, CSS log membungkus; penjaga versi dinaikkan ke 0.35.1).
+
 ## v0.35.0
 
 Tunnel Pinggy — gratis tanpa akun, ±60 menit:

@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.35.0';
+  var VERSION = '0.35.1';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -128,6 +128,7 @@
   }
   var pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'stopped', mode: 'tcp', localPort: null, address: null, url: null, startedAt: null, expiresAt: null, ttlMinutes: 60, panelPort: 8080, sshPort: 8022, logs: [] };
   var changelog = [
+    { version: '0.35.1', title: 'Perbaikan alamat Pinggy', notes: ['Alamat publik Pinggy gratis berdomain pinggy-free.link kini dikenali, jadi status Tunnel Pinggy berubah menjadi berjalan dan alamatnya tampil; log ssh Pinggy membungkus baris panjang.'] },
     { version: '0.35.0', title: 'Tunnel Pinggy gratis ±60 menit', notes: ['Kartu Tunnel Pinggy di halaman Tunnel: mode TCP (host:port, untuk SSH Termux) dan HTTP (URL https, untuk panel/situs) lewat ssh ke free.pinggy.io tanpa akun. Paket gratis hidup ±60 menit, alamat berubah tiap sambungan, port database diblokir.'] },
     { version: '0.34.2', title: 'Perintah keinode restart', notes: ['CLI kini punya keinode restart: menghentikan KeiNode yang jalan, menunggu sampai benar-benar berhenti, lalu menyalakan lagi; bila belum jalan, langsung menyalakan dan mengatakannya terus terang.'] },
     { version: '0.34.1', title: 'Perintah keinode dari mana saja', notes: ['Installer Termux memasang symlink $PREFIX/bin/keinode ke CLI project, jadi keinode start/status/logs/stop jalan dari folder mana pun tanpa cd ~/keinode dulu; berkas lain di sana tidak ditimpa, melepasnya cukup rm $PREFIX/bin/keinode.'] },
@@ -555,7 +556,7 @@
       var pport = body && Number(body.port);
       if (pport === 3306 || pport === 5432) return { error: 'Port database diblokir dari tunnel publik (demo)' };
       pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'online', mode: pmode, localPort: pport || 8022,
-        address: pmode === 'http' ? 'https://demo-abc.pinggy.link' : 'demo-abc.pinggy.online:45678',
+        address: pmode === 'http' ? 'https://demo-abc.pinggy.link' : 'demo-abc.run.pinggy-free.link:45678',
         url: pmode === 'http' ? 'https://demo-abc.pinggy.link' : null,
         startedAt: Date.now(), expiresAt: Date.now() + 3600000, ttlMinutes: 60, panelPort: 8080, sshPort: 8022,
         logs: ['[demo] ssh Pinggy tersambung (simulasi)'] };

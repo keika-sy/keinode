@@ -212,6 +212,7 @@ textarea{font-family:ui-monospace,monospace;font-size:var(--fs-field-mono);line-
 label.checkrow{display:flex;align-items:center;gap:var(--sp-2);min-height:44px;margin:var(--sp-2) 0}
 label.checkrow input{width:20px;height:20px;min-height:20px;margin:0;flex:0 0 auto}
 pre{background:#16130e;color:#d6ffd6;padding:var(--sp-3);overflow:auto;max-height:300px;font-size:var(--fs-xs);line-height:1.5;margin:var(--sp-3) 0}
+#pinggyLogs{white-space:pre-wrap;word-break:break-all;overflow-wrap:anywhere}
 pre:last-child{margin-bottom:0}
 /* --- v0.11.3: koreksi v0.11.2 — layar terminal BESAR (68dvh), halaman scroll ---
    v0.11.2 memaksa view Terminal pas satu viewport lewat rantai flex

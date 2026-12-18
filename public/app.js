@@ -592,7 +592,7 @@ const GUIDE_TOPICS = {
   'pinggy': { title: 'Tunnel Pinggy', help: 'Tunnel & Mode LAN', sections: [
     ['Gratis tanpa akun, hidup ±60 menit', 'p', 'Pinggy membuka layanan di HP ini ke internet lewat ssh ke free.pinggy.io — tanpa akun dan tanpa memasang cloudflared. Paket gratisnya hidup sekitar 60 menit lalu putus sendiri, dan alamat publiknya berubah setiap kali menyambung ulang. Cocok untuk akses darurat sementara, bukan alamat tetap.'],
     ['TCP untuk SSH, HTTP untuk panel', 'ul', [
-      'Mode TCP memberi alamat host:port (mis. abc123.pinggy.online:45678) untuk layanan non-web. Contoh utama: SSH Termux — dari perangkat lain jalankan ssh -p 45678 nama-pengguna-termux@abc123.pinggy.online.',
+      'Mode TCP memberi alamat host:port (mis. abc123.run.pinggy-free.link:45678) untuk layanan non-web. Contoh utama: SSH Termux — dari perangkat lain jalankan ssh -p 45678 nama-pengguna-termux@abc123.run.pinggy-free.link.',
       'Mode HTTP memberi URL https untuk layanan web seperti panel KeiNode (port 8080) atau situs Hosting — tinggal buka URL-nya di browser.',
       'Di balik layar KeiNode menjalankan ssh -p 443 -R0:localhost:<port> tcp@free.pinggy.io (mode TCP) atau qr@free.pinggy.io (mode HTTP). Kamu tidak perlu mengetiknya sendiri.',
     ]],
