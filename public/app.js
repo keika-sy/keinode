@@ -3942,6 +3942,16 @@ function renderPinggy(s) {
   if (busy && s.localPort) $('pinggyPort').value = s.localPort;
   if (s.panelPort) $('pinggyPresetPanel').textContent = 'Panel KeiNode (' + s.panelPort + ')';
   if (s.sshPort) $('pinggyPresetSsh').textContent = 'SSH Termux (' + s.sshPort + ')';
+  const pinggyMsg = $('pinggyMsg');
+  if (pinggyMsg.textContent.indexOf('Menyambung ke Pinggy') === 0) {
+    if (s.status === 'online') {
+      pinggyMsg.textContent = 'Tunnel Pinggy berjalan — alamat publik di atas siap dipakai.';
+      pinggyMsg.className = '';
+    } else if (s.status !== 'starting') {
+      pinggyMsg.textContent = '';
+      pinggyMsg.className = '';
+    }
+  }
   const pre = $('pinggyLogs');
   const nearBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
   pre.textContent = (s.logs && s.logs.length) ? s.logs.join('\n') : 'Belum ada log.';

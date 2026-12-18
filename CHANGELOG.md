@@ -6,6 +6,14 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.35.2
+
+Perbaikan alamat HTTP Tunnel Pinggy dari bukti HP pemilik:
+
+- **Dashboard Pinggy bukan alamat publik** (lib/pinggy.js): mode HTTP mencetak baris upsell "...Upgrade to Pinggy Pro... https://dashboard.pinggy.io" sebelum alamat tunnel asli, dan parser mengambil kecocokan pertama sehingga kartu menampilkan dashboard.pinggy.io sebagai alamat publik. Host dashboard/pemasaran Pinggy (dashboard/www/api/docs/blog/help/support/app/account/login di pinggy.io) kini ditolak; domain tunnel `free.pinggy.net` diterima selain `run.pinggy-free.link`. Bila satu baris memuat beberapa calon, host tunnel gratis diutamakan; antarbaris alamat tunnel pertama yang sah dipertahankan sehingga alias kedua Pinggy tidak mengganti alamat yang sudah tampil.
+- **Petunjuk kartu Pinggy** tidak lagi tertinggal "Menyambung ke Pinggy…" saat status sudah Berjalan — berubah menjadi pemberitahuan tunnel berjalan dan alamat siap dipakai, tanpa menimpa pesan salin/error lain.
+- Smoke test: 703 pemeriksaan (700 sebelumnya + v0.35.2: dashboard/pemasaran ditolak + free.pinggy.net diterima + host tunnel diutamakan, urutan log HTTP asli screenshot menghasilkan alamat run.pinggy-free.link yang stabil, petunjuk Menyambung berubah saat online; penjaga versi dinaikkan ke 0.35.2).
+
 ## v0.35.1
 
 Perbaikan Tunnel Pinggy dari bukti HP pemilik:
