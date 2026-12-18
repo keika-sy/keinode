@@ -1,0 +1,822 @@
+/* KeiNode — neobrutalism dengan variabel tema (terang/gelap).
+   Tema dipilih lewat atribut data-theme di <html> (lihat script kecil di
+   <head> index.html + tombol #themeToggle di app.js; tersimpan di
+   localStorage 'keinode-theme').
+
+   v0.9.0 — token desain terpusat di :root: skala spasi (--sp-*), radius
+   (--radius*), bayangan keras (--sh-*), skala tipe (--fs-*), easing
+   (--ease-*). Identitas TIDAK berubah: krem, border tinta 2px, bayangan
+   keras offset, kuning #FFC900 + pink #FF90E8, Archivo + Space Grotesk.
+   v0.15.1 — konsistensi desain: header satu baris, view header standar,
+   target sentuh 44px, token tipografi eksplisit, semantik warna tetap
+   (kuning=utama/berjalan, pink=aktif/terpilih, merah=destruktif/error,
+   netral=sekunder/stop/tutup, abu=berhenti, biru=informasi).
+   v0.16.2 — sistem gerak: token durasi (--dur-*) + easing spring ringan;
+   animasi hanya transform/opacity, tanpa geser tata letak. */
+/* Font terbenam lokal (temuan 37): Archivo + Space Grotesk subset latin
+   woff2 variabel di vendor/fonts/ (SIL OFL 1.1) — tanpa CDN, panel
+   tetap berfont penuh saat HP offline. */
+@font-face{font-family:'Archivo';font-style:normal;font-weight:500 900;font-display:swap;src:url('vendor/fonts/archivo-latin.woff2') format('woff2')}
+@font-face{font-family:'Space Grotesk';font-style:normal;font-weight:400 700;font-display:swap;src:url('vendor/fonts/space-grotesk-latin.woff2') format('woff2')}
+:root{
+  color-scheme:light;
+  /* Palet tema terang */
+  --bg:#FFF6E9; --ink:#16130e; --card:#fffdf7; --yellow:#FFC900; --pink:#FF90E8; --blue:#90d8ff;
+  --input-bg:#fff; --dashed:#ccc; --badge-idle:#ddd; --error:#b00020;
+  --danger:#E5383B; --danger-ink:#fff; --info:var(--blue); --active:var(--pink); --positive:var(--yellow);
+  --nav-bg:rgba(255,253,247,.88);
+  /* Teks redup sebagai WARNA (bukan opacity) supaya keterbacaannya bisa
+     diatur per tema — di tema gelap opacity di atas kartu gelap keruh. */
+  --faded:rgba(22,19,14,.68);
+  /* Warna bayangan keras dipisah dari --ink: di tema gelap tinta itu krem,
+     dan bayangan krem di atas latar gelap terlihat kotor. */
+  --shadow-color:#16130e;
+  --focus:#0b6bcb;
+  /* Warna ambang meter + titik status */
+  --amber:#FF9F1C; --red:#E5383B; --green:#2FBF71;
+  /* Warna token editor kode (v0.16.0) — terbaca di kartu krem */
+  --tok-comment:#6b6250; --tok-string:#0b6e2f; --tok-keyword:#a4137c;
+  --tok-number:#b34700; --tok-tag:#0b5cad; --tok-attr:#7a4a00;
+  --tok-prop:#0b5cad; --tok-selector:#a4137c; --tok-key:#0b5cad;
+  --tok-heading:#a4137c; --tok-code:#0b6e2f; --tok-variable:#7a4a00;
+  --editor-selection:rgba(255,201,0,.5);
+  /* Skala spasi (kelipatan 4) */
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-6:24px;
+  /* Skala radius — identitas KeiNode siku tajam; pill hanya untuk dock. */
+  --radius:0; --radius-pill:999px;
+  /* Skala bayangan keras (offset, tanpa blur) */
+  --sh-sm:3px 3px 0 var(--shadow-color);
+  --sh-md:4px 4px 0 var(--shadow-color);
+  --sh-lg:5px 5px 0 var(--shadow-color);
+  --sh-press:1px 1px 0 var(--shadow-color);
+  /* Skala tipe eksplisit (v0.15.1): satu token per peran teks. */
+  --fs-xs:12px; --fs-sm:13px; --fs-small:13px; --fs-md:14px; --fs-body:16px; --fs-muted:13px;
+  --fs-label:14px; --fs-field:16px; --fs-field-mono:13px;
+  --fs-btn:14px; --fs-btn-small:13px; --fs-h1:28px; --fs-h3:18px; --fs-h4:15px;
+  --fs-view-title:22px; --fs-view-desc:13px; --fs-help-summary:16px;
+  --fs-drawer-title:15px; --fs-drawer-desc:12px; --fs-dock:10px;
+  --fs-big:26px; --fs-logo:30px;
+  /* Easing gerak (kurva kuat, bukan bawaan browser yang lemah) */
+  --ease-out:cubic-bezier(0.23,1,0.32,1);
+  --ease-in-out:cubic-bezier(0.77,0,0.175,1);
+  --ease-spring:cubic-bezier(0.34,1.4,0.64,1);
+  /* Token durasi gerak (v0.16.2) */
+  --dur-fast:120ms; --dur-base:220ms; --dur-slow:340ms;
+}
+[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#17140f; --ink:#f3e9d2; --card:#241f18;
+  --input-bg:#2c2619; --dashed:#4a4232; --badge-idle:#3a3427; --error:#ff8f9e;
+  --nav-bg:rgba(36,31,24,.88);
+  --faded:rgba(243,233,210,.74);
+  --shadow-color:#050403;
+  --focus:#90d8ff;
+  /* Warna token editor kode — terbaca di kartu gelap */
+  --tok-comment:#b3a888; --tok-string:#7ee2a0; --tok-keyword:#ff9de2;
+  --tok-number:#ffb86b; --tok-tag:#90d8ff; --tok-attr:#ffd166;
+  --tok-prop:#90d8ff; --tok-selector:#ff9de2; --tok-key:#90d8ff;
+  --tok-heading:#ff9de2; --tok-code:#7ee2a0; --tok-variable:#ffd166;
+  --editor-selection:rgba(255,144,232,.4);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:rgba(255,201,0,.35)}
+/* overflow-x:clip = pengaman terakhir terhadap konten tak sengaja melebar
+   (v0.21.1: user-agent sesi mentah pernah mengecilkan seluruh halaman).
+   clip dipilih, bukan hidden: tidak membuat scroll container, jadi elemen
+   fixed (dock/drawer/sheet/toast) dan sticky editor tidak terganggu.
+   Perbaikan utama tetap di sumber overflow-nya. */
+body{overflow-x:clip;margin:0 auto;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:var(--fs-body);line-height:1.45;padding:var(--sp-4);padding-bottom:120px;max-width:1000px;transition:background-color var(--dur-base) ease,color var(--dur-base) ease}
+h1,h2,h3,h4,.logo{font-family:'Archivo',system-ui,sans-serif;line-height:1.2}
+h1{font-size:var(--fs-h1);margin:0 0 var(--sp-3)}
+h3{font-size:var(--fs-h3);margin:0 0 var(--sp-3)}
+h4{font-size:var(--fs-h4);margin:var(--sp-4) 0 var(--sp-2)}
+p{margin:0 0 var(--sp-3)}
+p:last-child{margin-bottom:0}
+.topbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:nowrap;gap:var(--sp-2);height:44px;min-height:44px;margin-bottom:var(--sp-4)}
+.top-left{display:flex;align-items:center;gap:var(--sp-2);min-width:0;flex:1 1 auto}
+.top-actions{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:nowrap;justify-content:flex-end;flex:0 0 auto}
+.logo{display:flex;align-items:center;line-height:1;white-space:nowrap}
+.logo img{height:34px;width:auto;display:block}
+.logo .logo-dark{display:none}
+[data-theme="dark"] .logo .logo-light{display:none}
+[data-theme="dark"] .logo .logo-dark{display:block}
+@media (max-width:560px){.logo img{height:28px}}
+.card{background:var(--card);border:2px solid var(--ink);box-shadow:var(--sh-lg);padding:var(--sp-4);margin-bottom:var(--sp-4);transition:background-color var(--dur-base) ease}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:var(--sp-4)}
+/* v0.15.0 (rapihkan): kartu di dalam .grid tidak lagi margin-bottom —
+   jarak vertikal cukup dari gap grid, supaya ritme Aplikasi/Hosting sama
+   dengan kartu bertumpuk biasa (dulu dobel: gap grid + margin kartu). */
+.grid>.card{margin-bottom:0}
+/* View header standar semua view (v0.15.1): ikon + judul + deskripsi,
+   slot aksi utama opsional di kanan (mis. Muat Ulang Status). */
+.view-head{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:var(--sp-3);min-height:52px;margin-bottom:var(--sp-4)}
+.view-head-icon{flex:0 0 auto;width:44px;height:44px;display:flex;align-items:center;justify-content:center;background:var(--yellow);color:#16130e;border:2px solid var(--ink);box-shadow:var(--sh-sm)}
+.view-head-icon .ic{width:22px;height:22px}
+.view-head-text{min-width:0}
+.view-title{font-size:var(--fs-view-title);margin:0}
+.view-desc{font-size:var(--fs-view-desc);line-height:1.35;color:var(--faded);margin:var(--sp-1) 0 0}
+.view-head-action{justify-self:end}
+@media (max-width:480px){.view-head{grid-template-columns:44px minmax(0,1fr)}.view-head-action{grid-column:2;justify-self:end}}
+.intro-card p{margin:0}
+.flex-input{flex:1 1 auto;min-width:0}
+.label-inline{margin:0}
+.label-flush{margin:0}
+.select-inline{width:auto;margin:0}
+.row-after{margin-top:var(--sp-3)}
+.text-link,.app-homepage{color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.app-homepage,.text-link{display:inline-flex;align-items:center;gap:var(--sp-1);min-height:44px}
+.stat .big{font-family:'Archivo';font-weight:900;font-size:var(--fs-big);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#statusCards{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-3);margin-bottom:var(--sp-4)}
+#statusCards .card{margin-bottom:0;padding:var(--sp-3);box-shadow:var(--sh-md)}
+#statusCards .stat.wide{grid-column:1/-1}
+#statusCards .muted{font-size:var(--fs-muted);line-height:1.45;overflow-wrap:anywhere}
+.meter{height:10px;border:2px solid var(--ink);background:var(--card);margin:var(--sp-2) 0}
+.meter-fill{height:100%;background:var(--info);transition:width .5s ease,background-color var(--dur-base) ease}
+/* Ambang meter: normal biru (informasi) -> amber >= 70% -> merah >= 90%.
+   Untuk meter terbalik (baterai) kelas yang sama dipakai dari sisi bawah:
+   warn = sisa <= 40%, hot = sisa <= 20% (lihat meterTone di app.js). */
+.meter-fill.warn{background:var(--amber)}
+.meter-fill.hot{background:var(--red)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-1);min-height:44px;text-decoration:none;font-family:'Space Grotesk',system-ui,sans-serif;font-size:var(--fs-btn);line-height:1.2;font-weight:700;background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-sm);padding:var(--sp-2) var(--sp-3);cursor:pointer;transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease,color var(--dur-base) ease}
+.btn:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
+.btn.yellow{background:var(--positive);color:#16130e} .btn.danger{background:var(--danger);color:var(--danger-ink)} .btn.active{background:var(--active);color:#16130e} .btn.small{padding:var(--sp-2) var(--sp-3);font-size:var(--fs-btn-small);min-height:44px}
+.btn:disabled{opacity:.55;cursor:default}
+.btn.small.iconbtn{display:inline-flex;align-items:center;justify-content:center;padding:0;min-height:44px;min-width:44px;width:44px;height:44px}
+.ic{width:20px;height:20px;display:block}
+/* Ikon Font Awesome (SVG inline, fill currentColor) di dalam teks/tombol. */
+.ic-inline{display:inline-block;width:15px;height:15px;vertical-align:-2.5px}
+h3 .ic-inline,h4 .ic-inline{width:17px;height:17px}
+.btn .ic-inline{margin-right:2px}
+.filerow .name .ic{width:16px;height:16px;display:inline-block;vertical-align:-3px;margin-right:5px}
+.ic-folder{color:#e3a008}
+.ic-file{opacity:.75}
+/* Tab Log: chip sumber aktif + area log lebih tinggi.
+   v0.26.7: toolbar ringkas — tombol ? sebaris tab di ujung kanan
+   (dulu baris sendiri membuang ruang vertikal), pilihan baris +
+   muat-ulang satu baris rapat, aksi + keterangan satu baris,
+   kotak log naik lebih awal. Target sentuh tetap 44px. */
+.logsrc.active{background:var(--active);color:#16130e}
+.log-toolbar{display:flex;align-items:stretch;gap:var(--sp-2);margin-bottom:var(--sp-2)}
+.log-tabs{display:flex;flex:1 1 auto;min-width:0;gap:var(--sp-2)}
+.log-tabs .logsrc{flex:1 1 0;min-width:0;padding:var(--sp-2) var(--sp-1);white-space:nowrap}
+.log-toolbar .guide-btn{flex:0 0 auto;margin-left:0}
+.log-opts{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);margin-bottom:var(--sp-2)}
+.log-lines{display:inline-flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-label);font-weight:700}
+.log-lines .select-inline{margin-top:0;padding:var(--sp-1) var(--sp-2)}
+label.checkrow.log-refresh{margin:0;gap:var(--sp-2)}
+.log-actions{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-2)}
+.log-actions .btn{white-space:nowrap}
+.log-msg{margin-left:auto;text-align:right}
+.log-note{margin:var(--sp-2) 0 0}
+.log-card .logview{margin:var(--sp-2) 0 0}
+.log-foot{margin:var(--sp-2) 0 0}
+.logview{max-height:55vh}
+#themeToggle .ic{width:18px;height:18px}
+/* Di tema terang tampilkan bulan (klik = gelap); di tema gelap tampilkan matahari. */
+#themeToggle .ic-sun{display:none}
+[data-theme="dark"] #themeToggle .ic-sun{display:block}
+[data-theme="dark"] #themeToggle .ic-moon{display:none}
+label{display:block;margin:var(--sp-3) 0 var(--sp-2);font-size:var(--fs-label);line-height:1.35;font-weight:700}
+input,textarea{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px solid var(--ink);background:var(--input-bg);color:var(--ink);font-family:inherit;font-size:var(--fs-field);line-height:1.25;margin-top:var(--sp-1);transition:background-color var(--dur-base) ease}
+textarea{font-family:ui-monospace,monospace;font-size:var(--fs-field-mono);line-height:1.45;padding:var(--sp-3)}
+.hidden{display:none!important}
+.muted{color:var(--faded);font-size:var(--fs-muted);line-height:1.45} .error{color:var(--error);font-weight:700}
+.row{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-bottom:var(--sp-3)}
+.row:last-child{margin-bottom:0}
+.filerow{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-3) var(--sp-1);border-bottom:2px dashed var(--dashed)}
+.filerow .name{display:flex;align-items:center;gap:var(--sp-1);min-height:44px;font-weight:700;overflow-wrap:anywhere;line-height:1.35}
+/* Nama yang dapat diklik adalah <button> (dapat difokus keyboard);
+   nama statis lain tidak berpura-pura dapat diklik. */
+.filerow button.name{background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:700;text-align:left;cursor:pointer}
+.filerow .filemeta{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);flex-wrap:wrap}
+/* flex-shrink 1 + min-width:0: meta panjang (cuplikan grep, path tong
+   sampah, sesi) boleh menyusut & membungkus; meta pendek (ukuran berkas)
+   tampil persis seperti sebelumnya. flex:0 0 auto lama membuat span
+   selebar max-content dan melebarkan layout (bug v0.21.0). */
+.filerow .muted{flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
+.filerow .session-meta{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.filerow .fileactions{display:flex;flex:1 1 auto;flex-wrap:wrap;gap:var(--sp-2);align-items:center;justify-content:flex-end}
+.filerow .fileactions .btn{white-space:nowrap}
+@media (max-width:480px){.filerow .fileactions{justify-content:flex-start}}
+.badge{display:inline-block;max-width:100%;overflow-wrap:anywhere;border:2px solid var(--ink);padding:2px var(--sp-2);font-size:var(--fs-xs);line-height:1.35;font-weight:700;background:var(--info);color:#16130e}
+/* Badge semantik v0.26.6: ok=keadaan baik selesai (kuning positif),
+   flag=penanda aktif (pink, sama dengan toggle aktif), warn=peringatan
+   bukan error (amber). Berhenti meminjam running/online/manual/error
+   untuk makna lain. */
+.badge.ok{background:var(--positive);color:#16130e} .badge.flag{background:var(--active);color:#16130e} .badge.warn{background:var(--amber);color:#16130e}
+.badge.planned{background:var(--badge-idle);color:var(--ink)} .badge.manual{background:var(--info);color:#16130e}
+.badge.online,.badge.running{background:var(--positive);color:#16130e} .badge.offline,.badge.stopped{background:var(--badge-idle);color:var(--ink)}
+.badge.installing,.badge.starting,.badge.stopping{background:var(--info);color:#16130e} .badge.not-installed{background:var(--badge-idle);color:var(--ink)} .badge.install-failed,.badge.error{background:var(--danger);color:var(--danger-ink)}
+.install-log{max-height:220px;white-space:pre-wrap;word-break:break-word;margin:var(--sp-2) 0}
+.stage-row{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin:var(--sp-2) 0}
+.install-form{margin-top:var(--sp-2)}
+label.checkrow{display:flex;align-items:center;gap:var(--sp-2);min-height:44px;margin:var(--sp-2) 0}
+label.checkrow input{width:20px;height:20px;min-height:20px;margin:0;flex:0 0 auto}
+pre{background:#16130e;color:#d6ffd6;padding:var(--sp-3);overflow:auto;max-height:300px;font-size:var(--fs-xs);line-height:1.5;margin:var(--sp-3) 0}
+#pinggyLogs{white-space:pre-wrap;word-break:break-all;overflow-wrap:anywhere}
+pre:last-child{margin-bottom:0}
+/* --- v0.11.3: koreksi v0.11.2 — layar terminal BESAR (68dvh), halaman scroll ---
+   v0.11.2 memaksa view Terminal pas satu viewport lewat rantai flex
+   body.on-terminal (body 100dvh, .term-screen flex:1 menyerap sisa ruang).
+   Halaman memang berhenti scroll, tapi jatah layar xterm di HP pemilik
+   MENYUSUT (terukur headless 241px pada 390x844) dan pemilik menolaknya:
+   prioritasnya area terminal yang besar; scroll halaman untuk mencapai
+   kontrol di bawah DITERIMA (perilaku pra-v0.11.2 — tidak pernah
+   dikeluhkan; keluhan awalnya hanya paragraf bantuan yang panjang).
+   Karena itu rantai flex on-terminal DIHAPUS total (aturan CSS di sini +
+   toggle kelasnya di showView app.js) dan .term-screen kembali ke tinggi
+   proporsional tetap, tapi lebih besar dari era pra-v0.11.2 (dulu
+   min(50dvh,440px)): height:68dvh dengan lantai min-height:340px.
+   Yang dipertahankan dari v0.11.2: panel Bantuan lipat (tertutup secara
+   default) + baris meta ringkas + semua pemicu fit ulang xterm.
+   Aturan :fullscreen di bawah SENGAJA tidak diubah: di mode layar penuh
+   .term-screen tetap mengisi layar (height:auto + flex:1 di sana menimpa
+   68dvh ini). */
+.term-wrap{display:flex;flex-direction:column;gap:var(--sp-2)}
+/* Tab terminal (v0.20.0): bilah tab bisa digeser mendatar di HP,
+   target sentuh 44px, tab aktif merah muda (--active). */
+.term-tabs{display:flex;gap:var(--sp-2);overflow-x:auto;padding-bottom:var(--sp-1);scrollbar-width:none}
+.term-tabs::-webkit-scrollbar{display:none}
+.term-tab{display:flex;flex:0 0 auto;align-items:stretch;border:2px solid var(--ink);background:var(--card);box-shadow:var(--sh-sm)}
+.term-tab.active{background:var(--active);color:#16130e}
+.term-tab-main{min-height:44px;padding:var(--sp-2) var(--sp-3);background:none;border:0;color:inherit;font-family:inherit;font-weight:700;font-size:var(--fs-btn-small);cursor:pointer;white-space:nowrap}
+.term-tab-dot{display:inline-block;width:9px;height:9px;border-radius:50%;border:2px solid var(--ink);background:var(--badge-idle);margin-right:var(--sp-2);vertical-align:middle}
+.term-tab.connected .term-tab-dot{background:var(--positive)}
+.term-tab.disconnected .term-tab-dot{background:var(--danger)}
+.term-tab-close{min-width:44px;min-height:44px;background:none;border:0;border-left:2px solid var(--ink);color:inherit;font-family:inherit;font-weight:700;cursor:pointer}
+.term-tab-add{flex:0 0 auto;min-width:44px;min-height:44px;border:2px solid var(--ink);background:var(--yellow);color:#16130e;box-shadow:var(--sh-sm);font-family:inherit;font-weight:700;font-size:var(--fs-body);cursor:pointer}
+.term-tab-add:disabled{opacity:.45;cursor:default}
+/* v0.27.0: pan-x/pan-y saja (tanpa pinch-zoom) — geser satu jari
+   tetap scroll scrollback, cubit dua jari diterima app.js sebagai
+   pointer event untuk mengubah ukuran font, bukan zoom halaman. */
+#termScreens{display:flex;flex-direction:column;touch-action:pan-x pan-y}
+.term-screen{background:#16130e;border:2px solid var(--ink);box-shadow:var(--sh-lg);height:68dvh;min-height:340px;padding:var(--sp-2);overflow:hidden}
+.term-screen.hidden{display:none}
+.term-wrap:fullscreen{background:var(--bg);padding:var(--sp-2);overflow:auto}
+.term-wrap:fullscreen #termScreens{flex:1 1 auto;min-height:0}
+.term-wrap:fullscreen .term-screen{flex:1 1 auto;height:auto;min-height:0}
+/* v0.26.7: di layar penuh hanya layar terminal yang menyerap sisa
+   tinggi; tab/keybar/kontrol/meta tetap setinggi isinya supaya
+   tidak ada celah krem besar dan terminal dapat ruang maksimal. */
+.term-wrap:fullscreen>*:not(#termScreens){flex:0 0 auto}
+/* Badge kesehatan layanan (v0.20.0) */
+.badge.health-up{background:var(--positive);color:#16130e}
+.badge.health-down{background:var(--danger);color:var(--danger-ink)}
+.badge.health-unknown,.badge.health-off{background:var(--badge-idle);color:var(--ink)}
+.health-line{margin-top:var(--sp-2)}
+.lan-url{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-top:var(--sp-3);padding:var(--sp-3);border:2px dashed var(--dashed)}
+.lan-url strong{font-size:var(--fs-body);overflow-wrap:anywhere}
+.lan-url.hidden{display:none}
+/* v0.26.8: Hubungkan/Putuskan tetap terlihat sebaris; semua tombol
+   lain (khusus + aksi) tinggal di rel geser .term-keys di bawah.
+   Jarak antarbaris dari gap .term-wrap. */
+.term-controls-main{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2)}
+.term-controls-main .btn{width:100%}
+/* Baris meta ringkas tepat di bawah kontrol: status satu baris + tombol
+   Bantuan yang membuka panel teks penjelasan (tertutup secara default). */
+.term-meta{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2)}
+.term-status{flex:1 1 auto;min-width:0;font-size:var(--fs-muted);overflow-wrap:anywhere}
+.term-help-toggle{flex:0 0 auto;background:none;border:0;box-shadow:none;color:var(--ink);font-family:inherit;font-weight:700;font-size:var(--fs-btn-small);text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:var(--sp-2) var(--sp-1);min-height:44px}
+.term-help{max-height:32dvh;overflow:auto}
+.term-help p{margin:0;line-height:1.5}
+.term-screen .xterm{height:100%}
+/* Bar tombol ekstra terminal (pengganti tombol keyboard HP yang tidak ada).
+   v0.26.8: SATU baris yang bisa digeser menyamping (permintaan
+   pemilik) — Esc/Tab/Ctrl/Alt, panah, Home/End/PgUp/PgDn, simbol,
+   lalu aksi Ctrl+C/Salin/Tempel/A−/A+/layar penuh, dipisah garis
+   kelompok tipis. Tombol tidak menyusut (flex 0 0 auto, lebar tetap
+   nyaman, tinggi 44px), snap per tombol, scrollbar disembunyikan,
+   dan overscroll tidak merambat ke halaman. v0.26.9: mask tepi
+   memudar dihapus (terlihat seperti noda putih di screenshot
+   pemilik); padding rel cukup untuk bayangan keras tombol
+   (3px, hover 4px) supaya tidak terpotong wadah geser. */
+.term-keys{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:6px 6px 8px;scroll-padding-inline:6px}
+.term-keys::-webkit-scrollbar{display:none}
+.term-key-sep{flex:0 0 auto;align-self:stretch;width:2px;margin:6px 2px;background:var(--ink);opacity:.25}
+.term-keys .tkey{flex:0 0 auto;scroll-snap-align:start;min-width:56px;min-height:44px;padding:var(--sp-1) var(--sp-2);background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-sm);font-family:'Space Grotesk',monospace;font-weight:700;font-size:var(--fs-btn-small);cursor:pointer;text-align:center;white-space:nowrap;transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease}
+.term-keys .tkey-arrow,.term-keys .tkey-sym{min-width:48px}
+.term-keys .tkey-wide{min-width:64px}
+.term-keys .tkey:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
+.term-keys .tkey.armed{background:var(--active);color:#16130e}
+.term-fontctl{display:inline-flex;gap:var(--sp-2)}
+.upload-label{display:inline-flex;margin:0}
+.warnbox{background:var(--yellow);color:#16130e;border:2px solid var(--ink);box-shadow:var(--sh-lg);padding:var(--sp-4);margin-bottom:var(--sp-4)}
+.warnbox p{margin:var(--sp-2) 0 0}
+#tunUrl{display:inline-flex;align-items:center;min-height:44px;font-weight:700;word-break:break-all;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+
+/* --- Navbar melayang ala iOS (dock bawah) — v0.5.0 ---
+   Fixed di tengah bawah, kaca buram (backdrop blur) dengan fallback solid,
+   tapi identitas neobrutalism dipertahankan: border tinta 2px + bayangan
+   keras offset. Item aktif = pill pink di dalam bar. */
+.floating-nav{
+  position:fixed;left:50%;transform:translateX(-50%);
+  bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;
+  display:flex;gap:var(--sp-1);width:min(430px,94vw);max-width:94vw;padding:var(--sp-1);
+  background:var(--nav-bg);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  border:2px solid var(--ink);border-radius:var(--radius-pill);box-shadow:var(--sh-md);
+  transition:background-color var(--dur-base) ease;
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .floating-nav{background:var(--card)}
+}
+.fnav{
+  display:flex;flex:1 1 0;min-width:44px;min-height:48px;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  background:transparent;border:0;box-shadow:none;border-radius:var(--radius-pill);
+  padding:var(--sp-1) 2px;cursor:pointer;color:var(--ink);
+  font-family:'Space Grotesk',system-ui,sans-serif;font-weight:700;
+  transition:background-color var(--dur-base) var(--ease-out),color var(--dur-base) var(--ease-out),box-shadow var(--dur-base) var(--ease-out),transform var(--dur-fast) var(--ease-out);
+}
+.fnav .ic{width:20px;height:20px}
+.fnav .flabel{font-size:var(--fs-dock);line-height:1.1;letter-spacing:-.2px;white-space:nowrap}
+.fnav.active{background:var(--active);color:#16130e;box-shadow:inset 0 0 0 2px var(--ink)}
+[data-theme="dark"] .fnav.active{box-shadow:inset 0 0 0 2px #16130e}
+/* Dock 5 pill sama lebar (v0.15.1): Dashboard, Berkas, Terminal,
+   Panel Server, Lainnya — tiap item flex:1 1 0, label utuh di 360px. */
+@media (max-width:380px){.fnav .flabel{font-size:9.5px}}
+
+/* --- Hosting (cPanel mini) — kartu situs ---
+   v0.12.0: baris URL .site-url (flex wrap — tombol Salin jatuh yatim
+   ke baris sendiri di HP). v0.12.1 (rapihkan): blok URL kompak —
+   baris label+URL lalu grid 2 kolom [Buka][Salin]; aksi kartu jadi
+   grid seragam mengikuti pola .term-controls-main/-sub:
+   [Start][Stop], lalu [Autostart][Hapus], lalu [Log][Kelola Berkas]. */
+.site-urlblock{margin:var(--sp-2) 0}
+.site-url-line{display:flex;gap:var(--sp-2);align-items:baseline}
+.site-url-line code{font-family:ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;font-size:var(--fs-sm)}
+.site-url-actions{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin-top:var(--sp-1)}
+.site-url-actions .btn{width:100%;justify-content:center}
+.site-actions-main{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin-top:var(--sp-3)}
+.site-actions-main .btn{width:100%;justify-content:center}
+.site-actions-sub{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin-top:var(--sp-2)}
+.site-actions-sub .btn{width:100%;justify-content:center}
+
+/* --- v0.15.0 (rapihkan): grid aksi SERAGAM lintas kartu ---
+   Pola yang sama untuk kartu Panel Server & Aplikasi seperti kartu Hosting:
+   .act-main = baris aksi utama 2 kolom, .act-sub = baris lanjutan 2 kolom
+   (margin lebih rapat). Semua tombol selebar selnya. */
+.act-main{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin-top:var(--sp-3)}
+.act-main .btn{width:100%;justify-content:center}
+.act-sub{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin-top:var(--sp-2)}
+.act-sub .btn{width:100%;justify-content:center}
+.act-full{margin-top:var(--sp-2)}
+.act-full .btn{width:100%;justify-content:center}
+
+/* --- v0.6.0: grafik riwayat, galeri, upload progress, papan tempel, jadwal --- */
+select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px solid var(--ink);background:var(--input-bg);color:var(--ink);font-family:inherit;font-size:var(--fs-field);line-height:1.25;margin-top:var(--sp-1);transition:background-color var(--dur-base) ease}
+.hist-block{margin-bottom:var(--sp-4)}
+.hist-block .row{margin-bottom:var(--sp-1)}
+.spark{width:100%;height:60px;display:block;background:var(--input-bg);border:2px solid var(--ink)}
+.gal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:var(--sp-2)}
+.gal-item{aspect-ratio:1/1;overflow:hidden;border:2px solid var(--ink);box-shadow:var(--sh-sm);cursor:pointer;padding:0;background:var(--card);transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out)}
+.gal-item:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
+.gal-item img{width:100%;height:100%;object-fit:cover;display:block}
+.gal-overlay{position:fixed;inset:0;background:rgba(10,8,5,.88);z-index:80;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-3);padding:var(--sp-4)}
+.gal-overlay img{max-width:100%;max-height:72vh;object-fit:contain;border:2px solid #fff}
+#viewListBtn.active,#viewGalleryBtn.active{background:var(--active);color:#16130e}
+.chip.active{background:var(--active);color:#16130e}
+.cmd-chip.suggested{background:var(--info);color:#16130e}
+.upload-row{margin:var(--sp-2) 0}
+.upload-row .meter{margin:var(--sp-1) 0}
+.note-item{border:2px dashed var(--dashed);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2)}
+.note-actions{margin-top:var(--sp-2)}
+.note-item .note-text{white-space:pre-wrap;word-break:break-word;font-size:var(--fs-md);max-height:120px;overflow:auto}
+.incident-row,.sched-row{padding:var(--sp-3) var(--sp-1);border-bottom:2px dashed var(--dashed);font-size:var(--fs-md)}
+.badge.crashed{background:var(--danger);color:var(--danger-ink)}
+
+/* --- v0.13.0: Panel Server — chip template, statistik live, konsol --- */
+.chiprow{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-bottom:var(--sp-2)}
+.tpl-chip.active,.starter-chip.active{background:var(--active);color:#16130e}
+.proc-stats{margin:var(--sp-1) 0}
+.proc-stats .meter{margin:var(--sp-1) 0}
+.console-row{align-items:stretch}
+.console-row input{flex:1;min-width:0}
+
+/* --- v0.14.0: Panel Server — panel backup tersimpan, sparkline konsol --- */
+.bkp-row{padding:var(--sp-3) var(--sp-1);border-bottom:2px dashed var(--dashed);font-size:var(--fs-md)}
+.bkp-row .bkp-meta{overflow-wrap:anywhere;margin-bottom:var(--sp-2)}
+/* Picker folder kerja + chip builder perintah (v0.14.0) */
+#folderPicker{border:2px dashed var(--dashed);padding:var(--sp-3);margin-bottom:var(--sp-3)}
+#folderPicker .empty-state{padding:var(--sp-4) var(--sp-3)}
+.fp-item{display:flex;width:100%;justify-content:flex-start;text-align:left;margin-bottom:var(--sp-2)}
+.spark-grid{display:grid;grid-template-columns:1fr;gap:var(--sp-2);margin-bottom:var(--sp-2)}
+.spark-label{margin:0 0 var(--sp-1)}
+.spark-svg{width:100%;height:48px;display:block;background:var(--card);border:2px solid var(--ink)}
+@media (min-width:560px){.spark-grid{grid-template-columns:1fr 1fr}}
+
+/* --- v0.7.2: audit mobile 390px — teks data pengguna (command, path, nama
+   file, detail insiden) tidak boleh meluber keluar kartu/halaman. Token
+   panjang tanpa spasi harus patah di dalam kotaknya sendiri. --- */
+.proc-meta{overflow-wrap:anywhere}
+#procList .row strong{overflow-wrap:anywhere;min-width:0}
+#editorName{overflow-wrap:anywhere;min-width:0}
+#filePath{overflow-wrap:anywhere}
+.upload-row span{overflow-wrap:anywhere}
+#galleryName{overflow-wrap:anywhere}
+.incident-row span,.incident-row strong,.sched-row span,.sched-row strong{overflow-wrap:anywhere}
+
+/* --- v0.9.0: gerak, toast, skeleton, status hidup, keadaan kosong, a11y --- */
+
+/* Transisi ganti view: animasi CSS murni — jalan tiap .hidden dilepas dari
+   .tabpage (display berubah -> animasi mulai dari awal). Halus & pendek. */
+.tabpage{animation:viewIn var(--dur-base) var(--ease-out)}
+@keyframes viewIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+/* Stagger masuk view (v0.16.2): HANYA anak langsung .tabpage (view-head,
+   kartu statis, kontainer daftar) — isi daftar dinamis yang di-render ulang
+   polling TIDAK ikut beranimasi. Animasi berputar ulang tiap showView
+   melepas .hidden (display berubah), bukan tiap render di dalam view.
+   Fill backwards (bukan both): transform akhir tidak dipertahankan, karena
+   transform yang menetap menjadikan elemen containing block bagi keturunan
+   position:fixed (overlay layar penuh editor). */
+.tabpage>*{animation:viewChildIn var(--dur-slow) var(--ease-out) backwards}
+.tabpage>*:nth-child(2){animation-delay:40ms}
+.tabpage>*:nth-child(3){animation-delay:80ms}
+.tabpage>*:nth-child(4){animation-delay:120ms}
+.tabpage>*:nth-child(5){animation-delay:160ms}
+.tabpage>*:nth-child(n+6){animation-delay:200ms}
+@keyframes viewChildIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+/* Ikon view-head muncul dengan pop kecil yang mengendap (spring ringan). */
+.tabpage:not(.hidden) .view-head-icon{animation:iconPop var(--dur-slow) var(--ease-spring) both}
+@keyframes iconPop{from{opacity:0;transform:scale(.7) rotate(-6deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+
+/* Stagger masuk kartu status — HANYA render pertama (kelas .stagger dipasang
+   sekali oleh app.js lalu dilepas), bukan tiap polling 5 detik. */
+#statusCards.stagger .card{animation:cardIn var(--dur-slow) var(--ease-out) both}
+#statusCards.stagger .card:nth-child(2){animation-delay:40ms}
+#statusCards.stagger .card:nth-child(3){animation-delay:80ms}
+#statusCards.stagger .card:nth-child(4){animation-delay:110ms}
+#statusCards.stagger .card:nth-child(5){animation-delay:140ms}
+#statusCards.stagger .card:nth-child(6){animation-delay:170ms}
+#statusCards.stagger .card:nth-child(7){animation-delay:200ms}
+@keyframes cardIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+/* Skeleton kartu status selama /api/status pertama masih terbang. */
+.skel-line{height:12px;background:var(--badge-idle);margin:var(--sp-2) 0;position:relative;overflow:hidden}
+.skel-line::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.5),transparent);transform:translateX(-100%);animation:shimmer 1.3s ease-in-out infinite}
+[data-theme="dark"] .skel-line::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.14),transparent)}
+.skel-big{height:26px;width:55%}
+@keyframes shimmer{to{transform:translateX(100%)}}
+
+/* Titik status hidup di kartu Host: hijau berdenyut selama polling status
+   berhasil; .off (merah, diam) dipasang app.js saat polling gagal. */
+.live-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--green);border:2px solid var(--ink);margin-right:var(--sp-2);vertical-align:1px;animation:dotPulse 2.2s ease-in-out infinite}
+.live-dot.off{background:var(--red);animation:none}
+@keyframes dotPulse{0%,100%{box-shadow:0 0 0 0 rgba(47,191,113,.45)}50%{box-shadow:0 0 0 5px rgba(47,191,113,0)}}
+
+/* Toast — pengganti alert(). Menumpuk di atas navbar melayang, masuk dari
+   bawah (transisi, bukan keyframes, supaya bisa disela tumpukan cepat),
+   hilang sendiri ~3,5 detik (logika di app.js: toast()). */
+.toast-box{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));z-index:90;display:flex;flex-direction:column;gap:var(--sp-2);align-items:center;width:max-content;max-width:92vw;pointer-events:none}
+.toast{background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-md);padding:var(--sp-3) var(--sp-4);font-weight:700;font-size:var(--fs-md);max-width:92vw;overflow-wrap:anywhere;opacity:0;transform:translateY(10px) scale(.96);transition:opacity var(--dur-base) ease,transform var(--dur-base) var(--ease-spring);pointer-events:auto}
+.toast.show{opacity:1;transform:translateY(0) scale(1)}
+.toast.success{background:var(--positive);color:#16130e}
+.toast.error{background:var(--danger);color:var(--danger-ink)}
+
+/* Keadaan kosong: ikon FA besar redup + satu baris arahan. */
+.empty-state{display:flex;flex-direction:column;align-items:center;gap:var(--sp-2);text-align:center;padding:var(--sp-6) var(--sp-3)}
+.empty-state .ic{width:34px;height:34px;opacity:.5}
+.empty-state p{margin:0;font-size:var(--fs-md);color:var(--faded);max-width:42ch;line-height:1.45}
+.gal-grid .empty-state{grid-column:1/-1}
+
+/* Fokus keyboard yang terlihat — cincin aksen di semua elemen interaktif. */
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+
+/* Kurangi gerak: matikan animasi/transform, sisakan perubahan warna sekejap
+   (sesuai panduan prefers-reduced-motion — lebih lembut, bukan nol total). */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0ms!important;scroll-behavior:auto!important}
+}
+
+/* --- v0.15.0: sheet "Lainnya", drawer hamburger, view Bantuan --- */
+
+/* Sheet bawah: grid ikon+label view sekunder, naik dari bawah layar.
+   Berada di atas dock (z 60/61), di bawah drawer. */
+.sheet-backdrop{position:fixed;inset:0;background:rgba(10,8,5,.5);z-index:60}
+.more-sheet{
+  position:fixed;left:50%;transform:translateX(-50%);z-index:61;
+  bottom:calc(10px + env(safe-area-inset-bottom));
+  width:min(430px,94vw);background:var(--card);color:var(--ink);
+  border:2px solid var(--ink);box-shadow:var(--sh-lg);padding:var(--sp-3);
+}
+.sheet-grip{width:44px;height:5px;background:var(--ink);opacity:.35;margin:0 auto var(--sp-3)}
+.sheet-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-2)}
+.sheet-item{
+  display:flex;flex-direction:column;align-items:center;gap:var(--sp-2);
+  min-height:64px;padding:var(--sp-3) var(--sp-1);cursor:pointer;color:var(--ink);
+  background:var(--card);border:2px solid var(--ink);box-shadow:var(--sh-sm);
+  font-family:'Space Grotesk',system-ui,sans-serif;font-weight:700;font-size:var(--fs-sm);
+  transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease;
+}
+.sheet-item:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
+.sheet-item .ic{width:22px;height:22px}
+.sheet-item.active{background:var(--active);color:#16130e}
+
+/* Drawer navigasi lengkap: panel geser dari kiri, lebar maks 320px.
+   Tertutup = tergeser keluar layar + visibility hidden (tidak bisa
+   difokus/diketuk); backdrop menutup lewat ketukan di luar panel. */
+.drawer-backdrop{position:fixed;inset:0;background:rgba(10,8,5,.5);z-index:70}
+.drawer{
+  position:fixed;top:0;left:0;bottom:0;z-index:71;
+  width:min(320px,86vw);background:var(--card);color:var(--ink);
+  border-right:2px solid var(--ink);box-shadow:var(--sh-lg);
+  display:flex;flex-direction:column;
+  transform:translateX(-106%);visibility:hidden;
+  transition:transform var(--dur-slow) var(--ease-in-out),visibility 0s linear var(--dur-slow),background-color var(--dur-base) ease;
+}
+.drawer.open{transform:translateX(0);visibility:visible;transition:transform var(--dur-slow) var(--ease-in-out),background-color var(--dur-base) ease}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);padding:var(--sp-3) var(--sp-4);border-bottom:2px solid var(--ink)}
+.drawer-head .logo img{height:30px}
+.drawer-list{flex:1 1 auto;overflow-y:auto;padding:var(--sp-2)}
+.drawer-item{
+  display:flex;align-items:center;gap:var(--sp-3);width:100%;text-align:left;
+  min-height:56px;padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2);cursor:pointer;color:var(--ink);
+  background:transparent;border:2px solid transparent;box-shadow:none;
+  font-family:'Space Grotesk',system-ui,sans-serif;
+  transition:background-color var(--dur-base) var(--ease-out);
+}
+.drawer-item .ic{width:21px;height:21px;flex:0 0 auto}
+.drawer-item .drawer-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.drawer-item .drawer-text strong{font-size:var(--fs-drawer-title);line-height:1.25}
+.drawer-item .drawer-text small{color:var(--faded);font-size:var(--fs-drawer-desc);line-height:1.3;overflow-wrap:anywhere}
+.drawer-item.active{background:var(--active);color:#16130e;border-color:var(--ink);box-shadow:var(--sh-sm)}
+.drawer-item.active .drawer-text small{color:#16130e}
+.drawer-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4);border-top:2px solid var(--ink)}
+.drawer-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.drawer-meta strong{font-size:var(--fs-drawer-title);overflow-wrap:anywhere}
+
+/* Bantuan: kartu akordeon <details> — summary = judul bagian yang bisa
+   diketuk (target >= 44px), panah berputar saat terbuka. */
+.help-card{padding:0}
+.help-card summary{
+  list-style:none;cursor:pointer;display:flex;align-items:center;gap:var(--sp-2);
+  min-height:52px;padding:var(--sp-3) var(--sp-4);
+  font-family:'Archivo',system-ui,sans-serif;font-weight:700;font-size:var(--fs-help-summary);line-height:1.25;
+}
+.help-card summary::-webkit-details-marker{display:none}
+.help-card summary::after{
+  content:'';margin-left:auto;flex:0 0 auto;width:16px;height:16px;
+  background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath d='M233.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L256 338.7 86.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath d='M233.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L256 338.7 86.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z'/%3E%3C/svg%3E") center/contain no-repeat;
+  transition:transform var(--dur-base) var(--ease-out);
+}
+.help-card[open ] summary::after{transform:rotate(180deg)}
+.help-body{padding:0 var(--sp-4) var(--sp-4);border-top:2px dashed var(--dashed)}
+.help-body p{line-height:1.55;margin:var(--sp-3) 0}
+.help-body ul,.help-body ol{line-height:1.55;margin:var(--sp-3) 0;padding-left:var(--sp-6)}
+.help-body li{margin-bottom:var(--sp-2)}
+.help-body pre{max-height:none}
+
+/* --- v0.16.0: editor kode (upgrade editor teks Berkas) ---
+   Arsitektur: satu kontainer scroll (.editor-surface) berisi baris-baris
+   logis (.editor-line = gutter nomor + sel kode tersorot) dan textarea
+   transparan yang menimpa kolom kode persis. Karena gutter, sorotan, dan
+   textarea berbagi kontainer scroll + metrik font yang sama, ketiganya
+   tidak pernah lepas sinkron — termasuk saat bungkus baris aktif (tinggi
+   baris logis ditentukan sel kode yang membungkus dengan lebar yang sama
+   persis dengan textarea). Gutter sticky di kiri saat scroll horizontal. */
+.editor-card{--editor-font-size:13px;--editor-line-height:1.55;--editor-gutter-w:52px}
+.editor-toolbar{margin-bottom:var(--sp-2)}
+.editor-toolbar-spacer{flex:1 1 auto}
+.editor-tools{margin-bottom:var(--sp-3)}
+.editor-tools .btn{min-width:44px}
+.editor-findbar{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-bottom:var(--sp-3)}
+.editor-findbar input{flex:1 1 140px;min-width:0;margin-top:0}
+.editor-findbar .btn{min-width:44px}
+.editor-notice{background:var(--yellow);color:#16130e;border:2px solid var(--ink);box-shadow:var(--sh-sm);padding:var(--sp-2) var(--sp-3);font-weight:700;font-size:var(--fs-md);line-height:1.45;margin:0 0 var(--sp-3)}
+.editor-surface{
+  position:relative;overflow:auto;height:60dvh;min-height:340px;max-height:720px;
+  background:var(--input-bg);border:2px solid var(--ink);box-shadow:var(--sh-sm);
+  font-family:ui-monospace,Menlo,Consolas,'Liberation Mono',monospace;
+  font-size:var(--editor-font-size);line-height:var(--editor-line-height);tab-size:2;
+}
+.editor-surface:focus-within{outline:3px solid var(--focus);outline-offset:2px}
+.editor-lines{position:relative;min-width:100%;padding:var(--sp-3) 0}
+.editor-line{display:grid;grid-template-columns:var(--editor-gutter-w) minmax(0,1fr)}
+.editor-gutter{
+  position:sticky;left:0;z-index:3;text-align:right;padding:0 var(--sp-2);
+  color:var(--faded);background:var(--input-bg);border-right:2px dashed var(--dashed);
+  user-select:none;-webkit-user-select:none;
+}
+.editor-code{padding:0 var(--sp-3);color:var(--ink);min-height:calc(var(--editor-font-size) * var(--editor-line-height))}
+.editor-surface.editor-wrap .editor-lines{width:100%}
+.editor-surface.editor-wrap .editor-code{white-space:pre-wrap;overflow-wrap:anywhere}
+.editor-surface.editor-nowrap .editor-lines{width:max-content}
+.editor-surface.editor-nowrap .editor-line{grid-template-columns:var(--editor-gutter-w) max-content}
+.editor-surface.editor-nowrap .editor-code{white-space:pre}
+#editorText{
+  position:absolute;top:0;left:var(--editor-gutter-w);z-index:2;
+  width:calc(100% - var(--editor-gutter-w));height:100%;min-height:0;margin:0;
+  padding:var(--sp-3);border:0;background:transparent;resize:none;overflow:hidden;
+  font-family:inherit;font-size:inherit;line-height:inherit;tab-size:2;
+  color:transparent;caret-color:var(--ink);
+}
+#editorText:focus-visible{outline:none}
+#editorText::selection{background:var(--editor-selection);color:transparent}
+.editor-surface.editor-wrap #editorText{white-space:pre-wrap;overflow-wrap:anywhere}
+.editor-surface.editor-nowrap #editorText{white-space:pre}
+/* Pratinjau HTML: iframe terisolasi (sandbox) mengisi area yang sama
+   dengan permukaan kode; catatan jujur di bawahnya tidak menyusut. */
+.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px;animation:panelIn var(--dur-base) var(--ease-spring) backwards}
+.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0;border:2px solid var(--ink);box-shadow:var(--sh-sm);background:#fff}
+.editor-preview-note{flex:0 0 auto;margin:0}
+/* Pratinjau Markdown: HTML hasil renderer tulisan tangan (semua HTML
+   mentah di-escape), mengisi area yang sama dengan iframe HTML. */
+.editor-markdown-preview{flex:1 1 auto;min-height:0;overflow:auto;border:2px solid var(--ink);box-shadow:var(--sh-sm);background:var(--card);padding:var(--sp-4);line-height:1.6;overflow-wrap:anywhere}
+.editor-markdown-preview h1,.editor-markdown-preview h2,.editor-markdown-preview h3,.editor-markdown-preview h4,.editor-markdown-preview h5,.editor-markdown-preview h6{margin:.8em 0 .4em;line-height:1.25}
+.editor-markdown-preview h1{font-size:1.6em}.editor-markdown-preview h2{font-size:1.35em}.editor-markdown-preview h3{font-size:1.15em}
+.editor-markdown-preview p,.editor-markdown-preview ul,.editor-markdown-preview ol,.editor-markdown-preview blockquote,.editor-markdown-preview pre,.editor-markdown-preview table{margin:.6em 0}
+.editor-markdown-preview ul,.editor-markdown-preview ol{padding-left:1.4em}
+.editor-markdown-preview code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em;background:var(--input-bg);border:1px solid var(--dashed);padding:0 .3em}
+.editor-markdown-preview pre{overflow:auto;border:2px solid var(--ink);background:var(--input-bg);color:var(--ink);padding:var(--sp-3)}
+.editor-markdown-preview pre code{background:none;border:0;padding:0}
+.editor-markdown-preview blockquote{border-left:4px solid var(--ink);padding-left:var(--sp-3);color:var(--faded)}
+.editor-markdown-preview hr{border:0;border-top:2px dashed var(--dashed);margin:1em 0}
+.editor-markdown-preview table{border-collapse:collapse;display:block;overflow-x:auto}
+.editor-markdown-preview th,.editor-markdown-preview td{border:1.5px solid var(--ink);padding:.35em .6em;text-align:left}
+.editor-markdown-preview img{max-width:100%;height:auto}
+.editor-markdown-preview a{color:inherit;text-decoration:underline}
+/* Pratinjau gambar/PDF di Berkas (v0.18.0) */
+.file-preview-card{animation:panelIn var(--dur-base) var(--ease-spring) backwards}
+.file-preview-image{display:block;max-width:100%;max-height:70dvh;margin:0 auto;border:2px solid var(--ink);box-shadow:var(--sh-sm);background:#fff;object-fit:contain}
+.file-preview-pdf{width:100%;height:70dvh;min-height:420px;border:2px solid var(--ink);box-shadow:var(--sh-sm);background:#fff}
+.editor-statusbar{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);margin-top:var(--sp-2);font-size:var(--fs-muted);line-height:1.45;color:var(--faded)}
+.editor-statusbar #editorStatusPos{font-weight:700;color:var(--ink)}
+/* Layar penuh editor: Fullscreen API sungguhan (:fullscreen, bilah alamat
+   browser hilang); .editor-fullscreen adalah overlay cadangan bila API
+   ditolak. Permukaan kode menyerap sisa tinggi; toolbar dipadatkan supaya
+   area kode yang menang, bukan tombol. */
+.editor-card.editor-fullscreen,.editor-card:fullscreen{
+  position:fixed;inset:0;z-index:95;width:100%;height:100dvh;margin:0;
+  overflow:hidden;display:flex;flex-direction:column;background:var(--bg);
+  border:0;box-shadow:none;animation:none;
+  padding:max(var(--sp-2),env(safe-area-inset-top)) max(var(--sp-2),env(safe-area-inset-right)) max(var(--sp-2),env(safe-area-inset-bottom)) max(var(--sp-2),env(safe-area-inset-left));
+}
+.editor-card.editor-fullscreen .editor-surface,.editor-card:fullscreen .editor-surface{flex:1 1 auto;height:auto;min-height:0;max-height:none}
+.editor-card.editor-fullscreen .editor-preview-wrap,.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}
+/* Baris kontrol tidak boleh menyusut: overflow-x:auto pada .editor-tools dan
+   overflow:hidden pada bilah status membuat ukuran minimum otomatis flex
+   item jadi 0, sehingga barisnya terjepit jadi garis tipis (screenshot HP
+   8 Des 2026). Hanya permukaan kode yang menyerap/menyerahkan tinggi. */
+.editor-card.editor-fullscreen>*:not(.editor-surface):not(.editor-preview-wrap),.editor-card:fullscreen>*:not(.editor-surface):not(.editor-preview-wrap){flex:0 0 auto}
+.editor-card.editor-fullscreen #editorDirty,.editor-card:fullscreen #editorDirty{white-space:nowrap;flex:0 0 auto}
+.editor-card.editor-fullscreen .editor-toolbar,.editor-card:fullscreen .editor-toolbar{margin-bottom:var(--sp-2);flex-wrap:nowrap}
+.editor-card.editor-fullscreen #editorName,.editor-card:fullscreen #editorName{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.editor-card.editor-fullscreen #editorLang,.editor-card:fullscreen #editorLang{display:none}
+.editor-card.editor-fullscreen .editor-toolbar-spacer,.editor-card:fullscreen .editor-toolbar-spacer{display:none}
+.editor-card.editor-fullscreen .editor-tools,.editor-card:fullscreen .editor-tools{flex-wrap:nowrap;overflow-x:auto;margin-bottom:var(--sp-2);padding-bottom:4px;scrollbar-width:none}
+.editor-card.editor-fullscreen .editor-tools::-webkit-scrollbar,.editor-card:fullscreen .editor-tools::-webkit-scrollbar{display:none}
+.editor-card.editor-fullscreen .editor-tools .btn,.editor-card:fullscreen .editor-tools .btn{flex:0 0 auto}
+.editor-card.editor-fullscreen .editor-statusbar,.editor-card:fullscreen .editor-statusbar{flex-wrap:nowrap;overflow:hidden;white-space:nowrap}
+.editor-card.editor-fullscreen #editorStatusMeta,.editor-card:fullscreen #editorStatusMeta{overflow:hidden;text-overflow:ellipsis}
+body.editor-fullscreen-open{overflow:hidden}
+/* Token sorotan sintaks (tokenizer tulisan tangan di app.js) */
+.tok-comment{color:var(--tok-comment);font-style:italic}
+.tok-string{color:var(--tok-string)}
+.tok-keyword{color:var(--tok-keyword);font-weight:700}
+.tok-number{color:var(--tok-number)}
+.tok-tag{color:var(--tok-tag);font-weight:700}
+.tok-attr{color:var(--tok-attr)}
+.tok-prop{color:var(--tok-prop)}
+.tok-selector{color:var(--tok-selector);font-weight:700}
+.tok-key{color:var(--tok-key);font-weight:700}
+.tok-heading{color:var(--tok-heading);font-weight:700}
+.tok-code{color:var(--tok-code)}
+.tok-variable{color:var(--tok-variable)}
+
+/* --- v0.16.2: sistem gerak (animasi) ---
+   Semua animasi baru hanya transform + opacity (meter lebar yang lama
+   satu-satunya pengecualian), memakai token durasi/easing, dan mati
+   total di prefers-reduced-motion. Animasi tak berujung hanya tiga:
+   titik status hidup, shimmer skeleton, denyut badge memasang/titik
+   badge berjalan — semuanya halus. */
+
+/* Navigasi: pill aktif dock bertransisi, ikon aktif terangkat membesar. */
+.fnav .ic{transition:transform var(--dur-base) var(--ease-spring)}
+.fnav .flabel{transition:transform var(--dur-base) var(--ease-out)}
+.fnav.active .ic{transform:translateY(-1px) scale(1.1)}
+.fnav.active .flabel{transform:translateY(0) scale(1.04)}
+.fnav:active{transform:scale(.96)}
+/* Tombol ikon header: ikon ikut menyusut saat ditekan; tema berputar. */
+.iconbtn .ic{transition:transform var(--dur-fast) var(--ease-out)}
+.iconbtn:active .ic{transform:scale(.88)}
+#themeToggle:active .ic{transform:rotate(24deg) scale(.9)}
+
+/* Sheet Lainnya naik dari bawah + backdrop memudar; menutup tetap sekejap
+   (kelas .hidden) supaya logika JS tidak berubah. */
+.more-sheet{animation:sheetIn var(--dur-slow) var(--ease-spring) both}
+@keyframes sheetIn{from{opacity:0;transform:translate(-50%,28px)}to{opacity:1;transform:translate(-50%,0)}}
+.sheet-backdrop,.drawer-backdrop{animation:backdropIn var(--dur-base) ease both}
+@keyframes backdropIn{from{opacity:0}to{opacity:1}}
+/* Item drawer masuk berurutan tiap drawer dibuka. */
+.drawer.open .drawer-item{animation:drawerItemIn var(--dur-base) var(--ease-out) both}
+.drawer.open .drawer-item:nth-child(2){animation-delay:30ms}
+.drawer.open .drawer-item:nth-child(3){animation-delay:60ms}
+.drawer.open .drawer-item:nth-child(4){animation-delay:90ms}
+.drawer.open .drawer-item:nth-child(5){animation-delay:120ms}
+.drawer.open .drawer-item:nth-child(6){animation-delay:150ms}
+.drawer.open .drawer-item:nth-child(7){animation-delay:180ms}
+.drawer.open .drawer-item:nth-child(8){animation-delay:210ms}
+.drawer.open .drawer-item:nth-child(9){animation-delay:240ms}
+.drawer.open .drawer-item:nth-child(n+10){animation-delay:270ms}
+@keyframes drawerItemIn{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:translateX(0)}}
+
+/* Panel yang dibuka dari keadaan tersembunyi: masuk memudar + naik dan
+   mengendap. Animasi berputar ulang tiap .hidden dilepas. */
+#editorCard,#logCard,#backupCard,#sharePanel,#folderPicker,.install-form,.editor-findbar,#termHelp,.editor-notice,.auth-card{
+  animation:panelIn var(--dur-base) var(--ease-spring) backwards;
+}
+@keyframes panelIn{from{opacity:0;transform:translateY(10px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+/* Galeri layar penuh: latar memudar, foto zoom mengendap. */
+#galleryOverlay{animation:galleryIn var(--dur-base) ease both;animation-delay:0ms}
+@keyframes galleryIn{from{opacity:0}to{opacity:1}}
+.gal-overlay img{animation:galleryZoom var(--dur-slow) var(--ease-spring) both}
+@keyframes galleryZoom{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:scale(1)}}
+.gal-overlay .row{animation:panelIn var(--dur-base) var(--ease-out) 60ms both}
+/* Akordeon Bantuan: isi memudar masuk saat dibuka (panah sudah berputar). */
+.help-card[open] .help-body{animation:helpIn var(--dur-base) var(--ease-out) both}
+@keyframes helpIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+
+/* Mikro-interaksi: keadaan kosong + baris unggah memudar masuk; chip dan
+   baris berkas bertransisi warna latar. */
+.empty-state{animation:emptyIn var(--dur-base) var(--ease-out) both}
+@keyframes emptyIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.upload-row{animation:panelIn var(--dur-base) var(--ease-out) both}
+#searchInfo:not(.hidden){animation:emptyIn var(--dur-base) var(--ease-out) both}
+.chip,.tpl-chip,.cmd-chip,.logsrc{transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease,color var(--dur-base) ease}
+.filerow{transition:background-color var(--dur-base) ease}
+.filerow .name{transition:color var(--dur-base) ease,transform var(--dur-fast) var(--ease-out)}
+.filerow .name:active{transform:translateX(2px)}
+.sheet-item,.drawer-item{transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease,color var(--dur-base) ease}
+.drawer-item:active{transform:translateX(2px)}
+/* Badge: memasang/menyalakan berdenyut halus; berjalan/online bertitik
+   hidup kecil. Bukan seluruh kartu yang berkedip. */
+.badge.installing,.badge.starting,.badge.stopping{animation:badgePulse 1.4s ease-in-out infinite}
+@keyframes badgePulse{0%,100%{opacity:1}50%{opacity:.6}}
+.badge.running::before,.badge.online::before{
+  content:'';display:inline-block;width:7px;height:7px;border-radius:50%;
+  background:#16130e;margin-right:5px;vertical-align:1px;
+  animation:badgeDotPulse 2.2s ease-in-out infinite;
+}
+@keyframes badgeDotPulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+/* Hover hanya untuk perangkat yang benar-benar bisa hover (tetikus):
+   tombol terangkat 1px, item navigasi/baris berkas berganti latar.
+   Di HP tidak ada efek hover yang menempel sesudah ketukan. */
+@media (hover:hover) and (pointer:fine){
+  .btn:hover:not(:disabled){transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--shadow-color)}
+  .btn:active:not(:disabled){transform:translate(2px,2px);box-shadow:var(--sh-press)}
+  .term-keys .tkey:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--shadow-color)}
+  .term-keys .tkey:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
+  .gal-item:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--shadow-color)}
+  .gal-item:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
+  .fnav:hover:not(.active){background:rgba(255,201,0,.35)}
+  .sheet-item:hover:not(.active){background:rgba(255,201,0,.3)}
+  .drawer-item:hover:not(.active){background:rgba(255,201,0,.3)}
+  .filerow:hover{background:rgba(255,201,0,.14)}
+}
+
+/* --- Panduan per fitur (v0.26.0, posisi v0.26.1, ikon ? saja v0.26.3) ---
+   SATU aturan posisi: tombol Panduan selalu pojok kanan atas kepala
+   kartu/subbagian (Log: ujung kanan toolbar tab, v0.26.7), tidak pernah
+   turun baris — judul panjang yang membungkus, tombol tetap di kanan.
+   Tombol ikon ? saja (kotak 44x44, target sentuh penuh, tanpa teks);
+   nama topik di aria-label + title. Bobot sekunder, bayangan kecil. */
+.card h3:has(> .guide-btn),.card h4:has(> .guide-btn){display:flex;align-items:flex-start;gap:var(--sp-2);flex-wrap:nowrap;overflow-wrap:anywhere;min-width:0}
+.btn.small.guide-btn{margin-left:auto;flex:0 0 auto;width:44px;height:44px;min-height:44px;padding:0;box-shadow:var(--sh-sm)}
+.guide-btn .ic{width:20px;height:20px}
+.catalog-head{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:nowrap}
+.guide-dialog{border:2px solid var(--ink);background:var(--card);color:var(--ink);box-shadow:var(--sh-lg);padding:var(--sp-4);width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 48px);overflow:auto}
+.guide-dialog::backdrop{background:rgba(10,8,5,.55)}
+.guide-dialog[open]{animation:panelIn var(--dur-base) var(--ease-spring) both}
+.guide-head{display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3)}
+.guide-head h3{margin:0;flex:1 1 auto;min-width:0}
+.guide-body h4{margin:var(--sp-4) 0 var(--sp-2)}
+.guide-body ul,.guide-body ol{margin:0 0 var(--sp-3);padding-left:var(--sp-6)}
+.guide-body li{margin-bottom:var(--sp-1)}
+.guide-foot{margin-top:var(--sp-4);margin-bottom:0}
+
+/* v0.26.6: teks dari pengguna tidak meluber di 360px. */
+.card h3,.card h4,#filePreviewName,#shareTarget,.warnbox code{overflow-wrap:anywhere}
+
+/* Konsol query SQL (v0.29.0): tabel hasil dapat digeser menyamping. */
+.query-result-wrap{overflow-x:auto;margin-top:var(--sp-2)}
+.query-result{border-collapse:collapse;min-width:100%;font-size:var(--fs-small)}
+.query-result th,.query-result td{border:2px solid var(--ink);padding:var(--sp-1) var(--sp-2);text-align:left;vertical-align:top;max-width:320px;overflow-wrap:anywhere}
+.query-result th{background:var(--yellow);color:#16130e}
+.query-null{opacity:.6;font-style:italic}
+
+/* Pengguna terbatas + kode QR link berbagi (v0.30.0) */
+.qr-box{display:flex;flex-direction:column;align-items:center;gap:var(--sp-2);margin:var(--sp-3) 0}
+.qr-box svg{width:min(248px,72vw);height:auto;background:#fff;border:2px solid var(--ink);box-shadow:var(--sh-md)}
+.qr-box .muted{text-align:center;word-break:break-all}
+.user-row{border:2px solid var(--ink);box-shadow:var(--sh-sm);padding:var(--sp-3);margin:var(--sp-3) 0;background:var(--card)}
+.user-row h4{margin:0 0 var(--sp-2)}
+.user-perms{display:grid;grid-template-columns:1fr;gap:2px;margin:var(--sp-2) 0}
+@media (min-width:560px){.user-perms{grid-template-columns:1fr 1fr}}
+
+/* Speed test + plugin (v0.31.0) */
+.plugin-row{border:2px solid var(--ink);box-shadow:var(--sh-sm);padding:var(--sp-3);margin:var(--sp-3) 0;background:var(--card)}
+.plugin-row h4{margin:0 0 var(--sp-2);overflow-wrap:anywhere}
+.plugin-card-item{border:2px dashed var(--dashed);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2)}
+.plugin-card-item h4{margin:0 0 var(--sp-1)}
+.plugin-log{white-space:pre-wrap;word-break:break-word}
