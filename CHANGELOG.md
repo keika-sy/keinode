@@ -6,6 +6,10 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.38.1
+
+- **Caption galeri di Berkas dihapus**: teks keterangan di bawah segmented Daftar/Galeri ("Galeri menampilkan foto, video… Kosong? Jalankan termux-setup-storage…") dihilangkan atas permintaan pemilik karena membuat tampilan kurang rapih. Informasi prasyarat `termux-setup-storage` tetap tersedia di panduan topik galeri dan bagian Bantuan.
+
 ## v0.38.0
 
 Perbaikan audit tamu langsung (akun terbatas ditinjau lewat tunnel di browser; temuan Tinggi + Sedang 1-8 diperbaiki, temuan Rendah 9-12 sengaja tidak disentuh):

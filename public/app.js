@@ -128,7 +128,6 @@ function applyPermissionUi() {
   hide('shareCard', !isOwner());
   hide('viewGalleryBtn', !isOwner());
   hide('filesViewRow', !isOwner());
-  hide('filesGalleryNote', !isOwner());
   hide('gitFetchBtn', !isOwner());
   hide('gitPullBtn', !isOwner());
   hide('mkdirBtn', !hasPerm('filesWrite'));

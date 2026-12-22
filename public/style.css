@@ -1078,7 +1078,6 @@ body{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
 .files-viewrow{display:flex;align-items:center;gap:var(--sp-2)}
 .files-viewrow .segmented .btn{min-width:104px;justify-content:center}
 .files-viewrow .guide-btn{margin-left:auto}
-.files-gallery-note{margin:0}
 [data-theme="glass"] .segmented{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.18);box-shadow:none}
 [data-theme="glass"] .segmented .btn+.btn{border-left-color:rgba(255,255,255,.18)}
 /* Galeri video: thumbnail frame pertama + tanda putar + label ukuran. */
