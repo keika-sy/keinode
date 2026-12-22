@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.36.3';
+  var VERSION = '0.37.0';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -127,8 +127,9 @@
     return { pluginsDir: 'data/plugins', permissions: ['card', 'menu', 'route', 'log', 'notify'], plugins: demoPlugins };
   }
   var pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'stopped', mode: 'tcp', localPort: null, address: null, url: null, startedAt: null, expiresAt: null, ttlMinutes: 60, panelPort: 8080, sshPort: 8022, logs: [] };
-  var wallpaperState = { has: false };
+  var wallpaperState = { has: false, loginVisible: false };
   var changelog = [
+    { version: '0.37.0', title: 'Halaman masuk naik kelas', notes: ['Halaman masuk berlogo besar, nama perangkat, jam + sapaan, dan status server ringkas di semua tema; wallpaper sendiri tampil sebelum login hanya bila pemilik mengizinkannya (bawaan mati). Nama pengguna diingat di perangkat, tombol mata + peringatan Caps Lock, animasi masuk dan goyang saat gagal. Di demo status publik + opt-in wallpaper disimulasikan.'] },
     { version: '0.36.3', title: 'Terminal tembus + widget Kaca', notes: ['Layar Terminal ikut tembus pandang di Tema Kaca mengikuti slider Opasitas kartu (berlantai 25%), tema Klasik tetap pekat. Dashboard Kaca bertambah gauge Penyimpanan + Baterai dan widget Jaringan, Uptime, Suhu baterai, Beban CPU.'] },
     { version: '0.36.2', title: 'Blur kartu Tema Kaca', notes: ['Slider Kekuatan blur kartu 0-30px: 0px membuat wallpaper tajam menembus kartu pada opasitas kecil; toggle lama kini berlabel Blur wallpaper.'] },
     { version: '0.36.1', title: 'Transparansi Tema Kaca', notes: ['Slider Opasitas kartu Tema Kaca kini 5-95% (sebelumnya 35-95%) dengan bawaan 55% untuk pengguna baru, dan dock, dialog, input, serta permukaan terminal/editor ikut berubah transparansinya secara langsung saat slider digeser.'] },
@@ -186,6 +187,11 @@
         permissions: { dashboard: true, filesRead: true, filesWrite: true, serversView: true, serversControl: true } };
     },
     '/api/status': status,
+    '/api/public/status': function () {
+      return { running: true, hostname: 'keinode', uptimeSeconds: 277200,
+        battery: { percent: 78, charging: false },
+        loginWallpaper: !!(wallpaperState.has && wallpaperState.loginVisible) };
+    },
     '/api/history': history,
     '/api/notes': function () { return notes; },
     '/api/processes': function () { return processes; },
@@ -569,7 +575,11 @@
         logs: ['[demo] ssh Pinggy tersambung (simulasi)'] };
       return Object.assign({ ok: true }, pinggyState);
     }
-    if (path === '/api/wallpaper' && method === 'DELETE') { wallpaperState = { has: false }; return { has: false, removed: true }; }
+    if (path === '/api/wallpaper/login-visibility') {
+      wallpaperState.loginVisible = !!(body && body.enabled);
+      return wallpaperState;
+    }
+    if (path === '/api/wallpaper' && method === 'DELETE') { wallpaperState = { has: false, loginVisible: wallpaperState.loginVisible, removed: true }; return wallpaperState; }
     if (path === '/api/pinggy/stop') {
       pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'stopped', mode: pinggyState.mode, localPort: null, address: null, url: null, startedAt: null, expiresAt: null, ttlMinutes: 60, panelPort: 8080, sshPort: 8022, logs: pinggyState.logs };
       return pinggyState;
@@ -607,7 +617,7 @@
       if (blob && blob.size > 5 * 1024 * 1024) {
         return Promise.resolve(new Response(JSON.stringify({ error: 'Wallpaper terlalu besar (maksimal 5 MB)' }), { status: 413, headers: { 'Content-Type': 'application/json' } }));
       }
-      wallpaperState = { has: true, ext: 'jpg', size: blob ? blob.size : 0, updatedAt: Date.now() };
+      wallpaperState = { has: true, ext: 'jpg', size: blob ? blob.size : 0, updatedAt: Date.now(), loginVisible: wallpaperState.loginVisible };
       try {
         if (blob) document.documentElement.style.setProperty('--glass-wallpaper-url', "url('" + URL.createObjectURL(blob) + "')");
       } catch (e) { /* abaikan */ }

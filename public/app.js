@@ -141,6 +141,61 @@ function applyPermissionUi() {
   hide('consoleClear', !isOwner());
 }
 let authBusy = false;
+// Halaman masuk (v0.37.0): jam/sapaan, status publik minimal, ingat
+// nama pengguna (localStorage saja — password TIDAK pernah disimpan),
+// tombol mata, peringatan Caps Lock, goyang saat gagal.
+let authPublicAt = 0;
+function updateAuthClock() {
+  const t = $('authTime'); if (!t) return;
+  const now = new Date();
+  t.textContent = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  const g = $('authGreeting'); if (g) g.textContent = greetingForHour(now.getHours());
+  const d = $('authDate');
+  if (d) d.textContent = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+async function loadAuthPublic() {
+  // Sekali per 15 detik cukup: checkAuth bisa terpanggil beruntun
+  // (401 dari polling) dan status publik tidak berubah secepat itu.
+  if (Date.now() - authPublicAt < 15000) return;
+  authPublicAt = Date.now();
+  try {
+    const s = await api('/api/public/status');
+    if (s.hostname) $('authDevice').textContent = s.hostname;
+    const parts = ['Server berjalan'];
+    if (s.uptimeSeconds != null) parts.push('uptime ' + fmtUptime(s.uptimeSeconds));
+    if (s.battery && s.battery.percent != null) {
+      parts.push('baterai ' + Math.round(s.battery.percent) + '%' + (s.battery.charging ? ' (mengisi daya)' : ''));
+    }
+    $('authStatusText').textContent = parts.join(' · ');
+    $('authStatus').classList.remove('off');
+    // Wallpaper sendiri di halaman masuk hanya bila pemilik
+    // mengizinkannya (opt-in Pengaturan > Tema, bawaan mati).
+    if (s.loginWallpaper) {
+      document.documentElement.style.setProperty('--login-wallpaper-url', "url('/api/public/wallpaper')");
+      document.body.classList.add('login-wallpaper');
+    } else {
+      document.body.classList.remove('login-wallpaper');
+    }
+  } catch {
+    $('authStatusText').textContent = 'Server tidak terjangkau';
+    $('authStatus').classList.add('off');
+  }
+}
+function showAuthExtras() {
+  updateAuthClock();
+  loadAuthPublic();
+  // Ingat nama pengguna terakhir di perangkat ini saja.
+  try {
+    const remembered = localStorage.getItem('keinode-username');
+    if (remembered && !$('authUser').value) $('authUser').value = remembered;
+  } catch { /* mode privat dsb */ }
+}
+function shakeAuthCard() {
+  const card = $('authCard'); if (!card) return;
+  card.classList.remove('auth-shake');
+  void card.offsetWidth; // mulai ulang animasi goyang
+  card.classList.add('auth-shake');
+}
 async function checkAuth() {
   let s;
   try {
@@ -157,6 +212,7 @@ async function checkAuth() {
     $('authBtn').textContent = 'Coba Lagi';
     $('authBtn').disabled = false;
     $('authBtn').onclick = () => checkAuth();
+    showAuthExtras();
     return;
   }
   if (!s.authenticated) {
@@ -179,6 +235,8 @@ async function checkAuth() {
         const code = $('authTotp').value.trim();
         if (code) body.totpCode = code;
         const d = await api(s.setup ? '/api/login' : '/api/setup', { method: 'POST', body: JSON.stringify(body) });
+        // Nama pengguna diingat di perangkat ini (bukan password).
+        try { localStorage.setItem('keinode-username', body.username); } catch { /* mode privat dsb */ }
         if (d && d.needTotp) {
           // Password benar, 2FA aktif: tampilkan kolom kode, belum masuk.
           $('authTotpRow').classList.remove('hidden');
@@ -188,11 +246,13 @@ async function checkAuth() {
           return;
         }
         await checkAuth();
-      } catch (e) { $('authError').textContent = e.message; }
+      } catch (e) { $('authError').textContent = e.message; shakeAuthCard(); }
       finally { authBusy = false; $('authBtn').disabled = false; }
     };
+    showAuthExtras();
     return;
   }
+  document.body.classList.remove('login-wallpaper');
   $('authView').classList.add('hidden'); $('appView').classList.remove('hidden');
   $('helpBtn').classList.remove('hidden'); $('menuBtn').classList.remove('hidden');
   currentUsername = s.username || '';
@@ -224,6 +284,24 @@ async function checkAuth() {
     if (e.key === 'Enter') { e.preventDefault(); $('authBtn').click(); }
   });
 });
+// Tombol mata: lihat/sembunyikan password yang sedang diketik.
+if ($('authPassToggle')) $('authPassToggle').onclick = () => {
+  const pass = $('authPass');
+  const show = pass.type === 'password';
+  pass.type = show ? 'text' : 'password';
+  $('authPassToggle').setAttribute('aria-pressed', show ? 'true' : 'false');
+  $('authPassToggle').title = show ? 'Sembunyikan password' : 'Tampilkan password';
+  $('authPassToggle').setAttribute('aria-label', show ? 'Sembunyikan password' : 'Tampilkan password');
+  pass.focus();
+};
+// Peringatan Caps Lock saat mengetik password.
+['keydown', 'keyup'].forEach((type) => {
+  $('authPass').addEventListener(type, (e) => {
+    const caps = !!(e.getModifierState && e.getModifierState('CapsLock'));
+    $('authCaps').classList.toggle('hidden', !caps);
+  });
+});
+$('authPass').addEventListener('blur', () => $('authCaps').classList.add('hidden'));
 // ---------- Tema: Klasik Terang / Klasik Gelap / Kaca (v0.36.0) ----------
 // Tema awal diterapkan script kecil di <head> (localStorage
 // 'keinode-theme'; nilai lama light/dark tetap sah = Klasik).
@@ -256,7 +334,7 @@ glassCfg.dim = Number.isFinite(Number(glassCfg.dim)) && glassCfg.dim !== '' && g
 // cardBlur -> bawaan 18px; 0px = wallpaper tajam menembus kartu.
 glassCfg.cardBlur = Number.isFinite(Number(glassCfg.cardBlur)) && glassCfg.cardBlur !== '' && glassCfg.cardBlur != null
   ? Math.min(30, Math.max(0, Math.round(Number(glassCfg.cardBlur)))) : 18;
-let wallpaperInfo = { has: false };
+let wallpaperInfo = { has: false, loginVisible: false };
 function saveGlassCfg() {
   try { localStorage.setItem('keinode-glass', JSON.stringify(glassCfg)); } catch { /* mode privat */ }
 }
@@ -346,6 +424,7 @@ function syncThemeUi() {
   const cb = $('glassCardBlur'); if (cb) cb.value = glassCfg.cardBlur;
   const cbVal = $('glassCardBlurVal'); if (cbVal) cbVal.textContent = glassCfg.cardBlur + 'px';
   const blur = $('glassBlur'); if (blur) blur.checked = !!glassCfg.blur;
+  const loginWp = $('wallpaperLoginVisible'); if (loginWp) loginWp.checked = !!wallpaperInfo.loginVisible;
   const del = $('wallpaperDelete'); if (del) del.classList.toggle('hidden', !wallpaperInfo.has);
   const state = $('wallpaperState');
   if (state) state.textContent = wallpaperInfo.has
@@ -443,8 +522,7 @@ if ($('wallpaperFile')) $('wallpaperFile').onchange = async (e) => {
 if ($('wallpaperDelete')) $('wallpaperDelete').onclick = async () => {
   if (!confirm('Hapus wallpaper sendiri? Latar kembali ke preset gradasi.')) return;
   try {
-    await api('/api/wallpaper', { method: 'DELETE' });
-    wallpaperInfo = { has: false };
+    wallpaperInfo = await api('/api/wallpaper', { method: 'DELETE' });
     glassCfg.useWallpaper = false;
     saveGlassCfg(); applyGlassVars(); syncThemeUi();
     toast('Wallpaper dihapus', 'success');
@@ -454,6 +532,19 @@ if ($('glassDim')) $('glassDim').oninput = (e) => { glassCfg.dim = Number(e.targ
 if ($('glassCardOpacity')) $('glassCardOpacity').oninput = (e) => { glassCfg.cardOpacity = Number(e.target.value); saveGlassCfg(); applyGlassVars(); syncThemeUi(); };
 if ($('glassCardBlur')) $('glassCardBlur').oninput = (e) => { glassCfg.cardBlur = Number(e.target.value); saveGlassCfg(); applyGlassVars(); syncThemeUi(); };
 if ($('glassBlur')) $('glassBlur').onchange = (e) => { glassCfg.blur = !!e.target.checked; saveGlassCfg(); applyGlassVars(); syncThemeUi(); };
+// Opt-in wallpaper halaman masuk (v0.37.0): pilihan pemilik di server,
+// bukan per perangkat — berlaku untuk siapa pun yang membuka panel.
+if ($('wallpaperLoginVisible')) $('wallpaperLoginVisible').onchange = async (e) => {
+  const enabled = !!e.target.checked;
+  try {
+    wallpaperInfo = await api('/api/wallpaper/login-visibility', { method: 'POST', body: JSON.stringify({ enabled }) });
+    syncThemeUi();
+    toast(enabled ? 'Wallpaper tampil di halaman masuk' : 'Wallpaper disembunyikan dari halaman masuk', 'success');
+  } catch (err) {
+    e.target.checked = !!wallpaperInfo.loginVisible;
+    toast(err.message, 'error');
+  }
+};
 // Jam + sapaan Dashboard Kaca (hanya tampil di tema Kaca via CSS).
 function greetingForHour(h) {
   if (h >= 4 && h < 11) return 'Selamat pagi';
@@ -462,6 +553,7 @@ function greetingForHour(h) {
   return 'Selamat malam';
 }
 function updateGlassClock() {
+  updateAuthClock();
   const t = $('glassTime'); if (!t) return;
   const now = new Date();
   t.textContent = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
@@ -662,7 +754,12 @@ const GUIDE_TOPICS = {
       'Jalan pintasnya tombol tema di kanan atas panel: tiap ketukan berputar Terang ke Gelap ke Kaca.',
       'Pilihan tersimpan di perangkat yang membuka panel, jadi HP dan laptop bisa memakai tema berbeda.',
     ]],
-    ['Wallpaper dan preset latar', 'p', 'Tema Kaca punya enam preset gradasi (Pegunungan, Tengah Malam, Aurora, Senja, Hutan, Grafit) dan bisa memakai gambar sendiri: ketuk Unggah Wallpaper, pilih JPEG/PNG/WebP, gambar diperkecil di perangkat ini ke sisi terpanjang maksimal 1600px lalu disimpan di HP server (maksimal 5 MB). Wallpaper hanya tampil pada Tema Kaca dan hanya dapat diakses sesudah masuk sebagai pemilik. Hapus Wallpaper mengembalikannya ke preset.'],
+    ['Wallpaper dan preset latar', 'p', 'Tema Kaca punya enam preset gradasi (Pegunungan, Tengah Malam, Aurora, Senja, Hutan, Grafit) dan bisa memakai gambar sendiri: ketuk Unggah Wallpaper, pilih JPEG/PNG/WebP, gambar diperkecil di perangkat ini ke sisi terpanjang maksimal 1600px lalu disimpan di HP server (maksimal 5 MB). Wallpaper hanya tampil pada Tema Kaca dan hanya dapat diakses sesudah masuk sebagai pemilik — kecuali kamu menyalakan Tampilkan wallpaper di halaman masuk di kartu Tema (bawaan mati). Hapus Wallpaper mengembalikannya ke preset.'],
+    ['Halaman masuk ikut berdandan', 'ul', [
+      'Di semua tema, halaman masuk menampilkan logo besar, nama perangkat, jam dan sapaan menurut waktu perangkat ini, serta status ringkas server (berjalan, uptime, baterai) — tanpa IP, nama WiFi, atau data akun.',
+      'Tampilkan wallpaper di halaman masuk membuat wallpaper sendiri (Tema Kaca) terlihat sebelum login. Nyalakan hanya bila kamu tidak keberatan siapa pun yang membuka panel melihat gambarnya.',
+      'Nama pengguna terakhir diingat di perangkat ini; password tidak pernah disimpan. Tombol mata di samping kolom password memperlihatkan yang sedang diketik, dan peringatan muncul bila Caps Lock menyala.',
+    ]],
     ['Teks susah dibaca di atas wallpaper?', 'ul', [
       'Naikkan Kegelapan latar supaya gambar lebih redup di belakang kartu.',
       'Opasitas kartu mengatur transparansi kartu, dock, dan dialog sekaligus: 5% paling tembus pandang, 95% paling pekat. Naikkan bila teks susah dibaca.',

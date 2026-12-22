@@ -6,6 +6,17 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.37.0
+
+Halaman masuk naik kelas (permintaan pemilik, enam-enamnya):
+
+- **Hero halaman masuk di semua tema**: logo besar, nama perangkat (hostname), jam besar + sapaan + tanggal menurut waktu perangkat, dan pill status publik ringkas (titik hijau Server berjalan · uptime · baterai persen/mengisi daya), rata tengah di atas kartu masuk. Klasik tetap neobrutalism, Kaca tetap kaca transparan.
+- **Status publik minimal** `GET /api/public/status` (tanpa login, rate-limit 60/menit per klien): hanya `running`, `hostname`, `uptimeSeconds`, `battery {percent, charging}`, dan bendera `loginWallpaper` — tanpa IP, SSID, proses, atau data akun. Baterai dari cache/single-flight `lib/status.js` yang sama.
+- **Wallpaper di halaman masuk, opt-in pemilik** (bawaan mati): centang *Tampilkan wallpaper di halaman masuk* di kartu Tema tersimpan server-side (`loginWallpaper` di `config/settings.json`, boolean ketat) dan berlaku seketika; `GET /api/public/wallpaper` menyajikan gambar hanya bila opt-in menyala, selain itu 404 generik. Rute ubahnya khusus pemilik (default-deny). Lapisan CSS `body.login-wallpaper` terpisah dari wallpaper sesudah masuk dan dilepas saat sesi aktif.
+- **Ingat nama pengguna** di localStorage perangkat ini (`keinode-username`, password tidak pernah disimpan), **tombol mata** 44px Font Awesome untuk melihat password yang diketik (`aria-pressed`), **peringatan Caps Lock** lewat `getModifierState`, **animasi masuk** hero+ kartu (transform/opacity, `prefers-reduced-motion` mematikan), dan **goyang kecil** kartu saat masuk gagal. Langkah TOTP tidak berubah.
+- Panduan topik `tema` + Bantuan menjelaskan halaman masuk dan opt-in wallpaper; demo mock meniru status publik + opt-in.
+- Smoke test: 722 pemeriksaan (718 sebelumnya + v0.37.0: status publik minimal tanpa IP/SSID/proses; opt-in wallpaper bawaan mati 404 → dinyalakan pemilik 200 → dimatikan 404; penanda UI jam/sapaan/logo/status/mata/Caps Lock/ingat pengguna/animasi/goyang; panduan/Bantuan/demo/versi; penjaga versi dinaikkan ke 0.37.0).
+
 ## v0.36.3
 
 Terminal tembus pandang + widget Dashboard Kaca (permintaan pemilik):

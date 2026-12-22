@@ -829,6 +829,37 @@ body.editor-fullscreen-open{overflow:hidden}
    bayangan lembut (tanpa bayangan keras offset, tanpa border tinta
    2px), aksen langit. Semua aturan berawalan [data-theme="glass"]
    supaya tema klasik tidak tersentuh. */
+/* --- v0.37.0: halaman masuk --- logo besar + nama perangkat +
+   jam/sapaan + status publik di atas kartu, rata tengah, di semua
+   tema (Klasik neobrutalism, Kaca kaca transparan di atas latar).
+   Animasi hanya transform/opacity; reduced-motion mematikannya
+   lewat aturan global di atas. */
+.auth-wrap{max-width:440px;margin:0 auto;padding-top:var(--sp-2)}
+.auth-hero{text-align:center;margin-bottom:var(--sp-4);animation:authIn var(--dur-slow) var(--ease-out) backwards}
+.auth-logo{display:flex;justify-content:center;line-height:1}
+.auth-logo img{height:56px;width:auto;display:block}
+.auth-logo .logo-dark{display:none}
+[data-theme="dark"] .auth-logo .logo-light,[data-theme="glass"] .auth-logo .logo-light{display:none}
+[data-theme="dark"] .auth-logo .logo-dark,[data-theme="glass"] .auth-logo .logo-dark{display:block}
+.auth-device{margin:var(--sp-2) 0 0;font-family:'Archivo',system-ui,sans-serif;font-weight:800;font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:var(--faded);overflow-wrap:anywhere}
+.auth-greeting{margin:var(--sp-4) 0 0;font-size:var(--fs-md);font-weight:700;color:var(--faded)}
+.auth-time{margin:0;font-family:'Archivo',system-ui,sans-serif;font-weight:800;font-size:64px;line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.auth-date{margin:0;color:var(--faded);font-size:var(--fs-sm)}
+.auth-status{display:inline-flex;align-items:center;gap:var(--sp-2);margin:var(--sp-3) 0 0;padding:6px 12px;border:2px solid var(--ink);background:var(--card);box-shadow:var(--sh-sm);font-size:var(--fs-sm);font-weight:700;max-width:100%;overflow-wrap:anywhere}
+.auth-dot{flex:0 0 auto;width:9px;height:9px;border-radius:50%;background:var(--green);border:2px solid var(--ink);animation:dotPulse 2.2s ease-in-out infinite}
+.auth-status.off .auth-dot{background:var(--red);animation:none}
+.auth-card{animation:authIn var(--dur-slow) var(--ease-spring) 60ms backwards}
+.auth-card h1{font-size:24px}
+.auth-card #authBtn{width:100%;min-height:48px;margin-top:var(--sp-3)}
+.auth-pass-wrap{display:flex;gap:var(--sp-2);align-items:stretch;margin-top:var(--sp-1)}
+.auth-pass-wrap input{flex:1 1 auto;min-width:0;margin-top:0}
+.auth-eye{flex:0 0 auto;width:44px;height:44px;min-width:44px;min-height:44px;padding:0}
+.auth-eye[aria-pressed="true"]{background:var(--active);color:#16130e}
+.auth-caps{margin:var(--sp-2) 0 0;color:var(--error);font-size:var(--fs-sm);font-weight:700}
+.auth-shake{animation:authShake 420ms var(--ease-in-out)}
+@keyframes authIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes authShake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+@media (max-width:480px){.auth-time{font-size:52px}.auth-logo img{height:46px}}
 .theme-choices{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-2);margin:var(--sp-3) 0}
 .theme-choice{min-height:48px}
 .theme-choice.active{background:var(--active);color:#16130e}
@@ -871,6 +902,12 @@ body.editor-fullscreen-open{overflow:hidden}
 }
 [data-theme="glass"] body.glass-wallpaper::before{
   background-image:linear-gradient(rgba(10,13,18,var(--glass-dim,.45)),rgba(10,13,18,var(--glass-dim,.45))),var(--glass-wallpaper-url);
+}
+/* Wallpaper halaman masuk (v0.37.0, opt-in pemilik): lapisan terpisah
+   dari wallpaper sesudah masuk supaya applyGlassVars tidak menimpanya
+   sebelum login; dilepas begitu sesi aktif. */
+[data-theme="glass"] body.login-wallpaper::before{
+  background-image:linear-gradient(rgba(10,13,18,var(--glass-dim,.45)),rgba(10,13,18,var(--glass-dim,.45))),var(--login-wallpaper-url);
 }
 [data-theme="glass"] body.glass-blur::before{filter:blur(10px) saturate(1.15)}
 [data-theme="glass"] .logo .logo-light{display:none}
@@ -941,6 +978,9 @@ body.editor-fullscreen-open{overflow:hidden}
 [data-theme="glass"] .qr-box svg{border:1px solid rgba(255,255,255,.2);border-radius:14px;box-shadow:none}
 [data-theme="glass"] .help-body{border-top:1px solid rgba(255,255,255,.1)}
 [data-theme="glass"] .theme-choice.active{background:#7cc4ff;color:#0a141f}
+[data-theme="glass"] .auth-status{background:rgba(20,24,31,var(--glass-nav-alpha,.65));border:1px solid rgba(255,255,255,.16);border-radius:999px;box-shadow:var(--sh-sm),inset 0 1px 0 rgba(255,255,255,.1);-webkit-backdrop-filter:blur(var(--glass-card-blur,18px)) saturate(var(--glass-card-saturate,1.5));backdrop-filter:blur(var(--glass-card-blur,18px)) saturate(var(--glass-card-saturate,1.5))}
+[data-theme="glass"] .auth-dot{border:0}
+[data-theme="glass"] .auth-eye[aria-pressed="true"]{background:#7cc4ff;color:#0a141f}
 [data-theme="glass"] .wallpaper-preset{border:1px solid rgba(255,255,255,.22);border-radius:14px;box-shadow:none}
 [data-theme="glass"] #themeToggle .ic-sun,[data-theme="glass"] #themeToggle .ic-moon{display:none}
 #themeToggle .ic-glass{display:none}

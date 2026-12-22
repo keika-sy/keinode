@@ -18,11 +18,12 @@ if (!(keinodeNodeMajor >= 13)) {
 }
 const http = require('http');
 const net = require('net');
+const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const { rmrfAsync, tempPathFor , resolveBinary } = require('./lib/compat');
 const { createAuth } = require('./lib/auth');
-const { getStatus } = require('./lib/status');
+const { getStatus, getBattery } = require('./lib/status');
 const { createFiles } = require('./lib/files');
 const { createProcesses } = require('./lib/processes');
 const { attachTerminal } = require('./lib/terminal');
@@ -718,6 +719,20 @@ function v1RegisterFailure(key) {
     for (const [k, v] of v1Failures) if (now - v.firstAt > V1_FAIL_WINDOW_MS) v1Failures.delete(k);
   }
 }
+// Rate-limit status publik halaman masuk (v0.37.0): 60 permintaan
+// per menit per klien — halaman masuk hanya mengambilnya sekali,
+// jadi batas ini tidak pernah terasa pemakai sah.
+const publicStatusHits = new Map(); // kunci klien -> { count, firstAt }
+function publicStatusAllowed(key) {
+  const now = Date.now();
+  let rec = publicStatusHits.get(key);
+  if (!rec || now - rec.firstAt > 60 * 1000) { rec = { count: 0, firstAt: now }; publicStatusHits.set(key, rec); }
+  rec.count++;
+  if (publicStatusHits.size > 1000) {
+    for (const [k, v] of publicStatusHits) if (now - v.firstAt > 60 * 1000) publicStatusHits.delete(k);
+  }
+  return rec.count <= 60;
+}
 // Bentuk proses untuk API v1: tanpa perintah, cwd, dan env — token read
 // tidak perlu tahu cara server dijalankan.
 function v1Process(d) {
@@ -825,6 +840,39 @@ const server = http.createServer(async (req, res) => {
         role: user ? user.role : null,
         permissions: user ? user.permissions : null,
       });
+    }
+    // --- Status publik halaman masuk (v0.37.0, TANPA login) ---
+    // Sengaja sangat minimal: server berjalan, hostname, uptime
+    // perangkat, baterai (persen + mengisi atau tidak), dan apakah
+    // pemilik mengizinkan wallpaper tampil di halaman masuk.
+    // TIDAK ada IP, SSID, proses, atau data akun. Baterai sudah
+    // di-cache 30 detik + single-flight di lib/status.js; rate-limit
+    // per IP di sini menjaga endpoint publik ini tidak dipukul bebas.
+    if (p === '/api/public/status' && req.method === 'GET') {
+      if (!publicStatusAllowed(clientKey(req))) {
+        return sendJson(res, 429, { error: 'Terlalu banyak permintaan — coba lagi nanti' });
+      }
+      const batt = await getBattery().catch(() => null);
+      return sendJson(res, 200, {
+        running: true,
+        hostname: os.hostname(),
+        uptimeSeconds: Math.floor(os.uptime()),
+        battery: batt && batt.available && batt.percentage != null
+          ? { percent: batt.percentage, charging: batt.status === 'CHARGING' || batt.status === 'FULL' }
+          : null,
+        loginWallpaper: settings.get().loginWallpaper === true && wallpaper.info().has === true,
+      }, { 'Cache-Control': 'no-store' });
+    }
+    // Wallpaper halaman masuk (v0.37.0): gambar HANYA disajikan tanpa
+    // login bila pemilik menyalakan opt-in-nya di Pengaturan > Tema
+    // (bawaan mati). Mati/belum ada gambar = 404 generik yang sama,
+    // tidak membocorkan apakah wallpaper tersimpan.
+    if (p === '/api/public/wallpaper' && req.method === 'GET') {
+      if (settings.get().loginWallpaper !== true) return sendJson(res, 404, { error: 'Tidak tersedia' });
+      const w = wallpaper.read();
+      if (!w) return sendJson(res, 404, { error: 'Tidak tersedia' });
+      res.writeHead(200, { 'Content-Type': w.mime, 'Content-Length': w.buf.length, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(w.buf);
     }
     if (p === '/api/setup' && req.method === 'POST') {
       const b = await readJson(req);
@@ -1483,7 +1531,18 @@ const server = http.createServer(async (req, res) => {
       // default-deny lib/permissions.js. Gambar tinggal di data/
       // (tertutup dari Berkas); unggah mentah dengan mime + magic
       // bytes + plafon 5 MB divalidasi di lib/wallpaper.js.
-      if (p === '/api/wallpaper' && req.method === 'GET') return sendJson(res, 200, wallpaper.info());
+      if (p === '/api/wallpaper' && req.method === 'GET') {
+        return sendJson(res, 200, { ...wallpaper.info(), loginVisible: settings.get().loginWallpaper === true });
+      }
+      // Opt-in wallpaper di halaman masuk (v0.37.0, khusus pemilik
+      // lewat default-deny): tersimpan di config/settings.json,
+      // berlaku seketika untuk /api/public/wallpaper.
+      if (p === '/api/wallpaper/login-visibility' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { settings.setLoginWallpaper(b.enabled); }
+        catch (e) { return sendJson(res, 400, { error: e.message }); }
+        return sendJson(res, 200, { ...wallpaper.info(), loginVisible: settings.get().loginWallpaper === true });
+      }
       if (p === '/api/wallpaper/image' && req.method === 'GET') {
         const w = wallpaper.read();
         if (!w) return sendJson(res, 404, { error: 'Wallpaper belum dipasang' });
@@ -1492,10 +1551,12 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/wallpaper' && req.method === 'POST') {
         const buf = await readBody(req, MAX_WALLPAPER_BYTES);
-        try { return sendJson(res, 200, wallpaper.save(buf, req.headers['content-type'])); }
+        try { return sendJson(res, 200, { ...wallpaper.save(buf, req.headers['content-type']), loginVisible: settings.get().loginWallpaper === true }); }
         catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
       }
-      if (p === '/api/wallpaper' && req.method === 'DELETE') return sendJson(res, 200, wallpaper.remove());
+      if (p === '/api/wallpaper' && req.method === 'DELETE') {
+        return sendJson(res, 200, { ...wallpaper.remove(), loginVisible: settings.get().loginWallpaper === true });
+      }
       if (p === '/api/tunnel/token' && req.method === 'POST') {
         const b = await readJson(req);
         try { return sendJson(res, 200, tunnel.setConnectorToken(b.connectorToken)); }
