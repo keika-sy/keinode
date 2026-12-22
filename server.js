@@ -28,6 +28,7 @@ const { createProcesses } = require('./lib/processes');
 const { attachTerminal } = require('./lib/terminal');
 const { createTunnel } = require('./lib/tunnel');
 const { createPinggy } = require('./lib/pinggy');
+const { createWallpaper, MAX_WALLPAPER_BYTES } = require('./lib/wallpaper');
 const { createCfRoutes } = require('./lib/cfroutes');
 const { createProxy } = require('./lib/proxy');
 const { createApps } = require('./lib/apps');
@@ -201,6 +202,7 @@ webdavRef = webdav;
 const installer = createInstaller({ dataDir: DATA_DIR, catalogFile: path.join(__dirname, 'apps', 'catalog.json'), processes, filesRoot: files.root, getLogMaxBytes });
 const apps = createApps(path.join(__dirname, 'apps', 'catalog.json'), processes, installer);
 const notes = createNotes(DATA_DIR);
+const wallpaper = createWallpaper(DATA_DIR);
 const gallery = createGallery(files.root, { isSecretPath: files.isSecretPath });
 const scheduler = createScheduler(DATA_DIR, processes);
 const history = createHistory(DATA_DIR, async () => {
@@ -1476,6 +1478,24 @@ const server = http.createServer(async (req, res) => {
         catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
       }
       if (p === '/api/pinggy/stop' && req.method === 'POST') return sendJson(res, 200, pinggy.stop());
+
+      // Wallpaper Tema Kaca (v0.36.0) — khusus pemilik lewat
+      // default-deny lib/permissions.js. Gambar tinggal di data/
+      // (tertutup dari Berkas); unggah mentah dengan mime + magic
+      // bytes + plafon 5 MB divalidasi di lib/wallpaper.js.
+      if (p === '/api/wallpaper' && req.method === 'GET') return sendJson(res, 200, wallpaper.info());
+      if (p === '/api/wallpaper/image' && req.method === 'GET') {
+        const w = wallpaper.read();
+        if (!w) return sendJson(res, 404, { error: 'Wallpaper belum dipasang' });
+        res.writeHead(200, { 'Content-Type': w.mime, 'Content-Length': w.buf.length, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(w.buf);
+      }
+      if (p === '/api/wallpaper' && req.method === 'POST') {
+        const buf = await readBody(req, MAX_WALLPAPER_BYTES);
+        try { return sendJson(res, 200, wallpaper.save(buf, req.headers['content-type'])); }
+        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+      }
+      if (p === '/api/wallpaper' && req.method === 'DELETE') return sendJson(res, 200, wallpaper.remove());
       if (p === '/api/tunnel/token' && req.method === 'POST') {
         const b = await readJson(req);
         try { return sendJson(res, 200, tunnel.setConnectorToken(b.connectorToken)); }

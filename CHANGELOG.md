@@ -6,6 +6,17 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.36.0
+
+Tema Kaca — tema ketiga di samping Klasik Terang/Gelap:
+
+- **Tema Kaca** (public/style.css, semua aturan `[data-theme="glass"]`): gelap transparan orisinal — kartu charcoal tembus pandang dengan backdrop blur + saturasi, border terang 1px, radius 18px, bayangan lembut (tanpa bayangan keras/border tinta neobrutalism), aksen langit `#7cc4ff`, label kartu kapital kecil, dock kaca melayang. Terminal, editor, dialog Panduan, sheet, drawer, toast, tabel, input, dan badge ikut terbaca; `prefers-reduced-motion` tetap dihormati. Tema Klasik tidak diubah.
+- **Pilihan tema**: kartu Tema di Pengaturan (Klasik Terang / Klasik Gelap / Kaca) + tombol header berputar Terang → Gelap → Kaca. Tersimpan per perangkat di localStorage `keinode-theme`; nilai lama `light`/`dark` tetap sah (migrasi), belum pernah memilih tetap mengikuti tema sistem.
+- **Wallpaper**: enam preset gradasi orisinal (Pegunungan, Tengah Malam, Aurora, Senja, Hutan, Grafit) + unggah gambar sendiri JPEG/PNG/WebP — diperkecil di perangkat ke sisi terpanjang maksimal 1600px, disimpan server di `data/wallpaper.*` (lib/wallpaper.js, maksimal 5 MB, mime + magic bytes divalidasi, atomik, mode 0600), disajikan terautentikasi khusus pemilik, dapat dihapus. Folder `data/` tetap tertutup dari Berkas. Slider kegelapan latar, opasitas kartu, dan toggle blur tersimpan di `keinode-glass` dan hanya berlaku pada Tema Kaca.
+- **Dashboard Kaca**: jam besar, sapaan menurut waktu lokal (Selamat pagi/siang/sore/malam), tanggal, dan gauge lingkaran SVG CPU + RAM dari data status yang sama. Semua kartu info lama tetap ada; hero hanya tampil pada Tema Kaca.
+- Panduan topik baru `tema` (43 topik) + Bantuan Pengaturan; demo mock endpoint wallpaper (di memori browser).
+- Smoke test: 711 pemeriksaan (703 sebelumnya + v0.36.0: tiga pilihan tema + migrasi, enam preset + unggah 1600px + slider, jam/sapaan/gauge, Klasik utuh, wallpaper 401/mime-magic 400/413, unggah+disajikan terautentikasi, hapus bersih, panduan/demo/versi; penjaga versi dinaikkan ke 0.36.0).
+
 ## v0.35.2
 
 Perbaikan alamat HTTP Tunnel Pinggy dari bukti HP pemilik:

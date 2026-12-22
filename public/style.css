@@ -820,3 +820,148 @@ body.editor-fullscreen-open{overflow:hidden}
 .plugin-card-item{border:2px dashed var(--dashed);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2)}
 .plugin-card-item h4{margin:0 0 var(--sp-1)}
 .plugin-log{white-space:pre-wrap;word-break:break-word}
+
+/* --- v0.36.0: Tema Kaca ---
+   Tema ketiga di samping Klasik Terang/Gelap (neobrutalism, tidak
+   diubah). Kaca = gelap transparan orisinal KeiNode: latar gradasi
+   preset atau wallpaper pemilik, kartu charcoal tembus pandang
+   dengan backdrop blur + saturasi, border terang 1px, radius besar,
+   bayangan lembut (tanpa bayangan keras offset, tanpa border tinta
+   2px), aksen langit. Semua aturan berawalan [data-theme="glass"]
+   supaya tema klasik tidak tersentuh. */
+.theme-choices{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-2);margin:var(--sp-3) 0}
+.theme-choice{min-height:48px}
+.theme-choice.active{background:var(--active);color:#16130e}
+.wallpaper-presets{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-2);margin:var(--sp-2) 0 var(--sp-3)}
+.wallpaper-preset{min-height:56px;border:2px solid var(--ink);box-shadow:var(--sh-sm);cursor:pointer;padding:var(--sp-2);display:flex;align-items:flex-end;justify-content:flex-start;font-family:inherit}
+.wallpaper-preset span{background:rgba(10,12,16,.72);color:#f2f5f9;font-size:var(--fs-xs);font-weight:700;padding:2px 8px;border-radius:999px}
+.wallpaper-preset.active{outline:3px solid var(--focus);outline-offset:2px}
+#themeCard input[type="range"]{width:100%;min-height:44px;accent-color:var(--focus)}
+/* Hero jam/gauge hanya hidup di Tema Kaca. */
+.glass-hero{display:none}
+[data-theme="glass"]{
+  color-scheme:dark;
+  --bg:#0f1115; --ink:#edf1f6; --card:rgba(24,28,36,var(--glass-card-alpha,.72));
+  --yellow:#7cc4ff; --pink:#7cc4ff; --blue:#7cc4ff;
+  --input-bg:rgba(13,16,21,.72); --dashed:rgba(255,255,255,.18); --badge-idle:rgba(255,255,255,.14);
+  --error:#ff9aa5; --danger:#f0564f; --danger-ink:#fff;
+  --info:#7cc4ff; --active:#7cc4ff; --positive:#7cc4ff;
+  --nav-bg:rgba(20,24,31,.66);
+  --faded:rgba(226,233,242,.72);
+  --shadow-color:transparent;
+  --focus:#8fd0ff;
+  --amber:#f5b84c; --red:#f0564f; --green:#4ade80;
+  --radius:18px;
+  --sh-sm:0 6px 18px rgba(0,0,0,.28);
+  --sh-md:0 10px 28px rgba(0,0,0,.32);
+  --sh-lg:0 16px 40px rgba(0,0,0,.36);
+  --sh-press:0 3px 10px rgba(0,0,0,.3);
+  --tok-comment:#9aa7b8; --tok-string:#8fe3ae; --tok-keyword:#c4b5fd;
+  --tok-number:#fbbf24; --tok-tag:#7cc4ff; --tok-attr:#fcd34d;
+  --tok-prop:#7cc4ff; --tok-selector:#c4b5fd; --tok-key:#7cc4ff;
+  --tok-heading:#c4b5fd; --tok-code:#8fe3ae; --tok-variable:#fcd34d;
+  --editor-selection:rgba(124,196,255,.35);
+}
+[data-theme="glass"]{background:#0f1115}
+[data-theme="glass"] body{background:transparent}
+[data-theme="glass"] body::before{
+  content:'';position:fixed;inset:-28px;z-index:-1;pointer-events:none;
+  background-image:linear-gradient(rgba(10,13,18,var(--glass-dim,.45)),rgba(10,13,18,var(--glass-dim,.45))),var(--glass-preset,linear-gradient(168deg,#2b6ea6,#0b2438));
+  background-size:cover;background-position:center;background-repeat:no-repeat;
+}
+[data-theme="glass"] body.glass-wallpaper::before{
+  background-image:linear-gradient(rgba(10,13,18,var(--glass-dim,.45)),rgba(10,13,18,var(--glass-dim,.45))),var(--glass-wallpaper-url);
+}
+[data-theme="glass"] body.glass-blur::before{filter:blur(10px) saturate(1.15)}
+[data-theme="glass"] .logo .logo-light{display:none}
+[data-theme="glass"] .logo .logo-dark{display:block}
+[data-theme="glass"] .card,[data-theme="glass"] .more-sheet,[data-theme="glass"] .drawer,[data-theme="glass"] .guide-dialog,[data-theme="glass"] .toast{
+  background:var(--card);border:1px solid rgba(255,255,255,.14);border-radius:var(--radius);
+  box-shadow:var(--sh-lg),inset 0 1px 0 rgba(255,255,255,.09);
+  -webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);
+}
+[data-theme="glass"] .card h3{font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--faded)}
+[data-theme="glass"] .view-head-icon{background:rgba(124,196,255,.18);color:#a8d8ff;border:1px solid rgba(255,255,255,.16);border-radius:14px;box-shadow:var(--sh-sm)}
+[data-theme="glass"] .btn{
+  background:rgba(255,255,255,.08);color:var(--ink);border:1px solid rgba(255,255,255,.16);
+  border-radius:12px;box-shadow:none;
+}
+[data-theme="glass"] .btn:active{transform:scale(.98);box-shadow:none}
+[data-theme="glass"] .btn.yellow,[data-theme="glass"] .btn.active{background:#7cc4ff;color:#0a141f;border-color:transparent}
+[data-theme="glass"] .btn.danger{background:rgba(240,86,79,.16);color:#ffb3ad;border-color:rgba(240,86,79,.45)}
+[data-theme="glass"] input,[data-theme="glass"] textarea,[data-theme="glass"] select{
+  background:var(--input-bg);border:1px solid rgba(255,255,255,.16);border-radius:12px;color:var(--ink);
+}
+[data-theme="glass"] .badge{border:1px solid rgba(255,255,255,.18);border-radius:999px;background:rgba(124,196,255,.18);color:#cfe9ff}
+[data-theme="glass"] .badge.ok,[data-theme="glass"] .badge.online,[data-theme="glass"] .badge.running{background:rgba(74,222,128,.18);color:#a7f3c4}
+[data-theme="glass"] .badge.flag{background:rgba(124,196,255,.24);color:#d6efff}
+[data-theme="glass"] .badge.warn{background:rgba(245,184,76,.2);color:#ffe1a8}
+[data-theme="glass"] .badge.planned,[data-theme="glass"] .badge.offline,[data-theme="glass"] .badge.stopped,[data-theme="glass"] .badge.not-installed{background:rgba(255,255,255,.1);color:var(--faded)}
+[data-theme="glass"] .badge.error,[data-theme="glass"] .badge.install-failed,[data-theme="glass"] .badge.crashed{background:rgba(240,86,79,.2);color:#ffb3ad}
+[data-theme="glass"] .badge.running::before,[data-theme="glass"] .badge.online::before{background:#4ade80}
+[data-theme="glass"] .meter{border:0;border-radius:999px;background:rgba(255,255,255,.13);overflow:hidden}
+[data-theme="glass"] .meter-fill{background:#7cc4ff;border-radius:999px}
+[data-theme="glass"] .filerow{border-bottom:1px solid rgba(255,255,255,.09)}
+[data-theme="glass"] .floating-nav{
+  background:var(--nav-bg);border:1px solid rgba(255,255,255,.16);border-radius:999px;
+  box-shadow:var(--sh-lg),inset 0 1px 0 rgba(255,255,255,.1);
+  -webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);
+}
+[data-theme="glass"] .fnav{color:var(--faded)}
+[data-theme="glass"] .fnav.active{background:rgba(124,196,255,.22);color:#eaf6ff;box-shadow:inset 0 0 0 1px rgba(124,196,255,.4)}
+[data-theme="glass"] .sheet-item,[data-theme="glass"] .drawer-item.active{border:1px solid rgba(255,255,255,.14);border-radius:14px;box-shadow:none;background:rgba(255,255,255,.06);color:var(--ink)}
+[data-theme="glass"] .sheet-item.active{background:rgba(124,196,255,.22);color:#eaf6ff}
+[data-theme="glass"] .drawer-head,[data-theme="glass"] .drawer-foot{border-color:rgba(255,255,255,.1)}
+[data-theme="glass"] .term-screen,[data-theme="glass"] .editor-surface,[data-theme="glass"] .editor-preview-frame,[data-theme="glass"] .editor-markdown-preview,[data-theme="glass"] pre,[data-theme="glass"] .spark,[data-theme="glass"] .spark-svg{
+  border:1px solid rgba(255,255,255,.14);border-radius:14px;box-shadow:none;background:rgba(10,13,18,.82);
+}
+[data-theme="glass"] .editor-markdown-preview{background:rgba(20,24,31,.72)}
+[data-theme="glass"] .term-tab,[data-theme="glass"] .term-keys .tkey,[data-theme="glass"] .term-tab-add{
+  border:1px solid rgba(255,255,255,.16);border-radius:12px;box-shadow:none;background:rgba(255,255,255,.07);color:var(--ink);
+}
+[data-theme="glass"] .term-tab.active,[data-theme="glass"] .term-keys .tkey.armed{background:rgba(124,196,255,.26);color:#eaf6ff}
+[data-theme="glass"] .term-tab-close{border-left:1px solid rgba(255,255,255,.14)}
+[data-theme="glass"] .warnbox,[data-theme="glass"] .editor-notice{
+  background:rgba(245,184,76,.16);color:#ffe9bd;border:1px solid rgba(245,184,76,.4);border-radius:14px;box-shadow:none;
+}
+[data-theme="glass"] .toast.success{background:rgba(46,125,80,.85);color:#eafff2}
+[data-theme="glass"] .toast.error{background:rgba(150,45,42,.88);color:#fff0ef}
+[data-theme="glass"] .query-result th,[data-theme="glass"] .query-result td{border:1px solid rgba(255,255,255,.14)}
+[data-theme="glass"] .query-result th{background:rgba(124,196,255,.2);color:#eaf6ff}
+[data-theme="glass"] .user-row,[data-theme="glass"] .plugin-row{border:1px solid rgba(255,255,255,.14);border-radius:14px;box-shadow:none;background:rgba(255,255,255,.05)}
+[data-theme="glass"] .gal-item{border:1px solid rgba(255,255,255,.16);border-radius:14px;box-shadow:none}
+[data-theme="glass"] .qr-box svg{border:1px solid rgba(255,255,255,.2);border-radius:14px;box-shadow:none}
+[data-theme="glass"] .help-body{border-top:1px solid rgba(255,255,255,.1)}
+[data-theme="glass"] .theme-choice.active{background:#7cc4ff;color:#0a141f}
+[data-theme="glass"] .wallpaper-preset{border:1px solid rgba(255,255,255,.22);border-radius:14px;box-shadow:none}
+[data-theme="glass"] #themeToggle .ic-sun,[data-theme="glass"] #themeToggle .ic-moon{display:none}
+#themeToggle .ic-glass{display:none}
+[data-theme="glass"] #themeToggle .ic-glass{display:block}
+@media (hover:hover) and (pointer:fine){
+  [data-theme="glass"] .btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:var(--sh-sm);background:rgba(255,255,255,.13)}
+  [data-theme="glass"] .btn.yellow:hover:not(:disabled),[data-theme="glass"] .btn.active:hover:not(:disabled){background:#93d0ff}
+  [data-theme="glass"] .fnav:hover:not(.active),[data-theme="glass"] .sheet-item:hover:not(.active),[data-theme="glass"] .drawer-item:hover:not(.active){background:rgba(255,255,255,.09)}
+  [data-theme="glass"] .filerow:hover{background:rgba(255,255,255,.05)}
+}
+/* Hero Dashboard Kaca: jam besar + sapaan + gauge lingkaran. */
+[data-theme="glass"] .glass-hero{
+  display:flex;align-items:center;justify-content:space-between;gap:var(--sp-4);flex-wrap:wrap;
+}
+.glass-greeting{margin:0;font-size:var(--fs-md);color:var(--faded);font-weight:700;letter-spacing:.02em}
+.glass-time{margin:0;font-family:'Archivo',system-ui,sans-serif;font-weight:800;font-size:52px;line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.glass-date{margin:0}
+.glass-gauges{display:flex;gap:var(--sp-4)}
+.glass-gauge{position:relative;width:92px;height:92px;flex:0 0 auto}
+.glass-gauge svg{width:92px;height:92px;transform:rotate(-90deg)}
+.gauge-track{fill:none;stroke:rgba(255,255,255,.14);stroke-width:8}
+.gauge-fill{fill:none;stroke:#7cc4ff;stroke-width:8;stroke-linecap:round;transition:stroke-dashoffset .6s var(--ease-out),stroke var(--dur-base) ease}
+.gauge-fill.warn{stroke:var(--amber)}
+.gauge-fill.hot{stroke:var(--red)}
+.gauge-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
+.gauge-center strong{font-family:'Archivo',system-ui,sans-serif;font-size:19px;line-height:1.1;font-variant-numeric:tabular-nums}
+.gauge-center span{font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--faded)}
+@media (max-width:480px){
+  .glass-time{font-size:42px}
+  .glass-gauge,.glass-gauge svg{width:80px;height:80px}
+  .glass-gauges{gap:var(--sp-3)}
+}

@@ -14,11 +14,19 @@
   // Pilihan tersimpan menang; belum pernah memilih -> ikuti tema sistem.
   try {
     var savedTheme = localStorage.getItem('keinode-theme');
-    document.documentElement.dataset.theme = savedTheme === 'dark' || savedTheme === 'light'
+    // Migrasi v0.36.0: nilai lama 'light'/'dark' tetap sah (Klasik
+    // Terang/Gelap); 'glass' = Tema Kaca. Belum pernah memilih ->
+    // ikuti tema sistem seperti sebelumnya.
+    document.documentElement.dataset.theme = savedTheme === 'dark' || savedTheme === 'light' || savedTheme === 'glass'
       ? savedTheme
       : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    var wp = JSON.parse(localStorage.getItem('keinode-glass') || '{}');
+    if (document.documentElement.dataset.theme === 'glass' && wp && wp.preset) {
+      document.documentElement.dataset.glassPreset = wp.preset;
+    }
   } catch (e) { document.documentElement.dataset.theme = 'light'; }
   if (document.documentElement.dataset.theme === 'dark') document.getElementById('themeColor').content = '#17140f';
+  if (document.documentElement.dataset.theme === 'glass') document.getElementById('themeColor').content = '#0f1115';
 </script>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="vendor/xterm.min.css">
@@ -31,9 +39,10 @@
   </div>
   <div class="top-actions">
     <button id="helpBtn" class="btn small iconbtn hidden" title="Bantuan" aria-label="Bantuan"><i data-fa="circle-question" class="ic"></i></button>
-    <button id="themeToggle" class="btn small iconbtn" title="Ganti tema terang/gelap" aria-label="Ganti tema">
+    <button id="themeToggle" class="btn small iconbtn" title="Ganti tema: Klasik Terang, Klasik Gelap, Kaca" aria-label="Ganti tema">
       <i data-fa="sun" class="ic ic-sun"></i>
       <i data-fa="moon" class="ic ic-moon"></i>
+      <i data-fa="image" class="ic ic-glass"></i>
     </button>
   </div>
 </header>
@@ -56,6 +65,29 @@
     <div class="view-head" data-view-head="dashboard">
       <div class="view-head-icon"><i data-fa="gauge-high" class="ic"></i></div>
       <div class="view-head-text"><h2 class="view-title">Dashboard</h2><p class="view-desc">Status perangkat, riwayat, speed test, dan aksi cepat.</p></div>
+    </div>
+    <div class="card glass-hero" id="glassHero">
+      <div class="glass-clock">
+        <p class="glass-greeting" id="glassGreeting">Selamat datang</p>
+        <p class="glass-time" id="glassTime">--:--</p>
+        <p class="muted glass-date" id="glassDate"></p>
+      </div>
+      <div class="glass-gauges">
+        <div class="glass-gauge">
+          <svg viewBox="0 0 84 84" role="img" aria-label="Gauge CPU">
+            <circle class="gauge-track" cx="42" cy="42" r="36"></circle>
+            <circle class="gauge-fill" id="gaugeCpuFill" cx="42" cy="42" r="36"></circle>
+          </svg>
+          <div class="gauge-center"><strong id="gaugeCpuVal">—</strong><span>CPU</span></div>
+        </div>
+        <div class="glass-gauge">
+          <svg viewBox="0 0 84 84" role="img" aria-label="Gauge RAM">
+            <circle class="gauge-track" cx="42" cy="42" r="36"></circle>
+            <circle class="gauge-fill" id="gaugeRamFill" cx="42" cy="42" r="36"></circle>
+          </svg>
+          <div class="gauge-center"><strong id="gaugeRamVal">—</strong><span>RAM</span></div>
+        </div>
+      </div>
     </div>
     <div id="statusCards" class="grid"></div>
     <div class="card">
@@ -729,6 +761,34 @@
       <div class="view-head-icon"><i data-fa="gear" class="ic"></i></div>
       <div class="view-head-text"><h2 class="view-title">Pengaturan</h2><p class="view-desc">Akun, pengguna, token, backup, dan sesi.</p></div>
     </div>
+    <div class="card" id="themeCard">
+      <h3><i data-fa="image" class="ic ic-inline"></i> Tema <button type="button" class="btn small guide-btn" data-guide="tema" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
+      <p class="muted">Pilihan tema tersimpan di perangkat ini. Tema Kaca memakai latar gradasi atau wallpaper sendiri dengan kartu kaca transparan.</p>
+      <div class="theme-choices" role="group" aria-label="Pilihan tema">
+        <button type="button" class="btn theme-choice" data-theme-choice="light">Klasik Terang</button>
+        <button type="button" class="btn theme-choice" data-theme-choice="dark">Klasik Gelap</button>
+        <button type="button" class="btn theme-choice" data-theme-choice="glass">Kaca</button>
+      </div>
+      <div id="glassSettings">
+        <h4>Latar Tema Kaca</h4>
+        <div class="wallpaper-presets" id="wallpaperPresets" role="group" aria-label="Preset latar"></div>
+        <div class="row">
+          <label class="btn small upload-label" for="wallpaperFile"><i data-fa="image" class="ic ic-inline"></i> Unggah Wallpaper</label>
+          <input id="wallpaperFile" type="file" accept="image/jpeg,image/png,image/webp" class="hidden">
+          <button type="button" id="wallpaperDelete" class="btn small danger hidden">Hapus Wallpaper</button>
+          <span id="wallpaperState" class="muted">Memuat…</span>
+        </div>
+        <p class="muted">Gambar diperkecil di perangkat ini (sisi terpanjang maksimal 1600px) lalu disimpan di HP server, maksimal 5 MB, format JPEG/PNG/WebP. Wallpaper hanya tampil pada Tema Kaca.</p>
+        <label>Kegelapan latar <span id="glassDimVal" class="muted"></span>
+          <input id="glassDim" type="range" min="0" max="85" step="1">
+        </label>
+        <label>Opasitas kartu <span id="glassCardVal" class="muted"></span>
+          <input id="glassCardOpacity" type="range" min="35" max="95" step="1">
+        </label>
+        <label class="checkrow"><input type="checkbox" id="glassBlur"> Blur latar</label>
+        <p id="themeMsg" class="muted"></p>
+      </div>
+    </div>
     <div class="card">
       <h3><i data-fa="user" class="ic ic-inline"></i> Akun <button type="button" class="btn small guide-btn" data-guide="akun" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
       <p>Masuk sebagai: <strong id="setUserName">—</strong></p>
@@ -1187,6 +1247,7 @@
       <summary><i data-fa="gear" class="ic ic-inline"></i> Pengaturan &amp; Akun</summary>
       <div class="help-body">
         <p>Ganti password, atur Mode LAN dan backup, hapus riwayat atau catatan, dan keluar dari semua sesi. Mengganti password memutuskan sesi lain.</p>
+        <p><strong>Tema:</strong> ada tiga pilihan — <em>Klasik Terang</em>, <em>Klasik Gelap</em>, dan <em>Kaca</em> (gelap transparan dengan latar gradasi atau wallpaper sendiri). Ganti lewat kartu Tema di Pengaturan atau tombol tema di kanan atas (berputar Terang → Gelap → Kaca); pilihan tersimpan di perangkat yang membuka panel. Pada Tema Kaca, Dashboard menampilkan jam, sapaan, dan gauge CPU/RAM. Wallpaper unggahan (JPEG/PNG/WebP, maksimal 5 MB sesudah diperkecil di perangkat ini ke sisi terpanjang 1600px) disimpan di HP server dan hanya dapat diakses sesudah masuk sebagai pemilik; preset gradasi, kegelapan latar, opasitas kartu, dan blur diatur dari kartu yang sama dan hanya berlaku pada Tema Kaca.</p>
         <p><strong>Sesi Aktif</strong> mendaftar perangkat yang sedang masuk (waktu masuk, aktivitas terakhir, alamat IP, browser). <strong>Cabut</strong> memutuskan sesi itu saat itu juga; sesi ini sendiri tidak dapat dicabut dari daftar. Sesi hanya hidup di memori server, jadi menjalankan ulang KeiNode memutuskan semuanya, dan sesi kedaluwarsa sesudah 7 hari.</p>
         <p><strong>Verifikasi dua langkah (TOTP)</strong> bersifat opsional: siapkan dari Pengaturan dengan password saat ini, masukkan secret yang tampil sekali ke aplikasi autentikator, lalu konfirmasi dengan kode 6 digit. Sesudah aktif, masuk memerlukan password + kode; kode salah ikut dihitung ke penguncian percobaan masuk, dan kode yang sudah dipakai tidak dapat dipakai lagi. Menonaktifkan juga wajib password + kode. Tidak ada kode cadangan: bila autentikator hilang, pemulihannya sama seperti lupa password — hapus <code>config/auth.json</code> dari Termux lalu buat akun baru (lihat Pemecahan Masalah). Backup Lengkap ikut memuat secret 2FA, jadi simpan backup di tempat pribadi.</p>
         <p><strong>Cek kesehatan</strong> mengatur seberapa sering server dan situs yang berjalan diperiksa (bisa dimatikan; cek manual tetap ada). <strong>Notifikasi Termux</strong> mengirim kejadian penting sebagai notifikasi Android bila Termux:API lengkap (aplikasi Termux:API dari sumber yang sama dengan Termux + <code>pkg install termux-api</code> + izin notifikasi Android untuk Termux:API); bila tidak terdeteksi, pengaturannya jujur menuliskannya dan tidak ada yang dikirim.</p>

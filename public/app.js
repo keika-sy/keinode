@@ -211,6 +211,7 @@ async function checkAuth() {
     loadApps(); loadSites(); loadTemplates(); loadNotes();
     loadWakelock(); loadLan(); loadShares();
     loadSpeedtest(); loadPluginCards();
+    loadWallpaperInfo();
   }
   clearInterval(statusTimer);
   if (hasPerm('dashboard')) statusTimer = setInterval(loadStatus, 5000);
@@ -223,16 +224,212 @@ async function checkAuth() {
     if (e.key === 'Enter') { e.preventDefault(); $('authBtn').click(); }
   });
 });
-// ---------- Tema terang/gelap ----------
-// Tema awal sudah diterapkan script kecil di <head> (dari localStorage
-// 'keinode-theme'); tombol ini tinggal membaliknya + menyimpan pilihan.
-$('themeToggle').onclick = () => {
-  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+// ---------- Tema: Klasik Terang / Klasik Gelap / Kaca (v0.36.0) ----------
+// Tema awal diterapkan script kecil di <head> (localStorage
+// 'keinode-theme'; nilai lama light/dark tetap sah = Klasik).
+// Tombol header berputar Terang -> Gelap -> Kaca; pilihan eksplisit
+// ada di kartu Tema Pengaturan. Pengaturan Kaca (preset, kegelapan,
+// opasitas kartu, blur) tersimpan di 'keinode-glass' perangkat ini;
+// wallpaper unggahan tinggal di server (data/wallpaper.*).
+const THEME_ORDER = ['light', 'dark', 'glass'];
+const THEME_LABEL = { light: 'Klasik Terang', dark: 'Klasik Gelap', glass: 'Kaca' };
+const GLASS_PRESETS = [
+  { id: 'pegunungan', name: 'Pegunungan', css: 'linear-gradient(168deg,#2b6ea6 0%,#1b4a73 42%,#0b2438 78%,#071623 100%)' },
+  { id: 'tengah-malam', name: 'Tengah Malam', css: 'linear-gradient(155deg,#101736 0%,#1a2450 48%,#0a0f26 100%)' },
+  { id: 'aurora', name: 'Aurora', css: 'radial-gradient(72% 46% at 12% 8%,rgba(45,212,191,.42),transparent 68%),radial-gradient(64% 42% at 88% 30%,rgba(167,139,250,.36),transparent 70%),linear-gradient(180deg,#06121f,#0a1a2c)' },
+  { id: 'senja', name: 'Senja', css: 'linear-gradient(172deg,#241038 0%,#571f52 46%,#93361c 88%,#5c2413 100%)' },
+  { id: 'hutan', name: 'Hutan', css: 'linear-gradient(164deg,#07231b 0%,#0e3d2c 52%,#123f24 100%)' },
+  { id: 'grafit', name: 'Grafit', css: 'linear-gradient(180deg,#23262e 0%,#101216 100%)' },
+];
+let glassCfg = { preset: 'pegunungan', dim: 45, cardOpacity: 72, blur: false, useWallpaper: false };
+try {
+  const savedGlass = JSON.parse(localStorage.getItem('keinode-glass') || 'null');
+  if (savedGlass && typeof savedGlass === 'object') glassCfg = { ...glassCfg, ...savedGlass };
+} catch { /* mode privat dsb */ }
+let wallpaperInfo = { has: false };
+function saveGlassCfg() {
+  try { localStorage.setItem('keinode-glass', JSON.stringify(glassCfg)); } catch { /* mode privat */ }
+}
+function currentTheme() {
+  const t = document.documentElement.dataset.theme;
+  return THEME_ORDER.includes(t) ? t : 'light';
+}
+function applyGlassVars() {
+  const root = document.documentElement;
+  const preset = GLASS_PRESETS.find((x) => x.id === glassCfg.preset) || GLASS_PRESETS[0];
+  root.dataset.glassPreset = preset.id;
+  root.style.setProperty('--glass-preset', preset.css);
+  root.style.setProperty('--glass-dim', String(Math.min(85, Math.max(0, Number(glassCfg.dim) || 0)) / 100));
+  root.style.setProperty('--glass-card-alpha', String(Math.min(95, Math.max(35, Number(glassCfg.cardOpacity) || 72)) / 100));
+  document.body.classList.toggle('glass-blur', !!glassCfg.blur);
+  document.body.classList.toggle('glass-wallpaper', !!(glassCfg.useWallpaper && wallpaperInfo.has));
+  if (glassCfg.useWallpaper && wallpaperInfo.has) {
+    root.style.setProperty('--glass-wallpaper-url', `url('/api/wallpaper/image?v=${wallpaperInfo.updatedAt || 0}')`);
+  } else {
+    root.style.removeProperty('--glass-wallpaper-url');
+  }
+}
+function syncThemeUi() {
+  const t = currentTheme();
+  document.querySelectorAll('[data-theme-choice]').forEach((b) => {
+    const active = b.dataset.themeChoice === t;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  document.querySelectorAll('[data-glass-preset]').forEach((b) => {
+    const active = !glassCfg.useWallpaper && b.dataset.glassPreset === glassCfg.preset;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  const dim = $('glassDim'); if (dim) dim.value = glassCfg.dim;
+  const dimVal = $('glassDimVal'); if (dimVal) dimVal.textContent = glassCfg.dim + '%';
+  const op = $('glassCardOpacity'); if (op) op.value = glassCfg.cardOpacity;
+  const opVal = $('glassCardVal'); if (opVal) opVal.textContent = glassCfg.cardOpacity + '%';
+  const blur = $('glassBlur'); if (blur) blur.checked = !!glassCfg.blur;
+  const del = $('wallpaperDelete'); if (del) del.classList.toggle('hidden', !wallpaperInfo.has);
+  const state = $('wallpaperState');
+  if (state) state.textContent = wallpaperInfo.has
+    ? (glassCfg.useWallpaper ? 'Wallpaper sendiri aktif' : 'Wallpaper tersimpan — ketuk Unggah untuk mengganti, atau pilih preset untuk kembali ke gradasi')
+    : 'Belum ada wallpaper sendiri';
+  const toggle = $('themeToggle');
+  if (toggle) toggle.title = 'Tema sekarang: ' + THEME_LABEL[t] + ' — ketuk untuk ganti';
+}
+function setTheme(next) {
+  if (!THEME_ORDER.includes(next)) next = 'light';
   document.documentElement.dataset.theme = next;
   const tc = document.getElementById('themeColor');
-  if (tc) tc.content = next === 'dark' ? '#17140f' : '#FFC900';
+  if (tc) tc.content = next === 'glass' ? '#0f1115' : next === 'dark' ? '#17140f' : '#FFC900';
   try { localStorage.setItem('keinode-theme', next); } catch { /* mode privat dsb */ }
+  applyGlassVars();
+  syncThemeUi();
+  updateGlassClock();
+}
+$('themeToggle').onclick = () => {
+  const idx = THEME_ORDER.indexOf(currentTheme());
+  setTheme(THEME_ORDER[(idx + 1) % THEME_ORDER.length]);
+  toast('Tema: ' + THEME_LABEL[currentTheme()]);
 };
+document.querySelectorAll('[data-theme-choice]').forEach((b) => {
+  b.onclick = () => setTheme(b.dataset.themeChoice);
+});
+function renderGlassPresets() {
+  const box = $('wallpaperPresets');
+  if (!box) return;
+  box.innerHTML = GLASS_PRESETS.map((pr) => `<button type="button" class="wallpaper-preset" data-glass-preset="${esc(pr.id)}" style="background:${esc(pr.css)}" aria-label="Preset latar ${esc(pr.name)}"><span>${esc(pr.name)}</span></button>`).join('');
+  box.querySelectorAll('[data-glass-preset]').forEach((b) => {
+    b.onclick = () => {
+      glassCfg.preset = b.dataset.glassPreset;
+      glassCfg.useWallpaper = false;
+      saveGlassCfg(); applyGlassVars(); syncThemeUi();
+      if (currentTheme() !== 'glass') setTheme('glass');
+    };
+  });
+}
+async function loadWallpaperInfo() {
+  if (!isOwner()) { wallpaperInfo = { has: false }; applyGlassVars(); syncThemeUi(); return; }
+  try { wallpaperInfo = await api('/api/wallpaper'); }
+  catch { wallpaperInfo = { has: false }; }
+  applyGlassVars(); syncThemeUi();
+}
+// Perkecil gambar di perangkat ini sebelum unggah: sisi terpanjang
+// maksimal 1600px, keluar sebagai JPEG/PNG/WebP sesuai aslinya.
+function resizeWallpaper(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        const w = Math.max(1, Math.round(img.naturalWidth * scale));
+        const h = Math.max(1, Math.round(img.naturalHeight * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        const mime = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ? file.type : 'image/jpeg';
+        canvas.toBlob((blob) => {
+          URL.revokeObjectURL(url);
+          if (blob) resolve(blob); else reject(new Error('Gambar tidak dapat diproses'));
+        }, mime, 0.88);
+      } catch (e) { URL.revokeObjectURL(url); reject(e); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Berkas itu bukan gambar yang terbaca')); };
+    img.src = url;
+  });
+}
+if ($('wallpaperFile')) $('wallpaperFile').onchange = async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  const msg = $('themeMsg');
+  try {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw new Error('Format harus JPEG, PNG, atau WebP');
+    if (msg) msg.textContent = 'Memperkecil dan mengunggah wallpaper…';
+    const blob = await resizeWallpaper(file);
+    if (blob.size > 5 * 1024 * 1024) throw new Error('Sesudah diperkecil ukurannya masih di atas 5 MB — pilih gambar lain');
+    const res = await fetch('/api/wallpaper', { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Unggah wallpaper gagal');
+    wallpaperInfo = data;
+    glassCfg.useWallpaper = true;
+    saveGlassCfg(); applyGlassVars(); syncThemeUi();
+    if (currentTheme() !== 'glass') setTheme('glass');
+    if (msg) msg.textContent = 'Wallpaper terpasang.';
+    toast('Wallpaper terpasang', 'success');
+  } catch (err) {
+    if (msg) msg.textContent = err.message;
+    toast(err.message, 'error');
+  }
+};
+if ($('wallpaperDelete')) $('wallpaperDelete').onclick = async () => {
+  if (!confirm('Hapus wallpaper sendiri? Latar kembali ke preset gradasi.')) return;
+  try {
+    await api('/api/wallpaper', { method: 'DELETE' });
+    wallpaperInfo = { has: false };
+    glassCfg.useWallpaper = false;
+    saveGlassCfg(); applyGlassVars(); syncThemeUi();
+    toast('Wallpaper dihapus', 'success');
+  } catch (err) { toast(err.message, 'error'); }
+};
+if ($('glassDim')) $('glassDim').oninput = (e) => { glassCfg.dim = Number(e.target.value); saveGlassCfg(); applyGlassVars(); syncThemeUi(); };
+if ($('glassCardOpacity')) $('glassCardOpacity').oninput = (e) => { glassCfg.cardOpacity = Number(e.target.value); saveGlassCfg(); applyGlassVars(); syncThemeUi(); };
+if ($('glassBlur')) $('glassBlur').onchange = (e) => { glassCfg.blur = !!e.target.checked; saveGlassCfg(); applyGlassVars(); syncThemeUi(); };
+// Jam + sapaan Dashboard Kaca (hanya tampil di tema Kaca via CSS).
+function greetingForHour(h) {
+  if (h >= 4 && h < 11) return 'Selamat pagi';
+  if (h >= 11 && h < 15) return 'Selamat siang';
+  if (h >= 15 && h < 19) return 'Selamat sore';
+  return 'Selamat malam';
+}
+function updateGlassClock() {
+  const t = $('glassTime'); if (!t) return;
+  const now = new Date();
+  t.textContent = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  const g = $('glassGreeting'); if (g) g.textContent = greetingForHour(now.getHours());
+  const d = $('glassDate');
+  if (d) d.textContent = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+setInterval(updateGlassClock, 20000);
+function setGauge(fillId, valId, pct) {
+  const fill = $(fillId); const val = $(valId);
+  if (!fill || !val) return;
+  const C = 2 * Math.PI * 36;
+  if (pct == null || !isFinite(pct)) {
+    fill.style.strokeDasharray = String(C);
+    fill.style.strokeDashoffset = String(C);
+    val.textContent = '—';
+    return;
+  }
+  const clamped = Math.min(100, Math.max(0, pct));
+  fill.style.strokeDasharray = String(C);
+  fill.style.strokeDashoffset = String(C * (1 - clamped / 100));
+  fill.classList.toggle('warn', clamped >= 70 && clamped < 90);
+  fill.classList.toggle('hot', clamped >= 90);
+  val.textContent = Math.round(clamped) + '%';
+}
+renderGlassPresets();
+applyGlassVars();
+syncThemeUi();
+updateGlassClock();
 
 // ---------- Tabs & views ----------
 // v0.15.0 — navigasi terpusat di showView(): ia SATU-SATUNYA yang
@@ -397,6 +594,21 @@ $('helpSearch').addEventListener('input', () => {
 // di semua topik. Bantuan tetap rujukan lengkap yang dapat dicari; dialog
 // dapat melompat ke bagiannya lewat tombol "Buka di Bantuan".
 const GUIDE_TOPICS = {
+  'tema': { title: 'Tema', help: 'Pengaturan', sections: [
+    ['Tiga tema, satu panel', 'p', 'Klasik Terang dan Klasik Gelap adalah tampilan neobrutalism KeiNode (krem/gelap hangat, garis tinta, bayangan keras). Kaca adalah tema gelap transparan: kartu kaca buram di atas latar gradasi atau wallpaper sendiri, dengan jam, sapaan, dan gauge CPU/RAM di Dashboard. Isi dan fitur panel sama persis di ketiganya.'],
+    ['Mengganti tema', 'ol', [
+      'Buka Pengaturan, kartu Tema di paling atas, lalu ketuk Klasik Terang, Klasik Gelap, atau Kaca.',
+      'Jalan pintasnya tombol tema di kanan atas panel: tiap ketukan berputar Terang ke Gelap ke Kaca.',
+      'Pilihan tersimpan di perangkat yang membuka panel, jadi HP dan laptop bisa memakai tema berbeda.',
+    ]],
+    ['Wallpaper dan preset latar', 'p', 'Tema Kaca punya enam preset gradasi (Pegunungan, Tengah Malam, Aurora, Senja, Hutan, Grafit) dan bisa memakai gambar sendiri: ketuk Unggah Wallpaper, pilih JPEG/PNG/WebP, gambar diperkecil di perangkat ini ke sisi terpanjang maksimal 1600px lalu disimpan di HP server (maksimal 5 MB). Wallpaper hanya tampil pada Tema Kaca dan hanya dapat diakses sesudah masuk sebagai pemilik. Hapus Wallpaper mengembalikannya ke preset.'],
+    ['Teks susah dibaca di atas wallpaper?', 'ul', [
+      'Naikkan Kegelapan latar supaya gambar lebih redup di belakang kartu.',
+      'Naikkan Opasitas kartu supaya kartu lebih pekat.',
+      'Nyalakan Blur latar untuk melembutkan gambar yang ramai.',
+      'Ketiganya hanya berlaku pada Tema Kaca dan tersimpan di perangkat ini.',
+    ]],
+  ] },
   'riwayat': { title: 'Riwayat', help: 'Dashboard', sections: [
     ['Grafik satu jam terakhir', 'p', 'CPU, RAM, dan baterai dicatat tiap 30 detik, lalu digambar sebagai grafik satu jam terakhir di Dashboard. Dari sini kamu bisa melihat apakah server yang baru dinyalakan membuat HP panas atau baterai turun lebih cepat.'],
     ['Kenapa ada titik kosong?', 'p', 'Titik kosong berarti sampel pada detik itu tidak terbaca — bukan grafiknya rusak. Sesudah KeiNode baru menyala grafik memang kosong dulu; tunggu beberapa menit sampai sampel terkumpul.'],
@@ -1032,6 +1244,8 @@ async function loadStatus() {
       statCard('Waktu aktif', fmtUptime(s.uptimeSeconds), `KeiNode berjalan ${fmtUptime(s.processUptimeSeconds)}`, true, 'clock'),
     ];
     $('statusCards').innerHTML = cards.join('');
+    setGauge('gaugeCpuFill', 'gaugeCpuVal', s.cpu.usagePercent);
+    setGauge('gaugeRamFill', 'gaugeRamVal', s.memory.usedPercent);
     if (!statusLoadedOnce) {
       // Stagger masuk hanya untuk render pertama; polling berikutnya diam.
       statusLoadedOnce = true;

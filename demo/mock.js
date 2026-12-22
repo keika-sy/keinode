@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.35.2';
+  var VERSION = '0.36.0';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -127,7 +127,9 @@
     return { pluginsDir: 'data/plugins', permissions: ['card', 'menu', 'route', 'log', 'notify'], plugins: demoPlugins };
   }
   var pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'stopped', mode: 'tcp', localPort: null, address: null, url: null, startedAt: null, expiresAt: null, ttlMinutes: 60, panelPort: 8080, sshPort: 8022, logs: [] };
+  var wallpaperState = { has: false };
   var changelog = [
+    { version: '0.36.0', title: 'Tema Kaca', notes: ['Tema ketiga Kaca di samping Klasik Terang/Gelap: kartu kaca transparan di atas enam preset gradasi atau wallpaper sendiri (diperkecil di perangkat, maksimal 5 MB), slider kegelapan/opasitas/blur, serta jam, sapaan, dan gauge CPU/RAM di Dashboard. Di demo wallpaper hanya hidup di memori browser.'] },
     { version: '0.35.2', title: 'Perbaikan alamat HTTP Pinggy', notes: ['Tautan dashboard.pinggy.io pada baris upsell Pinggy tidak lagi tertangkap sebagai alamat publik; alamat tunnel run.pinggy-free.link/free.pinggy.net yang tampil dan stabil, dan petunjuk Menyambung berubah saat tunnel berjalan.'] },
     { version: '0.35.1', title: 'Perbaikan alamat Pinggy', notes: ['Alamat publik Pinggy gratis berdomain pinggy-free.link kini dikenali, jadi status Tunnel Pinggy berubah menjadi berjalan dan alamatnya tampil; log ssh Pinggy membungkus baris panjang.'] },
     { version: '0.35.0', title: 'Tunnel Pinggy gratis ±60 menit', notes: ['Kartu Tunnel Pinggy di halaman Tunnel: mode TCP (host:port, untuk SSH Termux) dan HTTP (URL https, untuk panel/situs) lewat ssh ke free.pinggy.io tanpa akun. Paket gratis hidup ±60 menit, alamat berubah tiap sambungan, port database diblokir.'] },
@@ -231,6 +233,7 @@
     },
     '/api/tunnel/routes': function () { return { configured: false, hasApiToken: false, accountId: null, tunnelId: null, routes: [] }; },
     '/api/pinggy': function () { return pinggyState; },
+    '/api/wallpaper': function () { return wallpaperState; },
     '/api/ssh': function () {
       return { installed: true, sshdPath: '/data/data/com.termux/files/usr/bin/sshd', port: 8022, running: false, managed: false, managedStatus: null, hostKeys: true, passwordAuth: 'tidak diketahui', listenAddress: '0.0.0.0 / :: (semua antarmuka)', bindWarning: 'SSH mendengarkan SEMUA antarmuka jaringan (0.0.0.0/::): perangkat lain di jaringan yang sama dapat mencoba masuk. Gunakan password kuat atau autentikasi kunci, dan matikan SSH bila tidak dipakai.', username: 'demo', keys: [{ type: 'ssh-ed25519', comment: 'laptop-demo', fingerprint: 'SHA256:demo', options: 'restrict,no-pty' }], otherLines: 0 };
     },
@@ -563,6 +566,7 @@
         logs: ['[demo] ssh Pinggy tersambung (simulasi)'] };
       return Object.assign({ ok: true }, pinggyState);
     }
+    if (path === '/api/wallpaper' && method === 'DELETE') { wallpaperState = { has: false }; return { has: false, removed: true }; }
     if (path === '/api/pinggy/stop') {
       pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'stopped', mode: pinggyState.mode, localPort: null, address: null, url: null, startedAt: null, expiresAt: null, ttlMinutes: 60, panelPort: 8080, sshPort: 8022, logs: pinggyState.logs };
       return pinggyState;
@@ -594,6 +598,18 @@
           'Content-Disposition': 'attachment; filename="keinode-backup-demo.txt"',
           'X-KeiNode-Backup-Skipped': JSON.stringify({ total: 0, symlink: 0, emptyDir: 0, unreadable: 0, special: 0 }),
         } }));
+    }
+    if (method === 'POST' && u.pathname === '/api/wallpaper') {
+      var blob = init && init.body;
+      if (blob && blob.size > 5 * 1024 * 1024) {
+        return Promise.resolve(new Response(JSON.stringify({ error: 'Wallpaper terlalu besar (maksimal 5 MB)' }), { status: 413, headers: { 'Content-Type': 'application/json' } }));
+      }
+      wallpaperState = { has: true, ext: 'jpg', size: blob ? blob.size : 0, updatedAt: Date.now() };
+      try {
+        if (blob) document.documentElement.style.setProperty('--glass-wallpaper-url', "url('" + URL.createObjectURL(blob) + "')");
+      } catch (e) { /* abaikan */ }
+      demoToast();
+      return Promise.resolve(new Response(JSON.stringify(wallpaperState), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     }
     var data;
     if (method === 'GET' && /^\/api\/shares\/[^/]+\/qr$/.test(u.pathname)) {
