@@ -6,6 +6,12 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.38.2
+
+- **Thumbnail video galeri benar-benar tampil**: ubin video sebelumnya hanya memakai fragmen `#t=0.1` pada `<video preload="metadata">`, yang di Chrome Android sering tidak melukis frame sehingga thumbnail kosong (bukti HP pemilik). Kini video dimuat malas (IntersectionObserver, `preload="none"` + `data-src`) saat ubin mendekati layar, di-seek eksplisit ke 0,1 detik sesudah `loadedmetadata` (dijaga durasi), lalu frame ditangkap ke canvas menjadi `<img>` thumbnail; tanda putar + label ukuran tetap. Canvas ditolak → frame hasil seek tetap tampil; codec tidak didukung/gagal (termasuk timeout 10 detik) → ikon + label "Thumbnail tidak tersedia", ubin tetap bisa diketuk. Halaman galeri berikutnya kini ditambahkan dengan `insertAdjacentHTML` supaya thumbnail yang sudah jadi tidak ter-parse ulang.
+- **Segmented Berkas rapih**: pembungkus Nama/Isi dan Daftar/Galeri kini shrink-wrap persis selebar tombolnya, kolom sama lebar, satu border + satu radius (sudut tombol dipotong `overflow:hidden`), pill aktif mengisi penuh kolomnya tanpa border dobel, dan tinggi baris pencarian (segmented/kolom/Cari) sejajar 48px.
+- Smoke test: 734 pemeriksaan (733 sebelumnya + 1 guard v0.38.2: seek/canvas/lazy/error-state thumbnail video + versi).
+
 ## v0.38.1
 
 - **Caption galeri di Berkas dihapus**: teks keterangan di bawah segmented Daftar/Galeri ("Galeri menampilkan foto, video… Kosong? Jalankan termux-setup-storage…") dihilangkan atas permintaan pemilik karena membuat tampilan kurang rapih. Informasi prasyarat `termux-setup-storage` tetap tersedia di panduan topik galeri dan bagian Bantuan.

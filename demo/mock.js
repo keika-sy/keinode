@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.38.1';
+  var VERSION = '0.38.2';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -129,8 +129,9 @@
   var pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'stopped', mode: 'tcp', localPort: null, address: null, url: null, startedAt: null, expiresAt: null, ttlMinutes: 60, panelPort: 8080, sshPort: 8022, logs: [] };
   var wallpaperState = { has: false, loginVisible: false };
   var changelog = [
+    { version: '0.38.2', title: 'Thumbnail video galeri tampil', notes: ['Thumbnail video kini dibuat dengan seek eksplisit + tangkap frame ke canvas (dimuat malas saat ubin mendekati layar); codec yang tidak didukung menampilkan label Thumbnail tidak tersedia.'] },
     { version: '0.38.1', title: 'Caption galeri di Berkas dihapus', notes: ['Teks keterangan di bawah Daftar/Galeri dihapus; prasyarat termux-setup-storage tetap di panduan galeri dan Bantuan.'] },
-    { version: '0.38.1', title: 'Perbaikan audit tamu langsung', notes: ['Pengguna terbatas tidak lagi dapat mengakses berkas titik sensitif (.ssh, .env, riwayat shell) di Berkas. Pindah view mulai dari atas, dock tidak menutupi konten terbawah, ada spinner muat awal, teks view sadar peran, grafik riwayat berskala tetap 0-100% dengan sumbu waktu, konsol server tergulir terlihat, dan Bantuan menandai bagian khusus pemilik.'] },
+    { version: '0.38.0', title: 'Perbaikan audit tamu langsung', notes: ['Pengguna terbatas tidak lagi dapat mengakses berkas titik sensitif (.ssh, .env, riwayat shell) di Berkas. Pindah view mulai dari atas, dock tidak menutupi konten terbawah, ada spinner muat awal, teks view sadar peran, grafik riwayat berskala tetap 0-100% dengan sumbu waktu, konsol server tergulir terlihat, dan Bantuan menandai bagian khusus pemilik.'] },
     { version: '0.37.1', title: 'Logo masuk tidak dobel + terminal terbaca', notes: ['Logo kecil header disembunyikan di halaman masuk (logo besar hero tetap, tombol tema tetap), kembali sesudah masuk. Terminal Tema Kaca lantai alpha-nya 65% dengan teks putih supaya banner/prompt terbaca di wallpaper terang.'] },
     { version: '0.37.0', title: 'Halaman masuk naik kelas', notes: ['Halaman masuk berlogo besar, nama perangkat, jam + sapaan, dan status server ringkas di semua tema; wallpaper sendiri tampil sebelum login hanya bila pemilik mengizinkannya (bawaan mati). Nama pengguna diingat di perangkat, tombol mata + peringatan Caps Lock, animasi masuk dan goyang saat gagal. Di demo status publik + opt-in wallpaper disimulasikan.'] },
     { version: '0.36.3', title: 'Terminal tembus + widget Kaca', notes: ['Layar Terminal ikut tembus pandang di Tema Kaca mengikuti slider Opasitas kartu (berlantai 25%), tema Klasik tetap pekat. Dashboard Kaca bertambah gauge Penyimpanan + Baterai dan widget Jaringan, Uptime, Suhu baterai, Beban CPU.'] },

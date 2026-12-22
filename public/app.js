@@ -908,7 +908,7 @@ const GUIDE_TOPICS = {
     ['Foto, video, dan audio dari empat folder', 'p', 'Galeri membaca DCIM/Camera, Pictures, Screenshots, dan Music. Pilih sumber foldernya, ketuk foto untuk ukuran penuh atau video (MP4/WebM/MOV) dan audio (MP3/M4A/OGG/WAV/FLAC) untuk diputar langsung di panel, lalu tombol Unduh bila perlu. Thumbnail video adalah frame pertamanya; audio tampil sebagai ubin musik.'],
     ['Galeri kosong?', 'p', 'Galeri membaca folder bersama Android lewat ~/storage, yang baru ada sesudah termux-setup-storage dijalankan sekali di Termux dan izin penyimpanannya disetujui. Belum pernah? Jalankan termux-setup-storage, setujui dialog izin Android, lalu muat ulang galeri. Folder sumber yang memang kosong juga tampil kosong — coba folder lain (Kamera/Pictures/Screenshots).'],
     ['Kenapa foto besar lambat?', 'p', 'Pratinjau memakai berkas asli, bukan thumbnail kecil. Foto belasan MB memang butuh waktu dimuat lewat WiFi.'],
-    ['Video/audio tidak berputar?', 'p', 'Video dan audio di-stream dari HP ini dan dapat di-seek, maksimal 1 GB untuk video dan 200 MB untuk audio dari panel (di atas itu unduh saja). Codec yang tidak didukung browser tetap tidak berputar — unduh lalu putar di aplikasi HP.'],
+    ['Video/audio tidak berputar?', 'p', 'Video dan audio di-stream dari HP ini dan dapat di-seek, maksimal 1 GB untuk video dan 200 MB untuk audio dari panel (di atas itu unduh saja). Codec yang tidak didukung browser tetap tidak berputar dan thumbnail-nya tampil sebagai Thumbnail tidak tersedia — unduh lalu putar di aplikasi HP.'],
   ] },
   'git-berkas': { title: 'Git di Berkas', help: 'Pengelola Berkas', sections: [
     ['Status repo tanpa membuka terminal', 'p', 'Buka folder yang ada di dalam repositori Git dan kartu Git muncul sendiri: branch aktif, berkas berubah, dan berapa commit tertinggal dari remote. Syaratnya Git terpasang — pkg install git.'],
@@ -3135,6 +3135,75 @@ const GALLERY_PAGE = 60;
 function galleryViewUrl(it) {
   return '/api/gallery/view?root=' + it.root + '&path=' + encodeURIComponent(it.path);
 }
+// Thumbnail video: fragmen waktu saja sering tidak melukis frame di
+// Chrome Android (ubin kosong, bukti HP pemilik). Jadi: muat metadata
+// saat ubin mendekati layar (lazy), seek eksplisit ke 0,1 detik, lalu
+// tangkap frame-nya ke canvas menjadi <img>. Bila canvas ditolak
+// (taint dsb.) video hasil seek tetap ditampilkan; bila codec tidak
+// didukung/gagal, ubin menampilkan ikon + label jujur, tetap bisa diketuk.
+let galleryThumbObserver = null;
+function captureVideoThumb(tile, video) {
+  const state = tile.querySelector('.gal-video-state');
+  let settled = false;
+  const fail = () => {
+    if (settled) return; settled = true;
+    tile.dataset.thumbState = 'error';
+    if (state) {
+      state.innerHTML = faIcon('triangle-exclamation', 'ic') + '<span>Thumbnail tidak tersedia</span>';
+      state.classList.remove('hidden');
+    }
+    video.removeAttribute('src'); video.load();
+  };
+  const timer = setTimeout(fail, 10000);
+  const done = () => { settled = true; clearTimeout(timer); tile.dataset.thumbState = 'done'; if (state) state.classList.add('hidden'); };
+  video.addEventListener('error', fail, { once: true });
+  video.addEventListener('loadedmetadata', () => {
+    const d = video.duration;
+    if (!isFinite(d) || d <= 0) { fail(); return; }
+    try { video.currentTime = Math.min(0.1, d / 2); } catch (e) { fail(); }
+  }, { once: true });
+  video.addEventListener('seeked', () => {
+    if (settled) return;
+    if (!video.videoWidth || !video.videoHeight) { fail(); return; }
+    try {
+      const scale = Math.min(1, 320 / video.videoWidth);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+      canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+      const img = document.createElement('img');
+      img.className = 'gal-thumb';
+      img.loading = 'lazy';
+      img.alt = '';
+      img.src = canvas.toDataURL('image/jpeg', 0.72);
+      tile.insertBefore(img, video);
+      video.classList.add('hidden');
+      video.removeAttribute('src'); video.load();
+    } catch (e) {
+      // Canvas ditolak: frame hasil seek di elemen video tetap terlihat.
+    }
+    done();
+  }, { once: true });
+  video.src = video.dataset.src;
+  video.load();
+}
+function hydrateVideoThumbs(scope) {
+  const tiles = [...scope.querySelectorAll('.gal-item[data-gkind="video"]:not([data-thumb-state])')];
+  if (!tiles.length) return;
+  const start = (tile) => {
+    if (tile.dataset.thumbState) return;
+    tile.dataset.thumbState = 'loading';
+    const video = tile.querySelector('video');
+    if (video) captureVideoThumb(tile, video);
+  };
+  if (!('IntersectionObserver' in window)) { tiles.forEach(start); return; }
+  if (!galleryThumbObserver) {
+    galleryThumbObserver = new IntersectionObserver((entries) => {
+      entries.forEach((en) => { if (en.isIntersecting) { galleryThumbObserver.unobserve(en.target); start(en.target); } });
+    }, { rootMargin: '240px' });
+  }
+  tiles.forEach((t) => galleryThumbObserver.observe(t));
+}
 async function loadGallery(reset) {
   // Ketuk Muat Lagi dua kali tidak boleh mengambil halaman yang sama
   // dua kali (duplikat) atau melompat offset (foto terlewat).
@@ -3154,11 +3223,12 @@ async function loadGallery(reset) {
     });
     $('galleryInfo').textContent = d.total ? `${d.total} foto/video/audio di ${d.roots[d.root] ? d.roots[d.root].name : ''} — menampilkan ${Math.min(galleryOffset + GALLERY_PAGE, d.total)}` : 'Tidak ada foto, video, atau audio di folder ini.';
     if (reset && d.total === 0) $('galleryGrid').innerHTML = emptyState('image', 'Tidak ada foto, video, atau audio di folder ini. Pilih folder galeri lain di atas.');
-    $('galleryGrid').innerHTML += d.items.map((it) => it.kind === 'audio'
+    $('galleryGrid').insertAdjacentHTML('beforeend', d.items.map((it) => it.kind === 'audio'
       ? `<button class="gal-item gal-audio" data-gpath="${esc(it.path)}" data-groot="${it.root}" data-gname="${esc(it.name)}" data-gkind="audio" aria-label="Audio ${esc(it.name)}"><span class="gal-audio-icon" aria-hidden="true">${faIcon('play', 'ic')}</span><span class="gal-audio-name">${esc(it.name)}</span><span class="gal-kind">Audio · ${esc(fmtBytes(it.size || 0))}</span></button>`
       : it.kind === 'video'
-      ? `<button class="gal-item" data-gpath="${esc(it.path)}" data-groot="${it.root}" data-gname="${esc(it.name)}" data-gkind="video" aria-label="Video ${esc(it.name)}"><video preload="metadata" muted playsinline src="${galleryViewUrl(it)}#t=0.1"></video><span class="gal-play" aria-hidden="true">${faIcon('play', 'ic')}</span><span class="gal-kind">Video · ${esc(fmtBytes(it.size || 0))}</span></button>`
-      : `<button class="gal-item" data-gpath="${esc(it.path)}" data-groot="${it.root}" data-gname="${esc(it.name)}" data-gkind="image" aria-label="${esc(it.name)}"><img loading="lazy" src="${galleryViewUrl(it)}" alt="${esc(it.name)}"></button>`).join('');
+      ? `<button class="gal-item" data-gpath="${esc(it.path)}" data-groot="${it.root}" data-gname="${esc(it.name)}" data-gkind="video" aria-label="Video ${esc(it.name)}"><video preload="none" muted playsinline data-src="${galleryViewUrl(it)}"></video><span class="gal-video-state" aria-hidden="true">${faIcon('image', 'ic')}<span>Memuat thumbnail…</span></span><span class="gal-play" aria-hidden="true">${faIcon('play', 'ic')}</span><span class="gal-kind">Video · ${esc(fmtBytes(it.size || 0))}</span></button>`
+      : `<button class="gal-item" data-gpath="${esc(it.path)}" data-groot="${it.root}" data-gname="${esc(it.name)}" data-gkind="image" aria-label="${esc(it.name)}"><img loading="lazy" src="${galleryViewUrl(it)}" alt="${esc(it.name)}"></button>`).join(''));
+    hydrateVideoThumbs($('galleryGrid'));
     $('galleryGrid').querySelectorAll('.gal-item').forEach((el) => el.onclick = () => {
       const it = { root: Number(el.dataset.groot), path: el.dataset.gpath, name: el.dataset.gname, kind: el.dataset.gkind };
       galleryOpener = el;
