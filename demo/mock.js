@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.37.1';
+  var VERSION = '0.38.0';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -129,8 +129,9 @@
   var pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'stopped', mode: 'tcp', localPort: null, address: null, url: null, startedAt: null, expiresAt: null, ttlMinutes: 60, panelPort: 8080, sshPort: 8022, logs: [] };
   var wallpaperState = { has: false, loginVisible: false };
   var changelog = [
+    { version: '0.38.0', title: 'Perbaikan audit tamu langsung', notes: ['Pengguna terbatas tidak lagi dapat mengakses berkas titik sensitif (.ssh, .env, riwayat shell) di Berkas. Pindah view mulai dari atas, dock tidak menutupi konten terbawah, ada spinner muat awal, teks view sadar peran, grafik riwayat berskala tetap 0-100% dengan sumbu waktu, konsol server tergulir terlihat, dan Bantuan menandai bagian khusus pemilik.'] },
     { version: '0.37.1', title: 'Logo masuk tidak dobel + terminal terbaca', notes: ['Logo kecil header disembunyikan di halaman masuk (logo besar hero tetap, tombol tema tetap), kembali sesudah masuk. Terminal Tema Kaca lantai alpha-nya 65% dengan teks putih supaya banner/prompt terbaca di wallpaper terang.'] },
-    { version: '0.37.1', title: 'Halaman masuk naik kelas', notes: ['Halaman masuk berlogo besar, nama perangkat, jam + sapaan, dan status server ringkas di semua tema; wallpaper sendiri tampil sebelum login hanya bila pemilik mengizinkannya (bawaan mati). Nama pengguna diingat di perangkat, tombol mata + peringatan Caps Lock, animasi masuk dan goyang saat gagal. Di demo status publik + opt-in wallpaper disimulasikan.'] },
+    { version: '0.37.0', title: 'Halaman masuk naik kelas', notes: ['Halaman masuk berlogo besar, nama perangkat, jam + sapaan, dan status server ringkas di semua tema; wallpaper sendiri tampil sebelum login hanya bila pemilik mengizinkannya (bawaan mati). Nama pengguna diingat di perangkat, tombol mata + peringatan Caps Lock, animasi masuk dan goyang saat gagal. Di demo status publik + opt-in wallpaper disimulasikan.'] },
     { version: '0.36.3', title: 'Terminal tembus + widget Kaca', notes: ['Layar Terminal ikut tembus pandang di Tema Kaca mengikuti slider Opasitas kartu (berlantai 25%), tema Klasik tetap pekat. Dashboard Kaca bertambah gauge Penyimpanan + Baterai dan widget Jaringan, Uptime, Suhu baterai, Beban CPU.'] },
     { version: '0.36.2', title: 'Blur kartu Tema Kaca', notes: ['Slider Kekuatan blur kartu 0-30px: 0px membuat wallpaper tajam menembus kartu pada opasitas kecil; toggle lama kini berlabel Blur wallpaper.'] },
     { version: '0.36.1', title: 'Transparansi Tema Kaca', notes: ['Slider Opasitas kartu Tema Kaca kini 5-95% (sebelumnya 35-95%) dengan bawaan 55% untuk pengguna baru, dan dock, dialog, input, serta permukaan terminal/editor ikut berubah transparansinya secara langsung saat slider digeser.'] },
@@ -289,11 +290,17 @@
     '/api/gallery': function () {
       return {
         roots: [
-          { index: 0, name: 'Kamera', path: 'storage/shared/DCIM/Camera', exists: false },
+          { index: 0, name: 'Kamera', path: 'storage/shared/DCIM/Camera', exists: true },
           { index: 1, name: 'Pictures', path: 'storage/shared/Pictures', exists: false },
           { index: 2, name: 'Screenshots', path: 'storage/shared/DCIM/Screenshots', exists: false },
+          { index: 3, name: 'Music', path: 'storage/shared/Music', exists: false },
         ],
-        root: 0, total: 0, items: [],
+        root: 0, total: 3,
+        items: [
+          { path: 'VID_contoh.mp4', name: 'VID_contoh.mp4', size: 5242880, mtime: iso(now - 36e5), kind: 'video', root: 0 },
+          { path: 'IMG_contoh.jpg', name: 'IMG_contoh.jpg', size: 1048576, mtime: iso(now - 72e5), kind: 'image', root: 0 },
+          { path: 'lagu-contoh.mp3', name: 'lagu-contoh.mp3', size: 3145728, mtime: iso(now - 108e5), kind: 'audio', root: 0 },
+        ],
       };
     },
     '/api/files': function (q) {

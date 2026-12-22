@@ -127,6 +127,8 @@ function applyPermissionUi() {
   hide('pluginCard', !isOwner());
   hide('shareCard', !isOwner());
   hide('viewGalleryBtn', !isOwner());
+  hide('filesViewRow', !isOwner());
+  hide('filesGalleryNote', !isOwner());
   hide('gitFetchBtn', !isOwner());
   hide('gitPullBtn', !isOwner());
   hide('mkdirBtn', !hasPerm('filesWrite'));
@@ -139,7 +141,56 @@ function applyPermissionUi() {
   hide('consoleInput', !isOwner());
   hide('consoleSend', !isOwner());
   hide('consoleClear', !isOwner());
+  applyRoleCopy();
 }
+// Teks sadar peran (v0.38.0, audit tamu): deskripsi view tidak lagi
+// menjanjikan fitur khusus pemilik (speed test, aksi cepat, jadwal,
+// backup, kirim perintah konsol) kepada pengguna terbatas.
+function applyRoleCopy() {
+  const set = (id, text) => { const el = $(id); if (el) el.textContent = text; };
+  if (isOwner()) {
+    set('dashboardDesc', 'Status perangkat, riwayat, speed test, dan aksi cepat.');
+    set('drawerDashboardDesc', 'Status perangkat, riwayat, speed test, aksi cepat');
+    set('filesDesc', 'Berkas, editor, galeri, tong sampah, dan link berbagi.');
+    set('processesDesc', 'Server, konsol, jadwal, dan backup per server.');
+    set('drawerProcessesDesc', 'Server, konsol, jadwal, backup');
+    const intro = $('processesIntro'); if (intro) intro.innerHTML = 'Pantau CPU/RAM, buka konsol, dan buat backup tiap server. <strong>Batas RAM bersifat lunak:</strong> KeiNode memantau dan bereaksi, bukan membatasi secara paksa.';
+  } else {
+    set('dashboardDesc', 'Status perangkat dan riwayat pemakaian.');
+    set('drawerDashboardDesc', 'Status perangkat dan riwayat');
+    set('filesDesc', 'Berkas dan editor. Berkas titik sensitif disembunyikan untuk akun terbatas.');
+    const canControl = hasPerm('serversControl');
+    set('processesDesc', canControl
+      ? 'Server dan konsol log. Start, Stop, dan Restart sesuai izin akunmu.'
+      : 'Lihat server dan konsol log.');
+    set('drawerProcessesDesc', canControl ? 'Server, konsol, Start/Stop' : 'Server dan konsol log');
+    set('processesIntro', canControl
+      ? 'Pantau CPU/RAM, buka konsol log, dan Start/Stop/Restart server sesuai izin akunmu.'
+      : 'Pantau CPU/RAM dan buka konsol log server.');
+  }
+  // Bantuan (v0.38.0): bagian khusus pemilik ditandai untuk akun
+  // terbatas supaya tidak mencari menu yang memang tidak tampil.
+  hide0('helpLimitedNote', isOwner());
+  document.querySelectorAll('#tab-bantuan [data-help-owner]').forEach((sec) => {
+    const summary = sec.querySelector('summary');
+    if (!summary) return;
+    let badge = summary.querySelector('.help-owner-badge');
+    if (isOwner()) {
+      if (badge) badge.remove();
+      sec.classList.remove('help-unavailable');
+      return;
+    }
+    const full = sec.dataset.helpOwner === 'full';
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'badge help-owner-badge ' + (full ? 'warn' : 'manual');
+      summary.appendChild(badge);
+    }
+    badge.textContent = full ? 'Khusus pemilik' : 'Sebagian khusus pemilik';
+    sec.classList.toggle('help-unavailable', full);
+  });
+}
+function hide0(id, cond) { const el = $(id); if (el) el.classList.toggle('hidden', cond); }
 let authBusy = false;
 // Halaman masuk (v0.37.0): jam/sapaan, status publik minimal, ingat
 // nama pengguna (localStorage saja — password TIDAK pernah disimpan),
@@ -201,6 +252,7 @@ function shakeAuthCard() {
 }
 async function checkAuth() {
   let s;
+  const hideBoot = () => { const b = $('bootView'); if (b) b.classList.add('hidden'); };
   try {
     s = await api('/api/setup/status');
   } catch (e) {
@@ -215,6 +267,7 @@ async function checkAuth() {
     $('authBtn').textContent = 'Coba Lagi';
     $('authBtn').disabled = false;
     $('authBtn').onclick = () => checkAuth();
+    hideBoot();
     showAuthExtras();
     return;
   }
@@ -252,9 +305,11 @@ async function checkAuth() {
       } catch (e) { $('authError').textContent = e.message; shakeAuthCard(); }
       finally { authBusy = false; $('authBtn').disabled = false; }
     };
+    hideBoot();
     showAuthExtras();
     return;
   }
+  hideBoot();
   document.body.classList.remove('login-wallpaper');
   document.body.classList.remove('auth-screen');
   $('authView').classList.add('hidden'); $('appView').classList.remove('hidden');
@@ -617,6 +672,9 @@ function showView(name) {
   });
   closeSheet();
   closeDrawer();
+  // Pindah view selalu mulai dari atas (v0.38.0): posisi scroll view
+  // sebelumnya tidak boleh membuat judul view baru hilang ke atas.
+  window.scrollTo(0, 0);
   if (name === 'tunnel') loadTunnel();
   if (name === 'apps') loadApps();
   if (name === 'hosting') loadSites();
@@ -773,8 +831,8 @@ const GUIDE_TOPICS = {
     ]],
   ] },
   'riwayat': { title: 'Riwayat', help: 'Dashboard', sections: [
-    ['Grafik satu jam terakhir', 'p', 'CPU, RAM, dan baterai dicatat tiap 30 detik, lalu digambar sebagai grafik satu jam terakhir di Dashboard. Dari sini kamu bisa melihat apakah server yang baru dinyalakan membuat HP panas atau baterai turun lebih cepat.'],
-    ['Kenapa ada titik kosong?', 'p', 'Titik kosong berarti sampel pada detik itu tidak terbaca — bukan grafiknya rusak. Sesudah KeiNode baru menyala grafik memang kosong dulu; tunggu beberapa menit sampai sampel terkumpul.'],
+    ['Grafik satu jam terakhir', 'p', 'CPU, RAM, dan baterai dicatat tiap 30 detik, lalu digambar sebagai grafik satu jam terakhir di Dashboard dengan skala tetap 0-100% (garis grid 0/50/100% dan jam mulai-selesai di bawahnya), jadi garis datar di tengah berarti pemakaian sekitar 50%. Dari sini kamu bisa melihat apakah server yang baru dinyalakan membuat HP panas atau baterai turun lebih cepat.'],
+    ['Kenapa ada celah pada garis?', 'p', 'Celah berarti sampel pada menit itu tidak terbaca — bukan nilai nol dan bukan grafiknya rusak. Jumlah sampel yang tidak terbaca ditulis di samping judul grafik. Sesudah KeiNode baru menyala grafik memang kosong dulu; tunggu beberapa menit sampai sampel terkumpul.'],
     ['Baterai tidak terbaca?', 'p', 'Angka baterai datang dari perintah termux-battery-status milik Termux:API. Syaratnya dua-duanya: aplikasi Termux:API terpasang dari sumber yang sama dengan Termux (F-Droid dengan F-Droid, Play Store dengan Play Store — campuran sumber sering gagal diam-diam), dan paketnya di dalam Termux: pkg install termux-api. Keduanya belum lengkap, kolom baterai kosong terus.'],
   ] },
   'speedtest': { title: 'Speed Test Jaringan', help: 'Speed Test', sections: [
@@ -848,9 +906,10 @@ const GUIDE_TOPICS = {
     ['Simpan ditolak karena konflik?', 'p', 'Artinya berkas berubah di disk sejak kamu membukanya, misalnya diubah lewat Terminal. Salin isi editor, tutup, buka ulang berkasnya, lalu tempel kembali perubahanmu.'],
   ] },
   'galeri': { title: 'Galeri', help: 'Pengelola Berkas', sections: [
-    ['Foto dari tiga folder', 'p', 'Galeri membaca DCIM/Camera, Pictures, dan Screenshots. Pilih sumber foldernya, ketuk foto untuk ukuran penuh dan tombol Unduh.'],
+    ['Foto, video, dan audio dari empat folder', 'p', 'Galeri membaca DCIM/Camera, Pictures, Screenshots, dan Music. Pilih sumber foldernya, ketuk foto untuk ukuran penuh atau video (MP4/WebM/MOV) dan audio (MP3/M4A/OGG/WAV/FLAC) untuk diputar langsung di panel, lalu tombol Unduh bila perlu. Thumbnail video adalah frame pertamanya; audio tampil sebagai ubin musik.'],
     ['Galeri kosong?', 'p', 'Galeri membaca folder bersama Android lewat ~/storage, yang baru ada sesudah termux-setup-storage dijalankan sekali di Termux dan izin penyimpanannya disetujui. Belum pernah? Jalankan termux-setup-storage, setujui dialog izin Android, lalu muat ulang galeri. Folder sumber yang memang kosong juga tampil kosong — coba folder lain (Kamera/Pictures/Screenshots).'],
     ['Kenapa foto besar lambat?', 'p', 'Pratinjau memakai berkas asli, bukan thumbnail kecil. Foto belasan MB memang butuh waktu dimuat lewat WiFi.'],
+    ['Video/audio tidak berputar?', 'p', 'Video dan audio di-stream dari HP ini dan dapat di-seek, maksimal 1 GB untuk video dan 200 MB untuk audio dari panel (di atas itu unduh saja). Codec yang tidak didukung browser tetap tidak berputar — unduh lalu putar di aplikasi HP.'],
   ] },
   'git-berkas': { title: 'Git di Berkas', help: 'Pengelola Berkas', sections: [
     ['Status repo tanpa membuka terminal', 'p', 'Buka folder yang ada di dalam repositori Git dan kartu Git muncul sendiri: branch aktif, berkas berubah, dan berapa commit tertinggal dari remote. Syaratnya Git terpasang — pkg install git.'],
@@ -885,7 +944,7 @@ const GUIDE_TOPICS = {
       'Mau mengubahnya nanti: centang ulang lalu Simpan Izin, atau Reset Password — keduanya langsung memutuskan sesi pengguna itu.',
     ]],
     ['Akun tamu dengan izin seperlunya', 'p', 'Pengguna terbatas cocok untuk keluarga atau teman yang hanya perlu melihat Dashboard, membaca berkas, atau menyalakan server — tanpa memberi password pemilik. Centang izinnya satu per satu; tanpa centang, ia hanya dapat membuka Bantuan.'],
-    ['Yang tidak pernah bisa mereka buka', 'p', 'Pengaturan, Terminal, token API, backup, WebDAV, SSH, tunnel, hosting, aplikasi, database, log, jadwal, galeri, Papan Tempel, dan membuat link berbagi selalu khusus pemilik. Penegakannya di server: mengetik alamat API-nya manual tetap ditolak.'],
+    ['Yang tidak pernah bisa mereka buka', 'p', 'Pengaturan, Terminal, token API, backup, WebDAV, SSH, tunnel, hosting, aplikasi, database, log, jadwal, galeri, Papan Tempel, dan membuat link berbagi selalu khusus pemilik. Berkas titik sensitif di folder utama (.ssh, .gnupg, .config, .env, riwayat shell, dan sejenisnya) juga disembunyikan dari pengguna terbatas dan ditolak server untuk dibaca, diubah, diunduh, atau dihapus — walau izin tulis berkasnya menyala. Penegakannya di server: mengetik alamat API-nya manual tetap ditolak.'],
     ['Mengubah izin atau menghapus', 'ul', [
       'Simpan Izin (atau reset password) langsung memutuskan sesi pengguna itu; ia masuk lagi dengan izin terbaru.',
       'Hapus Pengguna langsung memutuskan sesinya dan ia tidak dapat masuk lagi.',
@@ -1440,26 +1499,50 @@ async function loadStatus() {
 function drawSpark(svgId, metaId, points, key) {
   const svg = $(svgId);
   const meta = $(metaId);
+  const axisBase = svgId.replace(/^hist/, 'hist');
+  const startEl = $(axisBase + 'Start');
+  const endEl = $(axisBase + 'End');
+  const fmtClock = (t) => new Date(t).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
   const vals = points.filter((pt) => pt[key] != null);
-  if (vals.length < 2) { svg.innerHTML = ''; meta.textContent = 'Belum ada data'; return; }
-  const W = 300, H = 60, PAD = 5;
-  let min = Math.min(...vals.map((pt) => pt[key]));
-  let max = Math.max(...vals.map((pt) => pt[key]));
-  if (max - min < 1) { max = min + 1; } // garis datar tetap tergambar di tengah rentang sempit
+  // Skala TETAP 0-100% (v0.38.0): skala otomatis lama membuat CPU
+  // 50-51% terlihat datar menempel bawah tanpa konteks. Garis grid
+  // 0/50/100 berlabel + sumbu waktu di bawah grafik.
+  const W = 300, H = 72, PADL = 30, PADR = 6, PADT = 8, PADB = 10;
+  const yFor = (v) => H - PADB - (Math.min(100, Math.max(0, v)) / 100) * (H - PADT - PADB);
+  const grid = [0, 50, 100].map((v) => {
+    const y = yFor(v).toFixed(1);
+    return `<line x1="${PADL}" y1="${y}" x2="${W - PADR}" y2="${y}" style="stroke:var(--dashed)" stroke-width="1" stroke-dasharray="3 3"/>`
+      + `<text x="${PADL - 4}" y="${Number(y) + 3}" text-anchor="end">${v}%</text>`;
+  }).join('');
+  if (vals.length < 2) {
+    svg.innerHTML = grid;
+    meta.textContent = 'Belum ada data';
+    if (startEl) startEl.textContent = '—';
+    if (endEl) endEl.textContent = '—';
+    return;
+  }
   const t0 = points[0].t, t1 = points[points.length - 1].t || t0 + 1;
-  // Pecah jadi segmen per rangkaian nilai non-null (null = celah, bukan garis karangan).
+  // Pecah jadi segmen per rangkaian nilai non-null (null = celah
+  // sampel tidak terbaca, bukan garis karangan dan bukan nol).
   const segs = [];
   let cur = [];
+  let gaps = 0;
   for (const pt of points) {
-    if (pt[key] == null) { if (cur.length) segs.push(cur); cur = []; continue; }
-    const x = PAD + ((pt.t - t0) / Math.max(1, t1 - t0)) * (W - 2 * PAD);
-    const y = H - PAD - ((pt[key] - min) / (max - min)) * (H - 2 * PAD);
-    cur.push(x.toFixed(1) + ',' + y.toFixed(1));
+    if (pt[key] == null) { gaps++; if (cur.length) segs.push(cur); cur = []; continue; }
+    const x = PADL + ((pt.t - t0) / Math.max(1, t1 - t0)) * (W - PADL - PADR);
+    cur.push(x.toFixed(1) + ',' + yFor(pt[key]).toFixed(1));
   }
   if (cur.length) segs.push(cur);
-  svg.innerHTML = segs.filter((s) => s.length > 1).map((s) => `<polyline points="${s.join(' ')}" fill="none" style="stroke:var(--focus)" stroke-width="2" stroke-linejoin="round"/>`).join('');
-  const last = vals[vals.length - 1][key];
-  meta.textContent = `Terendah ${min}% · Tertinggi ${max}% · Terakhir ${last}%`;
+  svg.innerHTML = grid + segs.filter((seg) => seg.length > 1)
+    .map((seg) => `<polyline points="${seg.join(' ')}" fill="none" style="stroke:var(--focus)" stroke-width="2" stroke-linejoin="round"/>`).join('');
+  const nums = vals.map((pt) => pt[key]);
+  const min = Math.min(...nums);
+  const max = Math.max(...nums);
+  const last = nums[nums.length - 1];
+  meta.textContent = `Terendah ${min}% · Tertinggi ${max}% · Terakhir ${last}%`
+    + (gaps ? ` · ${gaps} sampel tidak terbaca (celah garis)` : '');
+  if (startEl) startEl.textContent = fmtClock(t0);
+  if (endEl) endEl.textContent = fmtClock(t1);
 }
 async function loadHistory() {
   try {
@@ -3043,7 +3126,7 @@ $('uploadInput').onchange = async (ev) => {
   if (currentPath === uploadPath) loadFiles(uploadPath);
 };
 
-// ---------- Galeri foto (di dalam tab Berkas) ----------
+// ---------- Galeri foto + video + audio (di dalam tab Berkas) ----------
 let galleryRootSel = null; // null = pilihan server (root pertama yang ada)
 let galleryLoading = false;
 let galleryOpener = null;
@@ -3070,15 +3153,40 @@ async function loadGallery(reset) {
       if (Number(b.dataset.root) === d.root) b.classList.add('active');
       b.onclick = () => { galleryRootSel = Number(b.dataset.root); loadGallery(true); };
     });
-    $('galleryInfo').textContent = d.total ? `${d.total} foto di ${d.roots[d.root] ? d.roots[d.root].name : ''} — menampilkan ${Math.min(galleryOffset + GALLERY_PAGE, d.total)}` : 'Tidak ada foto di folder ini.';
-    if (reset && d.total === 0) $('galleryGrid').innerHTML = emptyState('image', 'Tidak ada foto di folder ini. Pilih folder galeri lain di atas.');
-    $('galleryGrid').innerHTML += d.items.map((it) => `
-      <button class="gal-item" data-gpath="${esc(it.path)}" data-groot="${it.root}" data-gname="${esc(it.name)}" aria-label="${esc(it.name)}"><img loading="lazy" src="${galleryViewUrl(it)}" alt="${esc(it.name)}"></button>`).join('');
+    $('galleryInfo').textContent = d.total ? `${d.total} foto/video/audio di ${d.roots[d.root] ? d.roots[d.root].name : ''} — menampilkan ${Math.min(galleryOffset + GALLERY_PAGE, d.total)}` : 'Tidak ada foto, video, atau audio di folder ini.';
+    if (reset && d.total === 0) $('galleryGrid').innerHTML = emptyState('image', 'Tidak ada foto, video, atau audio di folder ini. Pilih folder galeri lain di atas.');
+    $('galleryGrid').innerHTML += d.items.map((it) => it.kind === 'audio'
+      ? `<button class="gal-item gal-audio" data-gpath="${esc(it.path)}" data-groot="${it.root}" data-gname="${esc(it.name)}" data-gkind="audio" aria-label="Audio ${esc(it.name)}"><span class="gal-audio-icon" aria-hidden="true">${faIcon('play', 'ic')}</span><span class="gal-audio-name">${esc(it.name)}</span><span class="gal-kind">Audio · ${esc(fmtBytes(it.size || 0))}</span></button>`
+      : it.kind === 'video'
+      ? `<button class="gal-item" data-gpath="${esc(it.path)}" data-groot="${it.root}" data-gname="${esc(it.name)}" data-gkind="video" aria-label="Video ${esc(it.name)}"><video preload="metadata" muted playsinline src="${galleryViewUrl(it)}#t=0.1"></video><span class="gal-play" aria-hidden="true">${faIcon('play', 'ic')}</span><span class="gal-kind">Video · ${esc(fmtBytes(it.size || 0))}</span></button>`
+      : `<button class="gal-item" data-gpath="${esc(it.path)}" data-groot="${it.root}" data-gname="${esc(it.name)}" data-gkind="image" aria-label="${esc(it.name)}"><img loading="lazy" src="${galleryViewUrl(it)}" alt="${esc(it.name)}"></button>`).join('');
     $('galleryGrid').querySelectorAll('.gal-item').forEach((el) => el.onclick = () => {
-      const it = { root: Number(el.dataset.groot), path: el.dataset.gpath, name: el.dataset.gname };
+      const it = { root: Number(el.dataset.groot), path: el.dataset.gpath, name: el.dataset.gname, kind: el.dataset.gkind };
       galleryOpener = el;
-      $('galleryFull').src = galleryViewUrl(it);
-      $('galleryFull').alt = it.name;
+      const isVideo = it.kind === 'video';
+      const isAudio = it.kind === 'audio';
+      $('galleryFull').classList.toggle('hidden', isVideo || isAudio);
+      $('galleryVideo').classList.toggle('hidden', !isVideo);
+      $('galleryAudio').classList.toggle('hidden', !isAudio);
+      if (isAudio) {
+        $('galleryFull').src = '';
+        $('galleryVideo').pause();
+        $('galleryAudio').src = galleryViewUrl(it);
+        $('galleryNote').textContent = 'Audio di-stream dari HP ini (maksimal 200 MB untuk diputar; di atas itu unduh saja).';
+      } else if (isVideo) {
+        $('galleryAudio').pause();
+        $('galleryFull').src = '';
+        $('galleryVideo').src = galleryViewUrl(it);
+        $('galleryNote').textContent = 'Video di-stream dari HP ini (maksimal 1 GB untuk diputar; di atas itu unduh saja). Codec yang tidak didukung browser tidak akan berputar.';
+      } else {
+        $('galleryAudio').pause();
+        $('galleryVideo').pause();
+        $('galleryVideo').removeAttribute('src');
+        $('galleryVideo').load();
+        $('galleryFull').src = galleryViewUrl(it);
+        $('galleryFull').alt = it.name;
+        $('galleryNote').textContent = 'Foto besar dapat lambat dimuat karena pratinjau memakai berkas asli.';
+      }
       $('galleryName').textContent = it.name;
       $('galleryDownload').href = galleryViewUrl(it) + '&dl=1';
       $('galleryOverlay').classList.remove('hidden');
@@ -3095,6 +3203,10 @@ function closeGallery() {
   if ($('galleryOverlay').classList.contains('hidden')) return;
   $('galleryOverlay').classList.add('hidden');
   $('galleryFull').src = '';
+  const vid = $('galleryVideo');
+  if (vid) { vid.pause(); vid.removeAttribute('src'); vid.load(); }
+  const aud = $('galleryAudio');
+  if (aud) { aud.pause(); aud.removeAttribute('src'); aud.load(); }
   releaseFocusTrap(false);
   if (galleryOpener && document.contains(galleryOpener)) galleryOpener.focus();
   galleryOpener = null;
@@ -3104,10 +3216,12 @@ $('galleryOverlay').addEventListener('click', (e) => { if (e.target === $('galle
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeGallery(); });
 $('viewListBtn').onclick = () => {
   $('viewListBtn').classList.add('active'); $('viewGalleryBtn').classList.remove('active');
+  $('viewListBtn').setAttribute('aria-pressed', 'true'); $('viewGalleryBtn').setAttribute('aria-pressed', 'false');
   $('galleryView').classList.add('hidden'); $('fileList').classList.remove('hidden');
 };
 $('viewGalleryBtn').onclick = () => {
   $('viewGalleryBtn').classList.add('active'); $('viewListBtn').classList.remove('active');
+  $('viewGalleryBtn').setAttribute('aria-pressed', 'true'); $('viewListBtn').setAttribute('aria-pressed', 'false');
   $('fileList').classList.add('hidden'); $('galleryView').classList.remove('hidden');
   loadGallery(true);
 };
@@ -3174,12 +3288,17 @@ async function openProcessLog(name) {
   // jujur di UI dan nonaktifkan baris perintahnya.
   $('consoleInput').disabled = consoleAdopted;
   $('consoleSend').disabled = consoleAdopted;
-  $('consoleNote').textContent = consoleAdopted
-    ? 'Server berasal dari sesi KeiNode sebelumnya, jadi konsol hanya dapat membaca log. Jalankan ulang server untuk mengirim perintah.'
-    : 'Perintah dikirim satu baris ke server. Log diperbarui otomatis.';
-  await refreshConsoleLog();
+  $('consoleNote').textContent = !isOwner()
+    ? 'Akun terbatas hanya dapat membaca log konsol ini. Log diperbarui otomatis.'
+    : consoleAdopted
+      ? 'Server berasal dari sesi KeiNode sebelumnya, jadi konsol hanya dapat membaca log. Jalankan ulang server untuk mengirim perintah.'
+      : 'Perintah dikirim satu baris ke server. Log diperbarui otomatis.';
   $('logCard').classList.remove('hidden');
-  $('logCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  await refreshConsoleLog();
+  // Konsol dibuka terlihat + terfokus (v0.38.0): kartu bisa jauh di
+  // bawah daftar server, jadi gulir ke judulnya dan pindahkan fokus.
+  $('logCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('logTitle').focus({ preventScroll: true });
   const pre = $('logText');
   pre.scrollTop = pre.scrollHeight;
 }

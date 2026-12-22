@@ -6,6 +6,21 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.38.0
+
+Perbaikan audit tamu langsung (akun terbatas ditinjau lewat tunnel di browser; temuan Tinggi + Sedang 1-8 diperbaiki, temuan Rendah 9-12 sengaja tidak disentuh):
+
+- **Berkas titik sensitif tertutup untuk pengguna terbatas**: semua segmen path berawalan titik di folder utama (`.ssh`, `.gnupg`, `.config`, `.env`, `.bash_history`, `.git`, dst.) disembunyikan dari daftar Berkas, pencarian nama/isi, dan tong sampah, serta ditolak server-side (403) untuk baca/tulis/buat/ganti nama/hapus/unduh/pratinjau/unggah/ekstrak/kompres/ZIP/status Git — termasuk lewat symlink bernama biasa yang menunjuk ke sana dan entri arsip bertarget titik. Link berbagi memang sudah khusus pemilik. Pemilik tidak berubah; izin `filesRead`/`filesWrite` untuk berkas biasa tetap seperti sebelumnya.
+- **Navigasi**: pindah view selalu reset scroll ke atas; ruang bawah dock melayang dicadangkan (`scroll-padding-bottom` + padding body/view) supaya konten terbawah tidak tertutup pill navigasi.
+- **Muat awal**: spinner + teks "Memuat KeiNode…" sampai cek sesi selesai, bukan halaman kosong di koneksi tunnel lambat.
+- **Teks sadar peran**: deskripsi Dashboard/Berkas/Panel Server, drawer, intro Panel, dan catatan konsol menyesuaikan peran — tamu tidak lagi dijanjikan speed test, aksi cepat, jadwal, backup, atau kirim perintah konsol.
+- **Grafik riwayat**: skala tetap 0–100% dengan garis grid 0/50/100 berlabel, sumbu waktu mulai–selesai, dan celah garis dijelaskan sebagai sampel tidak terbaca (bukan nol) lengkap dengan jumlahnya.
+- **Konsol server**: kartu konsol tergulir terlihat (`block:start` + scroll-margin di atas dock) dan judulnya menerima fokus saat dibuka.
+- **Bantuan**: bagian khusus pemilik ditandai badge "Khusus pemilik" / "Sebagian khusus pemilik" untuk akun terbatas, dengan catatan penjelas di kartu pencarian Bantuan.
+- **Toolbar Berkas dirapihkan**: baris lokasi (path terpotong rapi + Naik), grid aksi sama lebar (Folder Baru/Berkas Baru/ZIP/Unggah, 2 kolom di HP, 4 di layar lebar), baris pencarian segmented Nama/Isi + kolom + Cari, dan Daftar/Galeri sebagai segmented control dengan keterangan galeri di bawahnya.
+- **Galeri video + audio**: MP4/WebM/MOV dan MP3/M4A/OGG/WAV/FLAC dari folder galeri yang sama plus folder Music; video tampil dengan thumbnail frame pertama (`<video preload="metadata">`), tanda putar, dan label ukuran, audio sebagai ubin musik berlabel nama/ukuran; ketuk membuka pemutar dengan kontrol di overlay yang sama. Server men-stream dengan HTTP Range (seek tanpa unduh penuh), plafon putar 1 GB video / 200 MB audio (di atas itu 413 + saran unduh), jail/root galeri dan khusus-pemilik sama seperti foto.
+- Smoke test: 733 pemeriksaan (724 sebelumnya + 9 guard v0.38.0: API berkas titik tamu sungguhan; navigasi/dock/spinner; teks sadar peran; grafik; konsol+Bantuan; panduan/demo/versi; toolbar Berkas; galeri video + Range; galeri audio + folder Music).
+
 ## v0.37.1
 
 Logo masuk tidak dobel + terminal terbaca (bukti screenshot HP pemilik):

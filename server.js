@@ -548,7 +548,7 @@ function contentDisposition(type, filename) {
 // sesudah open, sebelum header — kembalikan false untuk membatalkan
 // dengan 404 generik (dipakai konsumsi kuota link berbagi).
 function streamFile(req, res, abs, headers, opts = {}) {
-  const stream = fs.createReadStream(opts.fd != null ? null : abs, { fd: opts.fd, autoClose: true });
+  const stream = fs.createReadStream(opts.fd != null ? null : abs, { fd: opts.fd, autoClose: true, start: opts.start, end: opts.end });
   let started = false;
   // Stream dari fd yang sudah terbuka tidak memancarkan 'open' —
   // mulai langsung; stream dari path menunggu 'open' seperti biasa.
@@ -607,8 +607,10 @@ function serveStatic(req, res, urlPath) {
 // dari jail dan file yang tidak bisa dibaca dilewati & dihitung (skipped).
 const ZIP_MAX_FILES = 1000;
 const ZIP_MAX_TOTAL = 200 * 1024 * 1024;
-async function collectZipEntries(userPath) {
+async function collectZipEntries(userPath, opts) {
+  if (files.assertNotSensitiveRel) files.assertNotSensitiveRel(userPath || '', opts);
   const abs = files.resolveSafe(userPath || '');
+  if (files.assertNotSensitive) files.assertNotSensitive(abs, opts);
   const st = await fs.promises.stat(abs);
   // Berkas rahasia / subpohon config-data tidak pernah diarsipkan.
   // Folder yang MEMUAT rahasia boleh diarsipkan, tetapi subpohon
@@ -643,6 +645,8 @@ async function collectZipEntries(userPath) {
       let real;
       try { real = fs.realpathSync(full); } catch { skipped++; continue; }
       if (files.isInProtectedSubtree(real)) { skipped++; continue; }
+      // Pengguna terbatas: berkas titik sensitif tidak ikut ZIP (v0.38.0).
+      if (opts && opts.restricted && (e.name.startsWith('.') || files.isSensitivePath(real))) { skipped++; continue; }
       if (real === trashReal || real.startsWith(trashReal + path.sep)) { skipped++; continue; }
       if (full === trash.trashDir || full.startsWith(trash.trashDir + path.sep)) { skipped++; continue; }
       let isDir = e.isDirectory();
@@ -1200,7 +1204,10 @@ const server = http.createServer(async (req, res) => {
 
       // --- Manajer Git mini (v0.21.0): status + fetch + pull --ff-only ---
       if (p === '/api/git/status' && req.method === 'GET') {
-        try { return sendJson(res, 200, await git.status(url.searchParams.get('path') || '')); }
+        try {
+          files.assertNotSensitiveRel(url.searchParams.get('path') || '', { restricted: sessionUser.role !== 'owner' });
+          return sendJson(res, 200, await git.status(url.searchParams.get('path') || ''));
+        }
         catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
       }
       if (p === '/api/git/fetch' && req.method === 'POST') {
@@ -1668,17 +1675,21 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      if (p === '/api/files' && req.method === 'GET') return sendJson(res, 200, await files.list(url.searchParams.get('path') || ''));
-      if (p === '/api/files/search' && req.method === 'GET') return sendJson(res, 200, await files.search(url.searchParams.get('q') || '', url.searchParams.get('path') || ''));
+      // Pengguna terbatas: berkas titik sensitif disembunyikan + ditolak (v0.38.0).
+      const fileOpts = { restricted: sessionUser.role !== 'owner' };
+      if (p === '/api/files' && req.method === 'GET') return sendJson(res, 200, await files.list(url.searchParams.get('path') || '', fileOpts));
+      if (p === '/api/files/search' && req.method === 'GET') return sendJson(res, 200, await files.search(url.searchParams.get('q') || '', url.searchParams.get('path') || '', fileOpts));
       // Pencarian isi berkas teks (v0.19.0) — substring, bukan regex.
-      if (p === '/api/files/search-content' && req.method === 'GET') return sendJson(res, 200, await files.searchContent(url.searchParams.get('q') || '', url.searchParams.get('path') || ''));
+      if (p === '/api/files/search-content' && req.method === 'GET') return sendJson(res, 200, await files.searchContent(url.searchParams.get('q') || '', url.searchParams.get('path') || '', fileOpts));
       // Ekstrak arsip ZIP/TAR.GZ (v0.19.0): dest 'folder' (bawaan, folder
       // baru bernama arsip di sampingnya) atau 'here' (folder arsip itu
       // sendiri). Entri yang menarget config/auth.json atau tong sampah
       // dilewati; folder tujuan baru dibersihkan bila ekstraksi gagal.
       if (p === '/api/files/extract' && req.method === 'POST') {
         const b = await readJson(req);
+        files.assertNotSensitiveRel(b.path || '', fileOpts);
         const abs = files.resolveSafe(b.path || '');
+        files.assertNotSensitive(abs, fileOpts);
         if (files.isSecretPath(abs)) return sendJson(res, 403, { error: 'Berkas ini dilindungi dan tidak dapat diekstrak dari Berkas' });
         const kind = archiveKind(abs);
         if (!kind) throw new Error('Hanya arsip ZIP dan TAR.GZ yang dapat diekstrak');
@@ -1707,6 +1718,7 @@ const server = http.createServer(async (req, res) => {
           if (files.isInProtectedSubtree(destAbs)) throw new Error('Folder tujuan dilindungi dan tidak dapat ditimpa ekstraksi');
           const result = extractArchive(buf, kind, destAbs, {
             shouldSkip: (target) => files.isInProtectedSubtree(target)
+              || (fileOpts.restricted && files.isSensitivePath(target))
               || target === trash.trashDir || target.startsWith(trash.trashDir + path.sep),
           });
           return sendJson(res, 200, { ok: true, dest: path.relative(files.root, destAbs), ...result });
@@ -1724,7 +1736,7 @@ const server = http.createServer(async (req, res) => {
         const abs = files.resolveSafe(b.path);
         if (abs === files.root) throw new Error('Folder utama tidak dapat dikompres dari sini');
         if (abs === trash.trashDir || abs.startsWith(trash.trashDir + path.sep)) throw new Error('Isi tong sampah tidak dapat dikompres');
-        const { entries, skipped } = await collectZipEntries(b.path);
+        const { entries, skipped } = await collectZipEntries(b.path, fileOpts);
         if (!entries.length) throw new Error('Tidak ada isi yang dapat dikompres');
         const parentAbs = path.dirname(abs);
         if (files.isInProtectedSubtree(parentAbs)) return sendJson(res, 403, { error: 'Folder ini dilindungi dan tidak dapat ditulisi dari Berkas' });
@@ -1739,13 +1751,13 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true, path: path.relative(files.root, destAbs), size: zipBuf.length, entries: entries.length, skipped });
       }
       // Tong sampah (v0.19.0).
-      if (p === '/api/files/trash' && req.method === 'GET') return sendJson(res, 200, trash.list());
-      if (p === '/api/files/trash/restore' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, trash.restore(b.id)); }
-      if (p === '/api/files/trash/delete' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await trash.removePermanentAsync(b.id)); }
-      if (p === '/api/files/trash/empty' && req.method === 'POST') return sendJson(res, 200, await trash.emptyAsync());
+      if (p === '/api/files/trash' && req.method === 'GET') return sendJson(res, 200, trash.list(fileOpts));
+      if (p === '/api/files/trash/restore' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, trash.restore(b.id, fileOpts)); }
+      if (p === '/api/files/trash/delete' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await trash.removePermanentAsync(b.id, fileOpts)); }
+      if (p === '/api/files/trash/empty' && req.method === 'POST') return sendJson(res, 200, await trash.emptyAsync(fileOpts));
       if (p === '/api/files/zip' && req.method === 'GET') {
         const target = url.searchParams.get('path') || '';
-        const { entries, skipped } = await collectZipEntries(target);
+        const { entries, skipped } = await collectZipEntries(target, fileOpts);
         const zipBuf = createZip(entries);
         const base = path.basename(files.resolveSafe(target)) || 'keinode';
         const headers = { 'Content-Type': 'application/zip', 'Content-Disposition': contentDisposition('attachment', `${base}.zip`), 'Content-Length': zipBuf.length };
@@ -1756,21 +1768,23 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/files/read' && req.method === 'GET') {
         // Berkas rahasia config tidak dibaca lewat Berkas/editor.
         if (files.isSecretPath(files.resolveSafe(url.searchParams.get('path') || ''))) return sendJson(res, 403, { error: 'Berkas ini dilindungi dan tidak dapat dibuka dari Berkas' });
-        return sendJson(res, 200, await files.readText(url.searchParams.get('path') || ''));
+        return sendJson(res, 200, await files.readText(url.searchParams.get('path') || '', fileOpts));
       }
-      if (p === '/api/files/create' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 201, await files.createText(b.path)); }
+      if (p === '/api/files/create' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 201, await files.createText(b.path, fileOpts)); }
       if (p === '/api/files/write' && req.method === 'POST') {
         const b = await readJson(req);
         if (files.isSecretPath(files.resolveSafe(b.path || ''))) return sendJson(res, 403, { error: 'Berkas ini dilindungi dan tidak dapat diubah dari Berkas' });
-        return sendJson(res, 200, await files.writeText(b.path, b.content, b.expectedMtimeMs));
+        return sendJson(res, 200, await files.writeText(b.path, b.content, b.expectedMtimeMs, fileOpts));
       }
-      if (p === '/api/files/mkdir' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await files.mkdir(b.path)); }
-      if (p === '/api/files/rename' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await files.rename(b.from, b.to)); }
+      if (p === '/api/files/mkdir' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await files.mkdir(b.path, fileOpts)); }
+      if (p === '/api/files/rename' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, await files.rename(b.from, b.to, fileOpts)); }
       // Hapus di Berkas = pindah ke tong sampah (v0.19.0), bukan permanen.
-      if (p === '/api/files/delete' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, trash.move(b.path)); }
+      if (p === '/api/files/delete' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 200, trash.move(b.path, fileOpts)); }
       if (p === '/api/files/download' && req.method === 'GET') {
         const abs = files.resolveSafe(url.searchParams.get('path') || '');
         if (files.isSecretPath(abs)) return sendJson(res, 403, { error: 'Berkas ini dilindungi dan tidak dapat diunduh dari Berkas' });
+        files.assertNotSensitiveRel(url.searchParams.get('path') || '', fileOpts);
+        files.assertNotSensitive(abs, fileOpts);
         const st = await fs.promises.stat(abs);
         if (!st.isFile()) return sendJson(res, 400, { error: 'Bukan berkas' });
         return streamFile(req, res, abs, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': contentDisposition('attachment', path.basename(abs)), 'Content-Length': st.size });
@@ -1790,6 +1804,8 @@ const server = http.createServer(async (req, res) => {
         };
         const abs = files.resolveSafe(url.searchParams.get('path') || '');
         if (files.isSecretPath(abs)) return sendJson(res, 403, { error: 'Berkas ini dilindungi dan tidak dapat dipratinjau dari Berkas' });
+        files.assertNotSensitiveRel(url.searchParams.get('path') || '', fileOpts);
+        files.assertNotSensitive(abs, fileOpts);
         const ext = path.extname(abs).toLowerCase();
         const mime = PREVIEW_MIME[ext];
         if (!mime) return sendJson(res, 400, { error: 'Jenis berkas ini tidak dapat dipratinjau' });
@@ -1817,7 +1833,7 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 403, { error: 'Folder ini dilindungi dan tidak dapat ditulisi dari Berkas' });
         }
         const buf = await readBody(req, 50 * 1024 * 1024);
-        return sendJson(res, 200, await files.saveUpload(url.searchParams.get('path') || '', name, buf));
+        return sendJson(res, 200, await files.saveUpload(url.searchParams.get('path') || '', name, buf, fileOpts));
       }
 
       if (p === '/api/processes' && req.method === 'GET') {
@@ -1975,7 +1991,10 @@ const server = http.createServer(async (req, res) => {
       if (schedAct && req.method === 'PUT') { const b = await readJson(req); return sendJson(res, 200, scheduler.update(decodeURIComponent(schedAct[1]), b)); }
       if (schedAct && req.method === 'DELETE') return sendJson(res, 200, scheduler.remove(decodeURIComponent(schedAct[1])));
 
-      // Galeri foto (lib/gallery.js) — izin path-nya terpisah dari jail files.
+      // Galeri foto + video (lib/gallery.js) — izin path-nya terpisah
+      // dari jail files; khusus pemilik (default-deny izin), sama
+      // seperti foto sebelumnya. Video di-stream dengan Range supaya
+      // pemutar browser bisa seek tanpa mengunduh seluruh berkas.
       if (p === '/api/gallery' && req.method === 'GET') {
         return sendJson(res, 200, await gallery.list({
           root: url.searchParams.get('root'),
@@ -1987,12 +2006,36 @@ const server = http.createServer(async (req, res) => {
         const abs = gallery.resolveView(url.searchParams.get('root'), url.searchParams.get('path') || '');
         const st = await fs.promises.stat(abs);
         if (!st.isFile()) return sendJson(res, 400, { error: 'Bukan berkas' });
+        const ext = path.extname(abs).toLowerCase();
+        const isVideo = gallery.VIDEO_EXT.has(ext);
+        if (isVideo && url.searchParams.get('dl') !== '1' && st.size > gallery.MAX_VIDEO_BYTES) {
+          return sendJson(res, 413, { error: 'Video terlalu besar untuk diputar dari panel (maksimal 1 GB) — unduh saja' });
+        }
+        if (gallery.AUDIO_EXT.has(ext) && url.searchParams.get('dl') !== '1' && st.size > gallery.MAX_AUDIO_BYTES) {
+          return sendJson(res, 413, { error: 'Audio terlalu besar untuk diputar dari panel (maksimal 200 MB) — unduh saja' });
+        }
         const headers = {
-          'Content-Type': gallery.MIME[path.extname(abs).toLowerCase()] || 'application/octet-stream',
-          'Content-Length': st.size,
+          'Content-Type': gallery.MIME[ext] || 'application/octet-stream',
           'Cache-Control': 'private, max-age=3600',
+          'Accept-Ranges': 'bytes',
         };
         if (url.searchParams.get('dl') === '1') headers['Content-Disposition'] = contentDisposition('attachment', path.basename(abs));
+        const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
+        if (range && st.size > 0) {
+          let start = range[1] === '' ? null : Number(range[1]);
+          let end = range[2] === '' ? null : Number(range[2]);
+          if (start == null && end == null) { start = 0; end = st.size - 1; }
+          else if (start == null) { start = Math.max(0, st.size - end); end = st.size - 1; }
+          else if (end == null || end >= st.size) end = st.size - 1;
+          if (start > end || start >= st.size) {
+            res.writeHead(416, { 'Content-Range': 'bytes */' + st.size });
+            return res.end();
+          }
+          headers['Content-Range'] = `bytes ${start}-${end}/${st.size}`;
+          headers['Content-Length'] = end - start + 1;
+          return streamFile(req, res, abs, headers, { status: 206, start, end });
+        }
+        headers['Content-Length'] = st.size;
         return streamFile(req, res, abs, headers);
       }
 

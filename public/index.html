@@ -63,6 +63,16 @@
   </div>
 </header>
 
+<!-- Muat awal (v0.38.0): spinner sampai cek sesi selesai, supaya
+     halaman tidak kosong melompong di koneksi tunnel yang lambat. -->
+<section id="bootView" class="boot-wrap" role="status" aria-label="Memuat KeiNode">
+  <div class="boot-card card">
+    <div class="boot-spinner" aria-hidden="true"></div>
+    <p class="boot-text">Memuat KeiNode…</p>
+    <p class="muted">Memeriksa sesi masuk.</p>
+  </div>
+</section>
+
 <!-- Setup / Masuk (v0.37.0): logo besar + nama perangkat + jam/sapaan
      + status publik minimal di atas kartu masuk, di semua tema. -->
 <section id="authView" class="auth-wrap hidden">
@@ -97,7 +107,7 @@
   <section id="tab-dashboard" class="tabpage">
     <div class="view-head" data-view-head="dashboard">
       <div class="view-head-icon"><i data-fa="gauge-high" class="ic"></i></div>
-      <div class="view-head-text"><h2 class="view-title">Dashboard</h2><p class="view-desc">Status perangkat, riwayat, speed test, dan aksi cepat.</p></div>
+      <div class="view-head-text"><h2 class="view-title">Dashboard</h2><p class="view-desc" id="dashboardDesc">Status perangkat, riwayat, speed test, dan aksi cepat.</p></div>
     </div>
     <div class="card glass-hero" id="glassHero">
       <div class="glass-clock">
@@ -147,17 +157,20 @@
       <h3><i data-fa="clock" class="ic ic-inline"></i> Riwayat (1 jam terakhir) <button type="button" class="btn small guide-btn" data-guide="riwayat" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
       <div class="hist-block">
         <div class="row"><strong>CPU %</strong><span id="histCpuMeta" class="muted">Memuat…</span></div>
-        <svg id="histCpu" class="spark" viewBox="0 0 300 60" preserveAspectRatio="none" aria-label="Grafik CPU"></svg>
+        <svg id="histCpu" class="spark" viewBox="0 0 300 72" preserveAspectRatio="none" aria-label="Grafik CPU"></svg>
+        <div class="hist-axis muted"><span id="histCpuStart">—</span><span>skala 0–100%</span><span id="histCpuEnd">—</span></div>
       </div>
       <div class="hist-block">
         <div class="row"><strong>RAM %</strong><span id="histRamMeta" class="muted">Memuat…</span></div>
-        <svg id="histRam" class="spark" viewBox="0 0 300 60" preserveAspectRatio="none" aria-label="Grafik RAM"></svg>
+        <svg id="histRam" class="spark" viewBox="0 0 300 72" preserveAspectRatio="none" aria-label="Grafik RAM"></svg>
+        <div class="hist-axis muted"><span id="histRamStart">—</span><span>skala 0–100%</span><span id="histRamEnd">—</span></div>
       </div>
       <div class="hist-block">
         <div class="row"><strong>Baterai %</strong><span id="histBattMeta" class="muted">Memuat…</span></div>
-        <svg id="histBatt" class="spark" viewBox="0 0 300 60" preserveAspectRatio="none" aria-label="Grafik baterai"></svg>
+        <svg id="histBatt" class="spark" viewBox="0 0 300 72" preserveAspectRatio="none" aria-label="Grafik baterai"></svg>
+        <div class="hist-axis muted"><span id="histBattStart">—</span><span>skala 0–100%</span><span id="histBattEnd">—</span></div>
       </div>
-      <p class="muted">Sampel tiap 30 detik, disimpan hingga 24 jam. Titik yang tidak terbaca dikosongkan pada grafik.</p>
+      <p class="muted">Sampel tiap 30 detik, disimpan hingga 24 jam. Skala grafik tetap 0–100% (garis tengah 50%). Celah pada garis berarti sampel pada menit itu tidak terbaca — misalnya baterai tanpa Termux:API — bukan nilai nol.</p>
     </div>
     <div class="card" id="speedtestCard">
       <h3><i data-fa="gauge-high" class="ic ic-inline"></i> Speed Test Jaringan <button type="button" class="btn small guide-btn" data-guide="speedtest" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
@@ -288,31 +301,40 @@
   <section id="tab-files" class="tabpage hidden">
     <div class="view-head" data-view-head="files">
       <div class="view-head-icon"><i data-fa="folder" class="ic"></i></div>
-      <div class="view-head-text"><h2 class="view-title">Berkas</h2><p class="view-desc">Berkas, editor, galeri, tong sampah, dan link berbagi.</p></div>
+      <div class="view-head-text"><h2 class="view-title">Berkas</h2><p class="view-desc" id="filesDesc">Berkas, editor, galeri, tong sampah, dan link berbagi.</p></div>
     </div>
     <div class="card">
       <h3><i data-fa="folder" class="ic ic-inline"></i> Pengelola Berkas <button type="button" class="btn small guide-btn" data-guide="berkas" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
-      <div class="row"><strong>Lokasi:</strong> <span id="filePath">/</span>
-        <button id="fileUp" class="btn small"><i data-fa="arrow-up" class="ic ic-inline"></i> Naik</button>
-        <button id="mkdirBtn" class="btn small"><i data-fa="folder-plus" class="ic ic-inline"></i> Folder Baru</button>
-        <button id="newFileBtn" class="btn small"><i data-fa="plus" class="ic ic-inline"></i> Berkas Baru</button>
-        <button id="zipCurrentBtn" class="btn small"><i data-fa="file-zipper" class="ic ic-inline"></i> ZIP folder ini</button>
-        <label class="btn small yellow upload-label" id="uploadLabel" tabindex="0" role="button" aria-label="Unggah berkas"><i data-fa="upload" class="ic ic-inline"></i> Unggah <input id="uploadInput" type="file" multiple hidden aria-label="Pilih berkas untuk diunggah"></label>
-      </div>
-      <div id="uploadList"></div>
-      <div class="row">
-        <button id="searchModeName" class="btn small active" aria-pressed="true">Nama</button>
-        <button id="searchModeContent" class="btn small" aria-pressed="false">Isi</button>
-        <input id="searchInput" class="flex-input" placeholder="Cari berkas atau folder…" autocomplete="off" aria-label="Kata kunci pencarian berkas">
-        <button id="searchBtn" class="btn small yellow"><i data-fa="magnifying-glass" class="ic ic-inline"></i> Cari</button>
-        <button id="searchClear" class="btn small hidden"><i data-fa="xmark" class="ic ic-inline"></i> Bersihkan pencarian</button>
-      </div>
-      <p id="searchInfo" class="muted hidden"></p>
-      <div class="row">
-        <button id="viewListBtn" class="btn small active"><i data-fa="list-ul" class="ic ic-inline"></i> Daftar</button>
-        <button id="viewGalleryBtn" class="btn small"><i data-fa="image" class="ic ic-inline"></i> Galeri</button>
-        <span class="muted">Foto dari DCIM/Camera, Pictures, dan Screenshots. Kosong? Jalankan <code>termux-setup-storage</code> sekali di Termux.</span>
-        <button type="button" class="btn small guide-btn" data-guide="galeri" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button>
+      <div class="files-toolbar">
+        <div class="files-location">
+          <span class="files-location-label"><strong>Lokasi:</strong> <span id="filePath">/</span></span>
+          <button id="fileUp" class="btn small"><i data-fa="arrow-up" class="ic ic-inline"></i> Naik</button>
+        </div>
+        <div class="files-actions">
+          <button id="mkdirBtn" class="btn small"><i data-fa="folder-plus" class="ic ic-inline"></i> Folder Baru</button>
+          <button id="newFileBtn" class="btn small"><i data-fa="plus" class="ic ic-inline"></i> Berkas Baru</button>
+          <button id="zipCurrentBtn" class="btn small"><i data-fa="file-zipper" class="ic ic-inline"></i> ZIP folder ini</button>
+          <label class="btn small yellow upload-label" id="uploadLabel" tabindex="0" role="button" aria-label="Unggah berkas"><i data-fa="upload" class="ic ic-inline"></i> Unggah <input id="uploadInput" type="file" multiple hidden aria-label="Pilih berkas untuk diunggah"></label>
+        </div>
+        <div id="uploadList"></div>
+        <div class="files-search">
+          <div class="segmented" role="group" aria-label="Mode pencarian">
+            <button id="searchModeName" class="btn small active" aria-pressed="true">Nama</button>
+            <button id="searchModeContent" class="btn small" aria-pressed="false">Isi</button>
+          </div>
+          <input id="searchInput" class="flex-input" placeholder="Cari berkas atau folder…" autocomplete="off" aria-label="Kata kunci pencarian berkas">
+          <button id="searchBtn" class="btn small yellow"><i data-fa="magnifying-glass" class="ic ic-inline"></i> Cari</button>
+        </div>
+        <button id="searchClear" class="btn small hidden files-clear"><i data-fa="xmark" class="ic ic-inline"></i> Bersihkan pencarian</button>
+        <p id="searchInfo" class="muted hidden"></p>
+        <div class="files-viewrow" id="filesViewRow">
+          <div class="segmented" role="group" aria-label="Mode tampilan berkas">
+            <button id="viewListBtn" class="btn small active" aria-pressed="true"><i data-fa="list-ul" class="ic ic-inline"></i> Daftar</button>
+            <button id="viewGalleryBtn" class="btn small" aria-pressed="false"><i data-fa="image" class="ic ic-inline"></i> Galeri</button>
+          </div>
+          <button type="button" class="btn small guide-btn" data-guide="galeri" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button>
+        </div>
+        <p class="muted files-gallery-note" id="filesGalleryNote">Galeri menampilkan foto, video (MP4/WebM/MOV), dan audio (MP3/M4A/OGG/WAV/FLAC) dari DCIM/Camera, Pictures, Screenshots, dan Music. Kosong? Jalankan <code>termux-setup-storage</code> sekali di Termux.</p>
       </div>
       <div id="fileList"></div>
       <div id="galleryView" class="hidden">
@@ -427,24 +449,26 @@
       <div id="shareList"><p class="muted">Memuat…</p></div>
       <p class="muted"><strong>Link bersifat publik.</strong> Siapa pun yang memegangnya dapat mengunduh berkas sampai link dicabut, kedaluwarsa, atau kuotanya habis. Pembuka link melihat halaman unduh berisi nama berkas, ukuran, masa berlaku, dan sisa kuota; kuota baru terpakai saat tombol Unduh diketuk. Kode QR dibuat lokal di KeiNode dari alamat link yang sedang kamu pakai — pastikan alamat itu (LAN/tunnel) yang memang dapat dijangkau penerima. Link hanya terbuka bila pembuka dapat menjangkau KeiNode (WiFi yang sama dengan Mode LAN, atau Tunnel aktif).</p>
     </div>
-    <div id="galleryOverlay" class="gal-overlay hidden" role="dialog" aria-modal="true" aria-label="Foto ukuran penuh">
+    <div id="galleryOverlay" class="gal-overlay hidden" role="dialog" aria-modal="true" aria-label="Foto, video, atau audio ukuran penuh">
       <img id="galleryFull" alt="Foto ukuran penuh">
+      <video id="galleryVideo" class="hidden" controls playsinline preload="metadata" aria-label="Pemutar video galeri"></video>
+      <audio id="galleryAudio" class="hidden" controls preload="metadata" aria-label="Pemutar audio galeri"></audio>
       <div class="row">
         <strong id="galleryName" style="color:#fff"></strong>
         <a id="galleryDownload" class="btn small yellow" href="#"><i data-fa="download" class="ic ic-inline"></i> Unduh</a>
         <button id="galleryClose" class="btn small">Tutup</button>
       </div>
-      <p class="muted" style="color:#ddd">Foto besar dapat lambat dimuat karena pratinjau memakai berkas asli.</p>
+      <p class="muted" id="galleryNote" style="color:#ddd">Foto besar dapat lambat dimuat karena pratinjau memakai berkas asli.</p>
     </div>
   </section>
 
   <section id="tab-processes" class="tabpage hidden">
     <div class="view-head" data-view-head="processes">
       <div class="view-head-icon"><i data-fa="server" class="ic"></i></div>
-      <div class="view-head-text"><h2 class="view-title">Panel Server</h2><p class="view-desc">Server, konsol, jadwal, dan backup per server.</p></div>
+      <div class="view-head-text"><h2 class="view-title">Panel Server</h2><p class="view-desc" id="processesDesc">Server, konsol, jadwal, dan backup per server.</p></div>
     </div>
     <div class="card intro-card">
-      <p class="muted">Pantau CPU/RAM, buka konsol, dan buat backup tiap server. <strong>Batas RAM bersifat lunak:</strong> KeiNode memantau dan bereaksi, bukan membatasi secara paksa.</p>
+      <p class="muted" id="processesIntro">Pantau CPU/RAM, buka konsol, dan buat backup tiap server. <strong>Batas RAM bersifat lunak:</strong> KeiNode memantau dan bereaksi, bukan membatasi secara paksa.</p>
     </div>
     <div class="card" id="starterCard">
       <h3><i data-fa="download" class="ic ic-inline"></i> Buat dari Git atau Template <button type="button" class="btn small guide-btn" data-guide="git-template" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
@@ -538,7 +562,7 @@
       <p class="muted">Jadwal hanya menyalakan server, tidak menghentikannya. Jika server sudah berjalan saat jadwal tiba, jadwal dilewati.</p>
     </div>
     <div id="logCard" class="card hidden">
-      <h3 id="logTitle">Konsol</h3>
+      <h3 id="logTitle" tabindex="-1">Konsol</h3>
       <div class="spark-grid">
         <div>
           <p class="muted spark-label">CPU — riwayat ±10 menit, sampel 10 detik</p>
@@ -1145,9 +1169,10 @@
     <div class="card help-search-card">
       <label class="label-flush">Cari di bantuan <input id="helpSearch" placeholder="Contoh: lupa password, tunnel, backup…" autocomplete="off"></label>
       <p id="helpNoResult" class="muted hidden">Tidak ada bagian bantuan yang cocok dengan pencarian itu. Coba kata kunci lain.</p>
+      <p id="helpLimitedNote" class="muted hidden">Kamu masuk sebagai <strong>pengguna terbatas</strong>. Bagian bertanda <span class="badge warn">Khusus pemilik</span> tidak tersedia untuk akunmu, dan bagian bertanda <span class="badge manual">Sebagian khusus pemilik</span> hanya sebagian yang bisa kamu pakai — menu yang tidak diizinkan memang tidak tampil di panel.</p>
     </div>
 
-    <details class="card help-card" data-help open>
+    <details class="card help-card" data-help data-help-owner="partial" open>
       <summary><i data-fa="bolt" class="ic ic-inline"></i> Mulai Cepat</summary>
       <div class="help-body">
         <ol>
@@ -1160,7 +1185,7 @@
       </div>
     </details>
 
-    <details class="card help-card" data-help>
+    <details class="card help-card" data-help data-help-owner="partial">
       <summary><i data-fa="gauge-high" class="ic ic-inline"></i> Dashboard</summary>
       <div class="help-body">
         <p>Grafik riwayat memakai sampel 30 detik dan disimpan hingga 24 jam. Titik yang tidak terbaca dikosongkan pada grafik.</p>
@@ -1169,7 +1194,7 @@
       </div>
     </details>
 
-    <details class="card help-card" data-help>
+    <details class="card help-card" data-help data-help-owner="full">
       <summary><i data-fa="gauge-high" class="ic ic-inline"></i> Speed Test &amp; Plugin</summary>
       <div class="help-body">
         <p><strong>Speed Test</strong> di Dashboard mengukur ping, unduh, dan unggah HP ini ke speed.cloudflare.com (unduh 10 MB, unggah 5 MB, sekitar 15 MB kuota per jalan). Di data seluler itu kuota sungguhan. Jadwal otomatis (mati/6/12/24 jam) bawaannya mati; riwayat grafik dan daftar hasil disimpan maksimal 100 entri di HP ini. Hasilnya kecepatan jalur ke Cloudflare, bukan kecepatan WiFi lokal, dan jalan yang gagal tetap tercatat apa adanya. Khusus pemilik — pengguna terbatas tidak dapat menjalankannya.</p>
@@ -1178,7 +1203,7 @@
       </div>
     </details>
 
-    <details class="card help-card" data-help>
+    <details class="card help-card" data-help data-help-owner="partial">
       <summary><i data-fa="folder" class="ic ic-inline"></i> Pengelola Berkas</summary>
       <div class="help-body">
         <p>Semua berkas dibatasi di folder utama Berkas; lokasi <code>..</code> dan symlink yang keluar ditolak. Folder <code>config/</code> dan <code>data/</code> milik KeiNode tertutup total dari Berkas (tidak tampil, tidak dapat dibuka/diunduh/dihapus dari sini) karena berisi akun, token, dan data internal — kelola lewat UI fiturnya masing-masing. Kamu dapat mengunggah banyak berkas, mengunduh ZIP, mencari berkas, mengedit teks, dan membuka Galeri.</p>
@@ -1199,13 +1224,13 @@
     <details class="card help-card" data-help>
       <summary><i data-fa="user" class="ic ic-inline"></i> Pengguna Terbatas</summary>
       <div class="help-body">
-        <p>Pemilik dapat menambah akun terbatas di <em>Pengaturan → Pengguna Terbatas</em>: isi nama pengguna + password (minimal 8 karakter), centang izinnya, ketuk <em>Tambah Pengguna</em>, lalu berikan kredensial itu ke orangnya. Izinnya: lihat Dashboard, baca berkas, tulis berkas (termasuk baca), lihat Panel Server, dan Start/Stop/Restart server (termasuk lihat). Menu yang tidak diizinkan disembunyikan, dan server menolak permintaan di luar izin walau alamat API-nya diketik manual.</p>
+        <p>Pemilik dapat menambah akun terbatas di <em>Pengaturan → Pengguna Terbatas</em>: isi nama pengguna + password (minimal 8 karakter), centang izinnya, ketuk <em>Tambah Pengguna</em>, lalu berikan kredensial itu ke orangnya. Izinnya: lihat Dashboard, baca berkas, tulis berkas (termasuk baca), lihat Panel Server, dan Start/Stop/Restart server (termasuk lihat). Menu yang tidak diizinkan disembunyikan, dan server menolak permintaan di luar izin walau alamat API-nya diketik manual. Berkas titik sensitif di folder utama (<code>.ssh</code>, <code>.gnupg</code>, <code>.config</code>, <code>.env</code>, riwayat shell, dan sejenisnya) juga disembunyikan dari pengguna terbatas dan ditolak server untuk dibaca, diubah, atau dihapus; pemilik tetap dapat mengaksesnya.</p>
         <p>Pengguna terbatas tidak pernah dapat membuka Pengaturan, Terminal, token API, backup, WebDAV, SSH, tunnel, hosting, aplikasi, database, log, jadwal, galeri, Papan Tempel, atau membuat link berbagi. Mengubah izin atau password pengguna terbatas langsung memutuskan sesinya; ia masuk lagi dengan izin terbaru. Menghapus pengguna juga langsung memutuskan sesinya.</p>
         <p>Verifikasi dua langkah (TOTP) hanya untuk akun pemilik, parameter standar SHA-1/6 digit/30 detik — cocok dengan Google/Microsoft Authenticator, Aegis, dan 2FAS (tambah akun manual berbasis waktu, tempel secret-nya). Kunci percobaan masuk yang gagal berlaku untuk semua akun. Pengguna terbatas dapat mengganti passwordnya sendiri lewat API dengan password saat ini, atau pemilik meresetnya dari daftar pengguna.</p>
       </div>
     </details>
 
-    <details class="card help-card" data-help>
+    <details class="card help-card" data-help data-help-owner="partial">
       <summary><i data-fa="server" class="ic ic-inline"></i> Panel Server</summary>
       <div class="help-body">
         <p><strong>Membuat server:</strong> isi formulir atau ketuk saran yang tersedia. <strong>Pilih Folder</strong> mengisi Folder kerja dan memunculkan saran dari <code>package.json</code>, <code>main.py</code>, atau <code>app.py</code>. Perintah memakai daftar teks JSON dan dijalankan tanpa shell.</p>
@@ -1220,7 +1245,7 @@
       </div>
     </details>
 
-    <details class="card help-card" data-help>
+    <details class="card help-card" data-help data-help-owner="full">
       <summary><i data-fa="globe" class="ic ic-inline"></i> Hosting</summary>
       <div class="help-body">
         <p>Hanya <strong>situs statis</strong> HTML/CSS/JS. Folder situs harus berisi <code>index.html</code>.</p>
@@ -1230,7 +1255,7 @@
       </div>
     </details>
 
-    <details class="card help-card" data-help>
+    <details class="card help-card" data-help data-help-owner="full">
       <summary><i data-fa="table-cells-large" class="ic ic-inline"></i> Aplikasi</summary>
       <div class="help-body">
         <p>Status aplikasi diperiksa langsung saat halaman dimuat.</p>
@@ -1249,7 +1274,7 @@
       </div>
     </details>
 
-    <details class="card help-card" data-help>
+    <details class="card help-card" data-help data-help-owner="full">
       <summary><i data-fa="terminal" class="ic ic-inline"></i> Terminal</summary>
       <div class="help-body">
         <p>Ketuk <em>Hubungkan</em>, lalu ketuk terminal untuk membuka keyboard. Aplikasi layar penuh seperti vim dan nano didukung.</p>
@@ -1261,7 +1286,7 @@
       </div>
     </details>
 
-    <details class="card help-card" data-help>
+    <details class="card help-card" data-help data-help-owner="full">
       <summary><i data-fa="file-zipper" class="ic ic-inline"></i> Backup dan Pemulihan</summary>
       <div class="help-body">
         <p>Di <em>Pengaturan &gt; Data</em> ada dua tingkat backup:</p>
@@ -1273,14 +1298,14 @@
       </div>
     </details>
 
-    <details class="card help-card" data-help>
+    <details class="card help-card" data-help data-help-owner="full">
       <summary><i data-fa="calendar-days" class="ic ic-inline"></i> Jadwal Tugas</summary>
       <div class="help-body">
         <p>Jadwal menyalakan server pada jam tertentu atau tiap interval menit (minimal 5). Jam harian mengikuti <strong>zona waktu HP ini</strong>, bukan browser yang membuka panel. Jika server sudah berjalan, jadwal dilewati; jadwal hanya menyalakan, tidak pernah menghentikan. Jadwal harian yang terlewat karena KeiNode mati dikejar di hari yang sama begitu KeiNode menyala lagi.</p>
       </div>
     </details>
 
-    <details class="card help-card" data-help>
+    <details class="card help-card" data-help data-help-owner="full">
       <summary><i data-fa="wifi" class="ic ic-inline"></i> Tunnel &amp; Mode LAN</summary>
       <div class="help-body">
         <p><strong>Mode LAN</strong> hanya membuka halaman masuk ke perangkat lain di WiFi yang sama; mereka tetap harus masuk. Matikan bila selesai, lalu jalankan ulang KeiNode agar perubahan berlaku.</p>
@@ -1294,14 +1319,14 @@
       </div>
     </details>
 
-    <details class="card help-card" data-help>
+    <details class="card help-card" data-help data-help-owner="full">
       <summary><i data-fa="file-lines" class="ic ic-inline"></i> Log</summary>
       <div class="help-body">
         <p>Log tersedia untuk server, tunnel, dan insiden. Log server tersimpan di <code>data/keinode.log</code> dan hanya log itu yang dapat dikosongkan dari sini.</p>
       </div>
     </details>
 
-    <details class="card help-card" data-help>
+    <details class="card help-card" data-help data-help-owner="full">
       <summary><i data-fa="gear" class="ic ic-inline"></i> Pengaturan &amp; Akun</summary>
       <div class="help-body">
         <p>Ganti password, atur Mode LAN dan backup, hapus riwayat atau catatan, dan keluar dari semua sesi. Mengganti password memutuskan sesi lain.</p>
@@ -1332,7 +1357,7 @@
         <p><strong>Badge Bermasalah.</strong> Layanan berjalan tetapi tidak menjawab sehat di port-nya: mungkin masih memuat, port di variabel <code>PORT</code> salah, atau aplikasinya error. Periksa log konsol, lalu ketuk Cek sekarang.</p>
         <p><strong>Notifikasi tidak muncul.</strong> Periksa berurutan: aplikasi Termux:API terpasang dari sumber yang sama dengan Termux (campuran F-Droid/Play Store sering gagal diam-diam), paketnya terpasang di Termux (<code>pkg install termux-api</code>), izin notifikasi Termux:API diberikan di Android, lalu statusnya di Pengaturan.</p>
         <p><strong>Clone gagal.</strong> Hanya repositori publik https tanpa kredensial; periksa URL, branch, dan koneksi internet. Folder tujuan harus baru/kosong. Repo privat memang ditolak panel: clone dari Terminal sesudah kredensial Git diatur di sana (token akses pribadi/credential helper atau kunci SSH) — panel tidak menyimpan kredensial Git.</p>
-        <p><strong>Galeri kosong.</strong> Jalankan <code>termux-setup-storage</code> sekali di Termux dan setujui izin penyimpanannya, lalu muat ulang galeri. Masih kosong berarti folder sumber terpilih (Kamera/Pictures/Screenshots) memang tidak berisi foto, atau fotonya di folder lain.</p>
+        <p><strong>Galeri kosong.</strong> Jalankan <code>termux-setup-storage</code> sekali di Termux dan setujui izin penyimpanannya, lalu muat ulang galeri. Masih kosong berarti folder sumber terpilih (Kamera/Pictures/Screenshots) memang tidak berisi foto, atau foto/videonya di folder lain.</p>
         <p><strong>Speed test gagal atau hasilnya kecil.</strong> Periksa HP benar-benar tersambung internet, tidak sedang di VPN lambat, dan ulangi di WiFi yang sama pada jam berbeda — jaringan ramai menurunkan hasil. Hasilnya kecepatan jalur HP ke Cloudflare, bukan WiFi lokal. Satu jalan memakai sekitar 15 MB kuota; di data seluler itu kuota sungguhan.</p>
         <p><strong>Plugin tidak muncul atau error.</strong> Foldernya harus di <code>data/plugins/&lt;nama&gt;/</code> berisi <code>manifest.json</code> + berkas utama, lalu ketuk <em>Pindai Ulang</em>. Plugin berstatus tidak valid menyebut sebabnya di kartu (manifest rusak, izin tidak dikenal, berkas utama hilang). Plugin baru selalu mati sampai diaktifkan; error saat jalan tercatat di log plugin dan tidak menjatuhkan panel.</p>
         <p><strong>Port sudah dipakai (EADDRINUSE).</strong> Layanan lain sudah mendengarkan port itu — server/situs/aplikasi lain, atau proses lama yang belum berhenti. Panel tidak mengambil alih port orang lain: Stop layanan yang memakainya, atau ganti port server/situsmu ke yang bebas, lalu Start lagi. Badge <em>Port dipakai proses lain</em> di kartu database artinya hal yang sama.</p>
@@ -1409,10 +1434,10 @@ keinode start</pre>
       <button id="drawerClose" class="btn small iconbtn" title="Tutup menu" aria-label="Tutup menu"><i data-fa="xmark" class="ic"></i></button>
     </div>
     <nav class="drawer-list">
-      <button class="drawer-item" data-nav="dashboard"><i data-fa="gauge-high" class="ic"></i><span class="drawer-text"><strong>Dashboard</strong><small>Status perangkat, riwayat, speed test, aksi cepat</small></span></button>
+      <button class="drawer-item" data-nav="dashboard"><i data-fa="gauge-high" class="ic"></i><span class="drawer-text"><strong>Dashboard</strong><small id="drawerDashboardDesc">Status perangkat, riwayat, speed test, aksi cepat</small></span></button>
       <button class="drawer-item" data-nav="files"><i data-fa="folder" class="ic"></i><span class="drawer-text"><strong>Berkas</strong><small>Berkas, editor, galeri, link berbagi</small></span></button>
       <button class="drawer-item" data-nav="terminal"><i data-fa="terminal" class="ic"></i><span class="drawer-text"><strong>Terminal</strong><small>Shell Termux multi-tab di browser</small></span></button>
-      <button class="drawer-item" data-nav="processes"><i data-fa="server" class="ic"></i><span class="drawer-text"><strong>Panel Server</strong><small>Server, konsol, jadwal, backup</small></span></button>
+      <button class="drawer-item" data-nav="processes"><i data-fa="server" class="ic"></i><span class="drawer-text"><strong>Panel Server</strong><small id="drawerProcessesDesc">Server, konsol, jadwal, backup</small></span></button>
       <button class="drawer-item" data-nav="apps"><i data-fa="table-cells-large" class="ic"></i><span class="drawer-text"><strong>Aplikasi</strong><small>Katalog aplikasi, runtime, database</small></span></button>
       <button class="drawer-item" data-nav="hosting"><i data-fa="globe" class="ic"></i><span class="drawer-text"><strong>Hosting</strong><small>Situs statis, port sendiri</small></span></button>
       <button class="drawer-item" data-nav="tunnel"><i data-fa="wifi" class="ic"></i><span class="drawer-text"><strong>Tunnel</strong><small>Tunnel, rute hostname, reverse proxy</small></span></button>

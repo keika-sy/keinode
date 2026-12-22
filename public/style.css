@@ -1035,3 +1035,69 @@ body.auth-screen .topbar .logo{display:none}
   [data-theme="glass"] .glass-gauges{justify-self:stretch}
   .glass-widgets{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* --- v0.38.0: perbaikan audit tamu langsung (temuan 2,3,5,6,7,8) --- */
+/* Dock melayang tidak menutupi konten terbawah: ruang bawah dicadangkan
+   di body + tiap view, dan lompatan scroll berhenti di atas dock. */
+html{scroll-padding-bottom:calc(132px + env(safe-area-inset-bottom))}
+body{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
+.tabpage{padding-bottom:var(--sp-4)}
+#logCard{scroll-margin-top:76px;scroll-margin-bottom:calc(132px + env(safe-area-inset-bottom))}
+#logTitle:focus{outline:3px solid var(--focus);outline-offset:3px}
+/* Muat awal: spinner + teks sampai cek sesi selesai (bukan halaman kosong). */
+.boot-wrap{display:flex;justify-content:center;padding:var(--sp-5) 0}
+.boot-card{text-align:center;min-width:min(320px,90vw)}
+.boot-spinner{width:44px;height:44px;margin:0 auto var(--sp-3);border-radius:50%;border:5px solid var(--dashed);border-top-color:var(--focus);animation:bootSpin .8s linear infinite}
+.boot-text{font-family:'Archivo',system-ui,sans-serif;font-weight:700;font-size:var(--fs-lg);margin:0}
+@keyframes bootSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.boot-spinner{animation-duration:2.4s}}
+/* Sumbu waktu grafik riwayat di bawah SVG. */
+.hist-axis{display:flex;justify-content:space-between;gap:var(--sp-2);font-size:var(--fs-xs);margin-top:2px;font-variant-numeric:tabular-nums}
+.spark{height:72px}
+.spark text{font-size:9px;fill:var(--faded);font-family:'Space Grotesk',system-ui,sans-serif}
+/* Bantuan: tanda bagian khusus pemilik untuk pengguna terbatas. */
+.help-owner-badge{margin-left:auto;flex:0 0 auto;max-width:46%;text-align:center;vertical-align:middle}
+.help-card.help-unavailable summary{opacity:.72}
+
+/* --- v0.38.0: toolbar Berkas berkelompok + galeri video --- */
+.files-toolbar{display:flex;flex-direction:column;gap:var(--sp-2);margin-bottom:var(--sp-3)}
+.files-location{display:flex;align-items:center;gap:var(--sp-2)}
+.files-location-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.files-location .btn{flex:0 0 auto}
+.files-actions{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2)}
+.files-actions .btn{width:100%;justify-content:center;white-space:nowrap}
+@media (min-width:560px){.files-actions{grid-template-columns:repeat(4,1fr)}}
+.files-search{display:flex;gap:var(--sp-2);align-items:stretch}
+.files-search .flex-input{margin-top:0;min-width:0}
+.files-search>.btn{flex:0 0 auto}
+.files-clear{align-self:flex-start}
+.segmented{display:flex;flex:0 0 auto;border:2px solid var(--ink);box-shadow:var(--sh-sm);background:var(--card)}
+.segmented .btn{border:0;box-shadow:none;min-height:44px}
+.segmented .btn+.btn{border-left:2px solid var(--ink)}
+.segmented .btn.active{background:var(--active);color:#16130e}
+.files-viewrow{display:flex;align-items:center;gap:var(--sp-2)}
+.files-viewrow .segmented .btn{min-width:104px;justify-content:center}
+.files-viewrow .guide-btn{margin-left:auto}
+.files-gallery-note{margin:0}
+[data-theme="glass"] .segmented{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.18);box-shadow:none}
+[data-theme="glass"] .segmented .btn+.btn{border-left-color:rgba(255,255,255,.18)}
+/* Galeri video: thumbnail frame pertama + tanda putar + label ukuran. */
+.gal-item{position:relative}
+.gal-item video{width:100%;height:100%;object-fit:cover;display:block;background:#000;pointer-events:none}
+.gal-play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:30px;text-shadow:0 1px 6px rgba(0,0,0,.8);pointer-events:none}
+.gal-kind{position:absolute;left:6px;bottom:6px;background:rgba(10,8,5,.78);color:#fff;border:1px solid rgba(255,255,255,.5);padding:1px 7px;font-size:var(--fs-xs);font-weight:700;pointer-events:none}
+.gal-overlay video{max-width:100%;max-height:72vh;border:2px solid #fff;background:#000}
+/* Galeri audio: ubin musik + pemutar overlay. */
+.gal-audio{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px;background:var(--input-bg);color:var(--ink)}
+.gal-audio-icon{display:flex;align-items:center;justify-content:center;width:52px;height:52px;border:2px solid var(--ink);border-radius:50%;background:var(--active);color:#16130e;font-size:22px}
+.gal-audio-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-size:var(--fs-sm)}
+.gal-overlay audio{width:min(520px,92vw)}
+[data-theme="glass"] .gal-audio{background:rgba(255,255,255,.06);color:#fff}
+
+.gal-audio .gal-kind{position:static}
+.gal-audio-name{order:2}
+.gal-audio .gal-kind{order:3}
+.gal-audio{gap:4px;padding:6px}
+.gal-audio-icon{width:40px;height:40px;flex:0 0 auto;font-size:17px}
+.gal-audio-name{font-size:var(--fs-xs);line-height:1.2}
+.gal-audio .gal-kind{white-space:nowrap}

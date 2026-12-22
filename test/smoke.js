@@ -1099,7 +1099,7 @@ async function main() {
 
     // --- v0.6.0: galeri — di env tes root storage tidak ada: exists:false, items kosong, tidak crash ---
     r = await req('GET', '/api/gallery');
-    check('gallery: shape roots (3) + total + items', r.status === 200 && Array.isArray(r.data.roots) && r.data.roots.length === 3 && typeof r.data.total === 'number' && Array.isArray(r.data.items), JSON.stringify(r.data).slice(0, 200));
+    check('gallery: shape roots (4) + total + items', r.status === 200 && Array.isArray(r.data.roots) && r.data.roots.length === 4 && typeof r.data.total === 'number' && Array.isArray(r.data.items), JSON.stringify(r.data).slice(0, 200));
     check('gallery: root tidak ada -> exists:false + items kosong', r.data.roots.every((x) => x.exists === false) && r.data.total === 0 && r.data.items.length === 0, JSON.stringify(r.data).slice(0, 200));
 
     // --- v0.5.0: pencarian file, ZIP download, restart auth, aset navbar/tema ---
@@ -1262,7 +1262,7 @@ async function main() {
       check('pratinjau v0.17.0: sandbox persis allow-scripts, tanpa izin berbahaya', html.includes('sandbox="allow-scripts"') && !html.includes('allow-same-origin') && !appJs.includes('allow-same-origin') && !html.includes('allow-top-navigation') && !appJs.includes('allow-top-navigation') && !html.includes('allow-forms') && !appJs.includes('allow-forms') && html.includes('referrerpolicy="no-referrer"'));
       check('pratinjau v0.17.0: render srcdoc dari isi editor saat ini, bukan innerHTML', appJs.includes("$('editorPreviewFrame').srcdoc = $('editorText').value") && appJs.includes('function renderEditorPreview(') && appJs.includes('function setEditorPreview(') && !appJs.includes("editorPreviewFrame').innerHTML") && !appJs.includes('editorPreviewWrap\').innerHTML'));
       check('pratinjau v0.17.0: hanya HTML, reset saat ganti/tutup berkas, kontrol kode nonaktif', appJs.includes("editorState.lang === 'html'") && appJs.includes('function isEditorHtml(') && appJs.includes('function resetEditorPreview(') && appJs.includes('preview: false') && appJs.includes("$('editorFindToggle').disabled = on") && appJs.includes("$('editorWrapToggle').disabled = on") && appJs.includes("$('editorFontMinus').disabled = on") && appJs.includes("faIcon(on ? 'code' : 'eye'") && appJs.includes("' Kode' : ' Pratinjau'") && appJs.includes('aria-pressed'));
-      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.37.1');
+      check('pratinjau v0.17.0: CSS area sama + layar penuh mengisi sisa, Bantuan + ikon + versi', css.includes('.editor-preview-wrap{display:flex;flex-direction:column;gap:var(--sp-2);height:60dvh;min-height:340px;max-height:720px') && css.includes('.editor-preview-frame{flex:1 1 auto;width:100%;min-height:0') && css.includes('.editor-card:fullscreen .editor-preview-wrap{flex:1 1 auto;height:auto;min-height:0;max-height:none}') && html.includes('<strong>Pratinjau HTML:</strong>') && html.includes('tidak dapat mengakses sesi atau API KeiNode') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"eye":') && fs.readFileSync(path.join(__dirname, '..', 'public', 'fa-icons.js'), 'utf8').includes('"code":') && require('../package.json').version === '0.38.0');
       // --- v0.18.0: pratinjau Markdown + gambar/PDF ---
       check('pratinjau v0.18.0: Markdown ikut tombol Pratinjau, wadah + catatan sendiri', html.includes('id="editorMarkdownPreview"') && html.includes('id="editorPreviewNote"') && appJs.includes('function isEditorMarkdown(') && appJs.includes("editorState.lang === 'markdown'") && appJs.includes('function isEditorPreviewable(') && appJs.includes('tautan atau gambar relatif mungkin tidak termuat') && html.includes('<strong>Pratinjau Markdown:</strong>'));
       check('pratinjau v0.18.0: renderer Markdown escape HTML mentah + saring URL berbahaya', appJs.includes('function renderMarkdown(') && appJs.includes('function renderMarkdownInline(') && appJs.includes('function mdSafeUrl(') && appJs.includes('/^https?:/i') && appJs.includes('/^mailto:/i') && appJs.includes('/^[a-z][a-z0-9+.-]*:/i') && appJs.includes('/^[/\\\\][/\\\\]/.test(u)') && appJs.includes('esc(text.slice(last, m.index))') && appJs.includes("esc(buf.join('\\n'))") && appJs.includes('rel="noopener noreferrer"') && !appJs.includes('renderMarkdown($(\'editorText\').value).replace'));
@@ -1953,7 +1953,7 @@ async function main() {
         && app20.includes('const TERM_MAX_TABS = 5') && app20.includes('Cek sekarang')
         && app20.includes('>Sehat</span>') && app20.includes('>Bermasalah</span>')
         && require('../lib/terminal').MAX_SESSIONS === 5
-        && require('../package.json').version === '0.37.1');
+        && require('../package.json').version === '0.38.0');
 
       // Tab terminal: 5 sesi bersamaan diterima, sesi ke-6 ditolak 429.
       const tabSockets = [];
@@ -2178,7 +2178,7 @@ async function main() {
         && html.includes('tidak ada merge paksa') && html.includes('config/auth.json')
         && appJs.includes('/api/git/status') && appJs.includes('needTotp')
         && appJs.includes('/api/auth/sessions/revoke')
-        && require('../package.json').version === '0.37.1');
+        && require('../package.json').version === '0.38.0');
 
       // TOTP: vektor dikenal RFC 4226 (secret ASCII baku, counter 0/1).
       const totp = require('../lib/totp');
@@ -2386,7 +2386,7 @@ async function main() {
         && html22.includes('id="cloneUrl"') && html22.includes('data-starter="node"')
         && !html22.includes('data-starter="php"')
         && appJs22.includes('loadRuntimes') && appJs22.includes('prefillProjectForm')
-        && require('../package.json').version === '0.37.1');
+        && require('../package.json').version === '0.38.0');
     }
 
     // --- v0.23.0: manajer database MariaDB/PostgreSQL/SQLite ---
@@ -2476,7 +2476,7 @@ async function main() {
         && html23.includes('id="sqliteCreate"') && html23.includes('<strong>Database:</strong>')
         && appJs23.includes('loadDatabases') && appJs23.includes('data-db-create')
         && appJs23.includes('hanya ditampilkan sekali')
-        && require('../package.json').version === '0.37.1');
+        && require('../package.json').version === '0.38.0');
     }
 
     // --- v0.24.0: rute Cloudflare Tunnel + reverse proxy hostname lokal ---
@@ -2649,7 +2649,7 @@ async function main() {
         && html24.includes('id="proxyList"') && html24.includes('<strong>Rute hostname publik</strong>')
         && appJs24.includes('loadCfRoutes') && appJs24.includes('renderProxy')
         && appJs24.includes('startTunnelMode')
-        && require('../package.json').version === '0.37.1');
+        && require('../package.json').version === '0.38.0');
     }
 
     // --- v0.21.1: bug layout Pengaturan (user-agent sesi melebar) ---
@@ -2668,7 +2668,7 @@ async function main() {
         && appJs.includes("'Browser lain'")
         && appJs.includes('esc(friendlyUserAgent(x.userAgent))')
         && !appJs.includes('esc(x.userAgent)')
-        && require('../package.json').version === '0.37.1');
+        && require('../package.json').version === '0.38.0');
     }
 
     // --- v0.25.0: SSH server + pembaruan + diagnostik + rotasi log ---
@@ -2766,8 +2766,8 @@ async function main() {
 
       r = await req('GET', '/api/updates');
       check('v0.25.0: changelog terbundel tersedia tanpa jaringan',
-        r.status === 200 && r.data.currentVersion === '0.37.1'
-        && Array.isArray(r.data.changelog) && r.data.changelog[0].version === '0.37.1'
+        r.status === 200 && r.data.currentVersion === '0.38.0'
+        && Array.isArray(r.data.changelog) && r.data.changelog[0].version === '0.38.0'
         && r.data.changelog.length >= 8);
 
       // Tanam token palsu di config + log server: unduhan diagnostik
@@ -2797,7 +2797,7 @@ async function main() {
         && html25.includes('Periksa Pembaruan') && html25.includes('Unduh Diagnostik')
         && html25.includes('Rotasi Log') && html25.includes('Catatan Versi')
         && appJs25.includes("api('/api/ssh')") && appJs25.includes("api('/api/updates/check'")
-        && require('../package.json').version === '0.37.1');
+        && require('../package.json').version === '0.38.0');
     }
 
     // --- v0.25.1: panduan hostname reverse proxy + tombol Tes ---
@@ -2843,7 +2843,7 @@ async function main() {
         && html251.includes('menjawab 502') && html251.includes('placeholder="Contoh: blogku.localhost"')
         && appJs251.includes('Langsung bisa dibuka di HP ini') && appJs251.includes('Butuh DNS/hosts')
         && appJs251.includes('data-proxytest') && appJs251.includes("api('/api/proxy/mappings/test'")
-        && require('../package.json').version === '0.37.1');
+        && require('../package.json').version === '0.38.0');
     }
 
     // --- v0.25.2: konsistensi + microcopy panduan/Bantuan ---
@@ -2878,7 +2878,7 @@ async function main() {
       check('v0.25.2: glosarium maksimal/Folder kerja + versi',
         !libText252.includes('(maks 512') && !libText252.includes('(maks 40') && !libText252.includes('Folder Kerja harus')
         && libText252.includes('maksimal 512 KB')
-        && require('../package.json').version === '0.37.1');
+        && require('../package.json').version === '0.38.0');
     }
 
 
@@ -2906,7 +2906,7 @@ async function main() {
         (html260.match(/data-guide=/g) || []).length >= 33
         && !html260.includes('Panduan</button>')
         && html260.includes('data-fa="circle-question"')
-        && require('../package.json').version === '0.37.1');
+        && require('../package.json').version === '0.38.0');
       check('v0.26.1: posisi Panduan satu aturan pojok kanan, tidak turun baris',
         css260.includes('.card h3:has(> .guide-btn),.card h4:has(> .guide-btn){display:flex;align-items:flex-start;gap:var(--sp-2);flex-wrap:nowrap;overflow-wrap:anywhere;min-width:0}')
         && css260.includes('.btn.small.guide-btn{margin-left:auto;flex:0 0 auto;width:44px;height:44px')
@@ -3960,7 +3960,7 @@ async function main() {
         && appJs265.includes('token tersimpan tidak diubah. Pakai Hapus Token API')
         && appJs265.includes("body: JSON.stringify({ connectorToken: '' })")
         && appJs265.includes("body: JSON.stringify({ apiToken: '' })")
-        && require('../package.json').version === '0.37.1');
+        && require('../package.json').version === '0.38.0');
       check('v0.26.5: editor tangkap isi sebelum simpan + penjaga in-flight Ctrl+S',
         appJs265.includes('editorState.saving')
         && appJs265.includes('if (!editorState.open || editorState.saving) return;')
@@ -4022,7 +4022,7 @@ async function main() {
       check('v0.26.5: galeri anti ketuk-ganda, overlay aksesibel, nama berkas tombol, tanpa escape ganda',
         appJs265.includes('let galleryLoading = false;')
         && appJs265.includes('if (galleryLoading) return;')
-        && html265.includes('role="dialog" aria-modal="true" aria-label="Foto ukuran penuh"')
+        && html265.includes('role="dialog" aria-modal="true" aria-label="Foto, video, atau audio ukuran penuh"')
         && appJs265.includes('function closeGallery()')
         && appJs265.includes("if (e.target === $('galleryOverlay')) closeGallery();")
         && appJs265.includes("if (e.key === 'Escape') closeGallery();")
@@ -4080,8 +4080,8 @@ async function main() {
         && app266.includes("pr.installing || pr.status === 'running' ? 'disabled'")
         && html266.indexOf('drawer-item" data-nav="apps"') < html266.indexOf('drawer-item" data-nav="hosting"'));
       check('v0.26.6: versi package + changelog terbundel teratas mengikuti rilis',
-        require('../package.json').version === '0.37.1'
-        && require('../lib/changelog').CHANGELOG[0].version === '0.37.1');
+        require('../package.json').version === '0.38.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.38.0');
       check('v0.26.6: SQLite menolak folder terlindungi + placeholder tidak mengarah ke data/',
         fs.readFileSync(path.join(__dirname, '..', 'lib', 'databases.js'), 'utf8').includes('isInProtectedSubtree(abs)')
         && html266.includes('Contoh: proyekku/toko.db'));
@@ -4172,8 +4172,8 @@ async function main() {
         && !app267.includes('Math.max(10, Math.min(20,')
         && html267.includes('rentang 5–20'));
       check('v0.27.2: versi 0.27.2 di package + changelog terbundel teratas',
-        require('../package.json').version === '0.37.1'
-        && require('../lib/changelog').CHANGELOG[0].version === '0.37.1');
+        require('../package.json').version === '0.38.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.38.0');
       const termLib = require('../lib/terminal');
       check('v0.27.6: banner ASCII smslant persis hijau + baris versi + prompt user@keinode',
         JSON.stringify(termLib.BANNER_LINES) === JSON.stringify([
@@ -4232,7 +4232,7 @@ async function main() {
       const v1Entry = (readProcs.data.processes || []).find((x) => x.name === 'v1uji');
       check('v0.28.0: /api/v1 Bearer — tanpa/salah token 401, read status+proses tersanitasi',
         noTok.status === 401 && badTok.status === 401
-        && readStatus.status === 200 && readStatus.data.version === '0.37.1' && !!readStatus.data.system
+        && readStatus.status === 200 && readStatus.data.version === '0.38.0' && !!readStatus.data.system
         && readProcs.status === 200 && !!v1Entry && v1Entry.status === 'running'
         && !('command' in v1Entry) && !('env' in v1Entry) && !('cwd' in v1Entry),
         JSON.stringify({ noTok: noTok.status, badTok: badTok.status, readStatus: readStatus.status }).slice(0, 200));
@@ -4618,8 +4618,8 @@ async function main() {
         && app29.includes("api('/api/databases/query'")
         && mock29.includes("'/api/settings/webdav'")
         && mock29.includes("'/api/databases/query'")
-        && require('../package.json').version === '0.37.1'
-        && require('../lib/changelog').CHANGELOG[0].version === '0.37.1');
+        && require('../package.json').version === '0.38.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.38.0');
     }
 
     // --- v0.30.0 Stage C: multi-pengguna + QR/landing link berbagi ---
@@ -4958,8 +4958,8 @@ async function main() {
         && app30.includes("'pengguna': { title: 'Pengguna Terbatas'")
         && mock30.includes("'/api/settings/users'") && mock30.includes('demoQr')
         && mock30.includes("role: 'owner'")
-        && require('../package.json').version === '0.37.1'
-        && require('../lib/changelog').CHANGELOG[0].version === '0.37.1');
+        && require('../package.json').version === '0.38.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.38.0');
     }
 
 
@@ -5162,8 +5162,8 @@ async function main() {
         && app31.includes("api('/api/speedtest/run'") && app31.includes("api('/api/plugins/cards')")
         && mock31.includes("'/api/speedtest'") && mock31.includes("'/api/plugins/cards'")
         && fs.existsSync(path.join(__dirname, '..', 'examples', 'plugins', 'hello', 'index.js'))
-        && require('../package.json').version === '0.37.1'
-        && require('../lib/changelog').CHANGELOG[0].version === '0.37.1');
+        && require('../package.json').version === '0.38.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.38.0');
     }
 
     // --- v0.31.1: backport Node 13 (bug HP lama: Node v13.0.0) ---
@@ -5213,9 +5213,9 @@ async function main() {
         && serverSrc.indexOf('keinodeNodeMajor >= 13') < serverSrc.indexOf("require('./lib/auth')")
         && serverSrc.includes('pkg update && pkg upgrade nodejs')
         && offenders.length === 0
-        && require('../package.json').version === '0.37.1'
+        && require('../package.json').version === '0.38.0'
         && require('../package.json').engines.node === '>=13'
-        && require('../lib/changelog').CHANGELOG[0].version === '0.37.1',
+        && require('../lib/changelog').CHANGELOG[0].version === '0.38.0',
         'pelanggar: ' + offenders.join(', '));
       // Unit lib/compat.js: rmrfSync, copyDirSync, base64url.
       const compat = require('../lib/compat');
@@ -5292,8 +5292,8 @@ async function main() {
         && html312.includes('buat password SSH dengan menjalankan <code>passwd</code> di Termux')
         && html312.includes('SSH ditolak (Permission denied)')
         && html312.includes('post-quantum key exchange')
-        && require('../package.json').version === '0.37.1'
-        && require('../lib/changelog').CHANGELOG[0].version === '0.37.1');
+        && require('../package.json').version === '0.38.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.38.0');
     }
 
     // --- v0.32.0: penjaga audit temuan 1-9 (KRITIS+TINGGI backend) ---
@@ -5558,10 +5558,10 @@ async function main() {
           && app032.includes("['Pratinjau dulu, password lagi, baru pulihkan'")
           && app032.includes('/api/backup/restore/preview')
           && app032.includes('X-KeiNode-Owner-Password')
-          && mock032.includes("var VERSION = '0.37.1'")
+          && mock032.includes("var VERSION = '0.38.0'")
           && mock032.includes('/api/backup/restore/preview')
-          && require('../package.json').version === '0.37.1'
-          && require('../lib/changelog').CHANGELOG[0].version === '0.37.1');
+          && require('../package.json').version === '0.38.0'
+          && require('../lib/changelog').CHANGELOG[0].version === '0.38.0');
       }
     }
 
@@ -5926,10 +5926,10 @@ async function main() {
           && app33.includes('X-KeiNode-Backup-Skipped')
           && app33.includes('Cookie sesi di alamat yang sama')
           && app33.includes('Ada yang dilewati dari backup?')
-          && mock33.includes("var VERSION = '0.37.1'")
+          && mock33.includes("var VERSION = '0.38.0'")
           && mock33.includes('bindWarning')
-          && require('../package.json').version === '0.37.1'
-          && require('../lib/changelog').CHANGELOG[0].version === '0.37.1');
+          && require('../package.json').version === '0.38.0'
+          && require('../lib/changelog').CHANGELOG[0].version === '0.38.0');
       }
     }
 
@@ -6055,9 +6055,9 @@ async function main() {
           && fs.readFileSync(path.join(__dirname, '..', 'docs', 'audit-v0.11.0.md'), 'utf8').includes('**Arsip —')
           && fs.readFileSync(path.join(__dirname, '..', 'docs', 'audit-v0.11.3.md'), 'utf8').includes('**Arsip —'));
         check('v0.34.0: versi paket/changelog/demo selaras',
-          require('../package.json').version === '0.37.1'
-          && require('../lib/changelog').CHANGELOG[0].version === '0.37.1'
-          && mock34.includes("var VERSION = '0.37.1'"));
+          require('../package.json').version === '0.38.0'
+          && require('../lib/changelog').CHANGELOG[0].version === '0.38.0'
+          && mock34.includes("var VERSION = '0.38.0'"));
       }
 
 
@@ -6227,8 +6227,8 @@ async function main() {
         && readmeBin.includes('keinode start') && readmeBin.includes('rm $PREFIX/bin/keinode')
         && docsBin.includes('$PREFIX/bin/keinode') && docsBin.includes('rm $PREFIX/bin/keinode')
         && helpBin.includes('$PREFIX/bin/keinode')
-        && require('../package.json').version === '0.37.1'
-        && require('../lib/changelog').CHANGELOG[0].version === '0.37.1',
+        && require('../package.json').version === '0.38.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.38.0',
         startOut.slice(0, 200));
 
       // --- v0.34.2: keinode restart (berhenti -> tunggu -> nyala lagi) ---
@@ -6375,8 +6375,8 @@ async function main() {
         && appPg.includes('ssh -p 443 -R0:localhost:<port> tcp@free.pinggy.io')
         && htmlPg.includes('Tunnel Pinggy</strong> membuka layanan lokal')
         && mockPg.includes("'/api/pinggy'") && mockPg.includes("path === '/api/pinggy/start'")
-        && require('../package.json').version === '0.37.1'
-        && require('../lib/changelog').CHANGELOG[0].version === '0.37.1');
+        && require('../package.json').version === '0.38.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.38.0');
 
       // v0.35.1: bukti HP pemilik — alamat gratis asli berdomain
       // *.run.pinggy-free.link, parser lama macet "Memulai...".
@@ -6512,8 +6512,8 @@ async function main() {
         && html360.includes('<strong>Tema:</strong>')
         && mock360.includes("'/api/wallpaper': function () { return wallpaperState; }")
         && mock360.includes("u.pathname === '/api/wallpaper'")
-        && require('../package.json').version === '0.37.1'
-        && require('../lib/changelog').CHANGELOG[0].version === '0.37.1');
+        && require('../package.json').version === '0.38.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.38.0');
     }
 
     // --- v0.36.1: transparansi Kaca terasa (rentang 5-95, permukaan turunan) ---
@@ -6539,8 +6539,8 @@ async function main() {
         && !css361.includes('--nav-bg:rgba(20,24,31,.66)')
         && !css361.includes('rgba(10,13,18,.82)')
         && css361.includes('[data-theme="glass"] .card,[data-theme="glass"] .btn')
-        && require('../package.json').version === '0.37.1'
-        && require('../lib/changelog').CHANGELOG[0].version === '0.37.1');
+        && require('../package.json').version === '0.38.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.38.0');
     }
 
     // --- v0.36.2: blur kartu Kaca bisa diatur (0px = tajam menembus) ---
@@ -6563,8 +6563,8 @@ async function main() {
         && app362.includes("root.style.setProperty('--glass-card-saturate', cardBlur > 0 ? '1.5' : '1')")
         && html362.includes("setProperty('--glass-card-blur', blurV + 'px')")
         && app362.includes('Kekuatan blur kartu mengatur buramnya kaca kartu: 0px')
-        && require('../package.json').version === '0.37.1'
-        && require('../lib/changelog').CHANGELOG[0].version === '0.37.1');
+        && require('../package.json').version === '0.38.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.38.0');
     }
 
     // --- v0.36.3: terminal tembus Kaca + widget Dashboard ---
@@ -6594,9 +6594,9 @@ async function main() {
       check('v0.36.3 panduan tema terminal/widget + demo + versi',
         app363.includes('Layar Terminal ikut tembus pandang di Tema Kaca')
         && app363.includes('gauge CPU/RAM/Penyimpanan/Baterai')
-        && fs.readFileSync(path.join(__dirname, '..', 'demo', 'mock.js'), 'utf8').includes("var VERSION = '0.37.1'")
-        && require('../package.json').version === '0.37.1'
-        && require('../lib/changelog').CHANGELOG[0].version === '0.37.1');
+        && fs.readFileSync(path.join(__dirname, '..', 'demo', 'mock.js'), 'utf8').includes("var VERSION = '0.38.0'")
+        && require('../package.json').version === '0.38.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.38.0');
     }
 
     // --- v0.37.1: halaman masuk (jam/status/wallpaper opt-in/mata) ---
@@ -6666,8 +6666,8 @@ async function main() {
         && html370.includes('Halaman masuk menampilkan logo, nama perangkat, jam, sapaan')
         && fs.readFileSync(path.join(__dirname, '..', 'demo', 'mock.js'), 'utf8').includes("'/api/public/status'")
         && fs.readFileSync(path.join(__dirname, '..', 'demo', 'mock.js'), 'utf8').includes("'/api/wallpaper/login-visibility'")
-        && require('../package.json').version === '0.37.1'
-        && require('../lib/changelog').CHANGELOG[0].version === '0.37.1');
+        && require('../package.json').version === '0.38.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.38.0');
     }
 
     // --- v0.37.1: logo header tidak dobel di layar masuk + terminal terbaca ---
@@ -6689,8 +6689,151 @@ async function main() {
         && css371.includes('brightness(.55)')
         && css371.includes('background:rgba(10,13,18,var(--glass-term-alpha,.65))')
         && app371.includes('allowTransparency: true')
-        && require('../package.json').version === '0.37.1'
-        && require('../lib/changelog').CHANGELOG[0].version === '0.37.1');
+        && require('../package.json').version === '0.38.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.38.0');
+    }
+
+
+    // --- v0.38.0: perbaikan audit tamu langsung (temuan 1-8) ---
+    {
+      const req38 = async (cookieValue, method, pth, body) => {
+        const res = await fetch(BASE + pth, {
+          method,
+          headers: { 'Content-Type': 'application/json', ...(cookieValue ? { Cookie: cookieValue } : {}) },
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        const text = await res.text();
+        let data = {};
+        try { data = JSON.parse(text); } catch { /* zip/teks */ }
+        return { status: res.status, data, text, setCookie: (res.headers.get('set-cookie') || '').split(';')[0] };
+      };
+      fs.mkdirSync(path.join(rootDir, '.ssh'), { recursive: true });
+      fs.writeFileSync(path.join(rootDir, '.ssh', 'id_audit'), 'kunci-rahasia-audit');
+      fs.writeFileSync(path.join(rootDir, '.bash_history'), 'perintah-rahasia-audit');
+      fs.writeFileSync(path.join(rootDir, '.env'), 'TOKEN=rahasia-audit');
+      fs.writeFileSync(path.join(rootDir, 'biasa-audit.txt'), 'isi biasa');
+      try { fs.symlinkSync('.ssh', path.join(rootDir, 'tautan-audit')); } catch { /* sudah ada */ }
+      await req('POST', '/api/settings/users', {
+        username: 'audit-tamu', password: 'password-audit',
+        permissions: { dashboard: true, filesWrite: true, serversView: true },
+      });
+      const login38 = await req38('', 'POST', '/api/login', { username: 'audit-tamu', password: 'password-audit' });
+      const c38 = login38.setCookie;
+      const list38 = await req38(c38, 'GET', '/api/files?path=');
+      const names38 = (list38.data.entries || []).map((e) => e.name);
+      const read38 = await req38(c38, 'GET', '/api/files/read?path=' + encodeURIComponent('.ssh/id_audit'));
+      const readLink38 = await req38(c38, 'GET', '/api/files/read?path=' + encodeURIComponent('tautan-audit/id_audit'));
+      const write38 = await req38(c38, 'POST', '/api/files/write', { path: '.env', content: 'x' });
+      const create38 = await req38(c38, 'POST', '/api/files/create', { path: '.config-baru' });
+      const del38 = await req38(c38, 'POST', '/api/files/delete', { path: '.bash_history' });
+      const search38 = await req38(c38, 'GET', '/api/files/search?q=audit&path=');
+      const grep38 = await req38(c38, 'GET', '/api/files/search-content?q=rahasia-audit&path=');
+      const dl38 = await req38(c38, 'GET', '/api/files/download?path=' + encodeURIComponent('.bash_history'));
+      const zip38 = await req38(c38, 'GET', '/api/files/zip?path=');
+      const share38 = await req38(c38, 'POST', '/api/shares', { path: '.bash_history' });
+      const normal38 = await req38(c38, 'GET', '/api/files/read?path=biasa-audit.txt');
+      const ownerList38 = await req('GET', '/api/files?path=');
+      const ownerNames38 = (ownerList38.data.entries || []).map((e) => e.name);
+      check('v0.38.0 berkas titik: tamu filesWrite tidak melihat/membaca/menulis/menghapus/mencari/mengunduh .ssh/.env/riwayat (termasuk lewat tautan), ZIP bersih, share 403, berkas biasa tetap bisa, pemilik tetap melihat',
+        login38.status === 200 && list38.status === 200
+        && !names38.some((n) => n.startsWith('.')) && !names38.includes('tautan-audit')
+        && names38.includes('biasa-audit.txt')
+        && read38.status === 403 && readLink38.status === 403
+        && write38.status === 403 && create38.status === 403 && del38.status === 403
+        && !(search38.data.results || []).some((x) => x.path.startsWith('.'))
+        && !(grep38.data.matches || []).length
+        && dl38.status === 403 && !zip38.text.includes('kunci-rahasia-audit') && !zip38.text.includes('.bash_history')
+        && share38.status === 403
+        && normal38.status === 200 && normal38.data.content === 'isi biasa'
+        && ownerNames38.includes('.ssh') && ownerNames38.includes('.bash_history'),
+        JSON.stringify({ names38, read38: read38.status, write38: write38.status, del38: del38.status, dl38: dl38.status }));
+
+      const html38 = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      const app38 = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+      const css38 = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8');
+      const mock38 = fs.readFileSync(path.join(__dirname, '..', 'demo', 'mock.js'), 'utf8');
+      check('v0.38.0 navigasi: pindah view reset scroll ke atas, ruang bawah dock dicadangkan, spinner muat awal',
+        app38.includes('window.scrollTo(0, 0)')
+        && css38.includes('scroll-padding-bottom:calc(132px + env(safe-area-inset-bottom))')
+        && css38.includes('body{padding-bottom:calc(132px + env(safe-area-inset-bottom))}')
+        && html38.includes('id="bootView"') && html38.includes('Memuat KeiNode')
+        && css38.includes('.boot-spinner') && app38.includes("hideBoot()"));
+      check('v0.38.0 teks sadar peran: deskripsi Dashboard/Berkas/Panel + catatan konsol tamu tanpa janji khusus pemilik',
+        app38.includes('function applyRoleCopy()')
+        && app38.includes("set('dashboardDesc', 'Status perangkat dan riwayat pemakaian.')")
+        && app38.includes('Berkas titik sensitif disembunyikan untuk akun terbatas')
+        && app38.includes("'Lihat server dan konsol log.'")
+        && app38.includes('Akun terbatas hanya dapat membaca log konsol ini')
+        && html38.includes('id="dashboardDesc"') && html38.includes('id="processesDesc"'));
+      check('v0.38.0 grafik riwayat: skala tetap 0-100, grid berlabel, sumbu waktu, celah dijelaskan',
+        app38.includes('Skala TETAP 0-100%')
+        && app38.includes('[0, 50, 100].map')
+        && app38.includes('sampel tidak terbaca (celah garis)')
+        && html38.includes('id="histCpuStart"') && html38.includes('skala 0–100%')
+        && html38.includes('bukan nilai nol'));
+      check('v0.38.0 konsol + Bantuan: konsol tergulir terlihat dan terfokus, bagian khusus pemilik ditandai',
+        app38.includes("$('logCard').scrollIntoView({ behavior: 'smooth', block: 'start' })")
+        && app38.includes("$('logTitle').focus({ preventScroll: true })")
+        && html38.includes('id="logTitle" tabindex="-1"')
+        && html38.includes('data-help-owner="full"') && html38.includes('data-help-owner="partial"')
+        && html38.includes('id="helpLimitedNote"')
+        && app38.includes("'Khusus pemilik'") && app38.includes("'Sebagian khusus pemilik'"));
+      check('v0.38.0 toolbar Berkas: lokasi, grid aksi sama lebar, pencarian segmented, Daftar/Galeri segmented',
+        html38.includes('class="files-toolbar"') && html38.includes('class="files-location"')
+        && html38.includes('class="files-actions"') && html38.includes('class="files-search"')
+        && html38.includes('class="segmented" role="group" aria-label="Mode pencarian"')
+        && html38.includes('aria-label="Mode tampilan berkas"')
+        && css38.includes('.files-actions{display:grid;grid-template-columns:1fr 1fr')
+        && css38.includes('.segmented{display:flex')
+        && html38.includes('Galeri menampilkan foto, video (MP4/WebM/MOV), dan audio (MP3/M4A/OGG/WAV/FLAC)'));
+      // Galeri video: seed folder Kamera di dalam root tes.
+      const camDir = path.join(rootDir, 'storage', 'shared', 'DCIM', 'Camera');
+      fs.mkdirSync(camDir, { recursive: true });
+      fs.writeFileSync(path.join(camDir, 'VID_uji.mp4'), Buffer.alloc(4096, 7));
+      fs.writeFileSync(path.join(camDir, 'IMG_uji.jpg'), Buffer.alloc(1024, 3));
+      const gal38 = await req('GET', '/api/gallery?root=0');
+      const vidItem38 = (gal38.data.items || []).find((x) => x.name === 'VID_uji.mp4');
+      const rangeRes38 = await fetch(BASE + '/api/gallery/view?root=0&path=VID_uji.mp4', {
+        headers: { Cookie: cookie, Range: 'bytes=100-199' },
+      });
+      const rangeBuf38 = Buffer.from(await rangeRes38.arrayBuffer());
+      const galGuest38 = await req38(c38, 'GET', '/api/gallery?root=0');
+      check('v0.38.0 galeri video: mp4 tampil kind video, Range 206 seek, tamu 403, thumbnail+player di UI',
+        gal38.status === 200 && !!vidItem38 && vidItem38.kind === 'video'
+        && (gal38.data.items || []).some((x) => x.name === 'IMG_uji.jpg' && x.kind === 'image')
+        && rangeRes38.status === 206 && rangeBuf38.length === 100
+        && (rangeRes38.headers.get('content-range') || '') === 'bytes 100-199/4096'
+        && (rangeRes38.headers.get('content-type') || '').includes('video/mp4')
+        && galGuest38.status === 403
+        && html38.includes('id="galleryVideo"') && html38.includes('controls playsinline')
+        && app38.includes('preload="metadata"') && app38.includes("it.kind === 'video'")
+        && app38.includes('maksimal 1 GB untuk diputar')
+        && mock38.includes("kind: 'video'"),
+        JSON.stringify({ gal: gal38.status, range: rangeRes38.status, guest: galGuest38.status }));
+      await req('DELETE', '/api/settings/users/audit-tamu');
+      const musicDir = path.join(rootDir, 'storage', 'shared', 'Music');
+      fs.mkdirSync(musicDir, { recursive: true });
+      fs.writeFileSync(path.join(musicDir, 'lagu-uji.mp3'), Buffer.alloc(2048, 5));
+      const galMusic38 = await req('GET', '/api/gallery?root=3');
+      const audItem38 = (galMusic38.data.items || []).find((x) => x.name === 'lagu-uji.mp3');
+      const audRange38 = await fetch(BASE + '/api/gallery/view?root=3&path=lagu-uji.mp3', {
+        headers: { Cookie: cookie, Range: 'bytes=0-99' },
+      });
+      await audRange38.arrayBuffer();
+      check('v0.38.0 galeri audio: folder Music + mp3 kind audio, Range 206 audio/mpeg, pemutar overlay + demo',
+        galMusic38.status === 200 && !!audItem38 && audItem38.kind === 'audio'
+        && (galMusic38.data.roots || []).some((r) => r.name === 'Music' && r.exists)
+        && audRange38.status === 206
+        && (audRange38.headers.get('content-type') || '').includes('audio/mpeg')
+        && html38.includes('id="galleryAudio"') && app38.includes("it.kind === 'audio'")
+        && app38.includes('maksimal 200 MB untuk diputar')
+        && mock38.includes("kind: 'audio'") && mock38.includes("name: 'Music'"),
+        JSON.stringify({ gal: galMusic38.status, range: audRange38.status }));
+      check('v0.38.0 panduan/demo/versi: berkas titik di panduan pengguna, demo + versi 0.38.0',
+        app38.includes('Berkas titik sensitif di folder utama (.ssh, .gnupg, .config, .env, riwayat shell')
+        && mock38.includes("var VERSION = '0.38.0'")
+        && require('../package.json').version === '0.38.0'
+        && require('../lib/changelog').CHANGELOG[0].version === '0.38.0');
     }
 
     // --- Demo statis GitHub Pages: mock + skrip build ada dan konsisten ---
