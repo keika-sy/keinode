@@ -6,6 +6,8 @@
 // Jangan dicampur per konsep yang sama.
 const $ = (id) => document.getElementById(id);
 let currentPath = '';
+let filesRoot = 'home'; // 'home' | 'storage' (storage/shared = /sdcard)
+function withFilesRoot(url) { return url + (url.includes('?') ? '&' : '?') + 'root=' + filesRoot; }
 let editorPath = '';
 let statusTimer = null;
 let historyTimer = null;
@@ -883,7 +885,7 @@ const GUIDE_TOPICS = {
     ['Catatan tidak muncul di perangkat lain?', 'p', 'Hampir selalu karena perangkat itu masuk ke KeiNode atau akun yang berbeda. Samakan dulu alamat panel dan akunnya.'],
   ] },
   'berkas': { title: 'Pengelola Berkas', help: 'Pengelola Berkas', sections: [
-    ['Folder utama, tidak lebih', 'p', 'Semua berkas terkurung di folder utama Termux. Lokasi di luar folder itu dan symlink yang menunjuk keluar ditolak, jadi panel tidak bisa dipakai mengintip folder aplikasi lain. Folder config/ dan data/ milik KeiNode sendiri juga tertutup total dari Berkas — akun, token, dan data internal hanya dikelola lewat UI fiturnya masing-masing, bukan diedit sebagai berkas.'],
+    ['Dua root, masing-masing terkurung', 'p', 'Pengelola Berkas punya switcher Home Termux dan Penyimpanan (storage/shared, yaitu /sdcard). Tiap root adalah jail terpisah: operasi di satu root tidak bisa menyeberang ke root lain, lokasi di luar root terpilih dan symlink yang menunjuk keluar ditolak, jadi panel tidak bisa dipakai mengintip folder aplikasi lain. Penyimpanan baru bisa dibuka sesudah termux-setup-storage dijalankan sekali dan izin penyimpanannya disetujui; bila belum, panel mengatakannya terus terang. Pengguna terbatas hanya bisa memakai root Penyimpanan bila punya izin berkas, dan berkas titik sensitif tetap disembunyikan untuk mereka di kedua root. Folder config/ dan data/ milik KeiNode sendiri juga tertutup total dari Berkas — akun, token, dan data internal hanya dikelola lewat UI fiturnya masing-masing, bukan diedit sebagai berkas.'],
     ['Cari nama vs cari isi', 'ul', [
       'Mode Nama mencari nama berkas, misalnya "config".',
       'Mode Isi mencari teks di dalam berkas. Ketuk hasilnya dan editor terbuka tepat di baris itu.',
@@ -905,8 +907,8 @@ const GUIDE_TOPICS = {
     ['Simpan ditolak karena konflik?', 'p', 'Artinya berkas berubah di disk sejak kamu membukanya, misalnya diubah lewat Terminal. Salin isi editor, tutup, buka ulang berkasnya, lalu tempel kembali perubahanmu.'],
   ] },
   'galeri': { title: 'Galeri', help: 'Pengelola Berkas', sections: [
-    ['Foto, video, dan audio dari empat folder', 'p', 'Galeri membaca DCIM/Camera, Pictures, Screenshots, dan Music. Pilih sumber foldernya, ketuk foto untuk ukuran penuh atau video (MP4/WebM/MOV) dan audio (MP3/M4A/OGG/WAV/FLAC) untuk diputar langsung di panel, lalu tombol Unduh bila perlu. Thumbnail video adalah frame pertamanya; audio tampil sebagai ubin musik.'],
-    ['Galeri kosong?', 'p', 'Galeri membaca folder bersama Android lewat ~/storage, yang baru ada sesudah termux-setup-storage dijalankan sekali di Termux dan izin penyimpanannya disetujui. Belum pernah? Jalankan termux-setup-storage, setujui dialog izin Android, lalu muat ulang galeri. Folder sumber yang memang kosong juga tampil kosong — coba folder lain (Kamera/Pictures/Screenshots).'],
+    ['Kategori adalah folder hasil pindai', 'p', 'Galeri memindai folder tingkat atas penyimpanan bersama Android plus subfolder DCIM, Pictures, Movies, Music, dan Download. Folder yang berisi foto/video/audio langsung di dalamnya tampil sebagai chip kategori beserta jumlahnya — geser baris chip-nya, ketuk foldernya, dan hanya isi folder itu yang dimuat 60 per halaman supaya tidak lag. Folder yang lebih dalam dari itu tidak dipindai. Ketuk foto untuk ukuran penuh atau video (MP4/WebM/MOV) dan audio (MP3/M4A/OGG/WAV/FLAC) untuk diputar langsung di panel, lalu tombol Unduh bila perlu. Thumbnail video adalah frame pertamanya; audio tampil sebagai ubin musik.'],
+    ['Galeri kosong?', 'p', 'Galeri membaca folder bersama Android lewat ~/storage, yang baru ada sesudah termux-setup-storage dijalankan sekali di Termux dan izin penyimpanannya disetujui. Belum pernah? Jalankan termux-setup-storage, setujui dialog izin Android, lalu muat ulang galeri. Folder tanpa media langsung di dalamnya tidak tampil sebagai kategori; media di folder yang lebih dalam dari tingkat atas/subfolder DCIM/Pictures/Movies/Music/Download juga tidak dipindai.'],
     ['Kenapa foto besar lambat?', 'p', 'Pratinjau memakai berkas asli, bukan thumbnail kecil. Foto belasan MB memang butuh waktu dimuat lewat WiFi.'],
     ['Pemutarnya punya KeiNode, bukan browser', 'p', 'Video dan audio dibuka dengan pemutar custom KeiNode: tombol putar besar, baris seek dengan bagian yang sudah ter-buffer, waktu berjalan/total, sebelumnya/berikutnya di daftar galeri, volume dan bisu, kecepatan 0,5×–2×, dan layar penuh untuk video. Ketuk video untuk putar/jeda; kontrol menyembunyi sendiri saat video berputar dan muncul lagi saat diketuk. Di keyboard: Spasi putar/jeda, panah kiri/kanan geser 5 detik, panah atas/bawah volume, M bisu, F layar penuh.'],
     ['Video/audio tidak berputar?', 'p', 'Video dan audio di-stream dari HP ini dan dapat di-seek, maksimal 1 GB untuk video dan 200 MB untuk audio dari panel (di atas itu unduh saja). Codec yang tidak didukung browser tetap tidak berputar dan thumbnail-nya tampil sebagai Thumbnail tidak tersedia — unduh lalu putar di aplikasi HP.'],
@@ -1831,10 +1833,10 @@ function openFilePreview(p, size) {
     toast(kind === 'pdf' ? 'PDF terlalu besar untuk pratinjau (maksimal 25 MB) — unduh saja' : 'Gambar terlalu besar untuk pratinjau (maksimal 10 MB) — unduh saja', 'error');
     return;
   }
-  const src = '/api/files/preview?path=' + encodeURIComponent(p);
+  const src = withFilesRoot('/api/files/preview?path=' + encodeURIComponent(p));
   $('filePreviewName').textContent = p;
   $('filePreviewMeta').textContent = size != null ? fmtBytes(Number(size)) : '';
-  $('filePreviewDownload').href = '/api/files/download?path=' + encodeURIComponent(p);
+  $('filePreviewDownload').href = withFilesRoot('/api/files/download?path=' + encodeURIComponent(p));
   const img = $('filePreviewImage');
   const pdf = $('filePreviewPdf');
   img.classList.toggle('hidden', kind !== 'image');
@@ -1880,8 +1882,8 @@ function fileRowHtml(e) {
       <span class="fileactions">
         ${e.type === 'file' ? `${kind ? `<button class="btn small" data-act="preview" data-path="${esc(e.path)}" data-size="${e.size == null ? '' : e.size}">${faIcon('eye', 'ic ic-inline')} Pratinjau</button>` : ''}
         ${canEdit && hasPerm('filesWrite') ? `<button class="btn small" data-act="edit" data-path="${esc(e.path)}">${faIcon('pen', 'ic ic-inline')} Edit</button>` : ''}
-        <a class="btn small" href="/api/files/download?path=${encodeURIComponent(e.path)}">${faIcon('download', 'ic ic-inline')} Unduh</a>
-        ${isOwner() ? `<button class="btn small" data-act="share" data-path="${esc(e.path)}">${faIcon('link', 'ic ic-inline')} Bagikan</button>` : ''}` : `<a class="btn small" href="/api/files/zip?path=${encodeURIComponent(e.path)}">${faIcon('file-zipper', 'ic ic-inline')} ZIP</a>`}
+        <a class="btn small" href="${withFilesRoot('/api/files/download?path=' + encodeURIComponent(e.path))}">${faIcon('download', 'ic ic-inline')} Unduh</a>
+        ${isOwner() ? `<button class="btn small" data-act="share" data-path="${esc(e.path)}">${faIcon('link', 'ic ic-inline')} Bagikan</button>` : ''}` : `<a class="btn small" href="${withFilesRoot('/api/files/zip?path=' + encodeURIComponent(e.path))}">${faIcon('file-zipper', 'ic ic-inline')} ZIP</a>`}
         ${isArchive && hasPerm('filesWrite') ? `<button class="btn small" data-act="extract" data-path="${esc(e.path)}">${faIcon('file-zipper', 'ic ic-inline')} Ekstrak</button>` : ''}
         ${hasPerm('filesWrite') ? `<button class="btn small" data-act="compress" data-path="${esc(e.path)}">${faIcon('file-zipper', 'ic ic-inline')} Kompres</button>
         <button class="btn small danger" data-act="del" data-path="${esc(e.path)}">${faIcon('trash', 'ic ic-inline')} Hapus</button>` : ''}
@@ -1906,21 +1908,21 @@ function bindFileRows() {
       const toFolder = confirm('Ekstrak ' + b.dataset.path + ' ke folder baru di sampingnya?\n\nOK = folder baru, Batal = folder ini.');
       if (!confirm('Lanjutkan ekstraksi ke ' + (toFolder ? 'folder baru' : 'folder ini') + '? Berkas senama dapat tertimpa.')) return;
       try {
-        const d = await api('/api/files/extract', { method: 'POST', body: JSON.stringify({ path: b.dataset.path, dest: toFolder ? 'folder' : 'here' }) });
+        const d = await api(withFilesRoot('/api/files/extract'), { method: 'POST', body: JSON.stringify({ path: b.dataset.path, dest: toFolder ? 'folder' : 'here' }) });
         toast('Terekstrak ' + d.extracted + ' berkas ke /' + d.dest + (d.skipped ? ' (' + d.skipped + ' dilewati)' : ''), 'success');
         loadFiles(currentPath);
       } catch (e) { toast(e.message, 'error'); }
     }
     if (b.dataset.act === 'compress') {
       try {
-        const d = await api('/api/files/compress', { method: 'POST', body: JSON.stringify({ path: b.dataset.path }) });
+        const d = await api(withFilesRoot('/api/files/compress'), { method: 'POST', body: JSON.stringify({ path: b.dataset.path }) });
         toast('ZIP dibuat: /' + d.path + (d.skipped ? ' (' + d.skipped + ' dilewati)' : ''), 'success');
         loadFiles(currentPath);
       } catch (e) { toast(e.message, 'error'); }
     }
     if (b.dataset.act === 'del' && confirm('Pindahkan ' + b.dataset.path + ' ke tong sampah? Masih dapat dipulihkan dari Tong Sampah.')) {
       try {
-        await api('/api/files/delete', { method: 'POST', body: JSON.stringify({ path: b.dataset.path }) });
+        await api(withFilesRoot('/api/files/delete'), { method: 'POST', body: JSON.stringify({ path: b.dataset.path }) });
         toast('Dipindahkan ke tong sampah', 'success');
         loadFiles(currentPath); loadTrash();
       } catch (e) { toast(e.message, 'error'); }
@@ -1932,15 +1934,45 @@ async function loadFiles(p) {
   const seq = ++filesSeq;
   clearSearch();
   try {
-    const data = await api('/api/files?path=' + encodeURIComponent(p));
+    const data = await api(withFilesRoot('/api/files?path=' + encodeURIComponent(p)));
     if (seq !== filesSeq) return; // navigasi lebih baru sudah menang
     currentPath = data.path;
-    $('filePath').textContent = '/' + data.path;
+    $('filePath').textContent = (filesRoot === 'storage' ? '/sdcard/' : '~/') + data.path;
     $('fileList').innerHTML = data.entries.map(fileRowHtml).join('') || emptyState('folder', 'Folder ini kosong. Unggah berkas atau buat folder baru untuk mulai.');
     bindFileRows();
     loadGit(currentPath);
   } catch (e) { if (seq === filesSeq) toast(e.message, 'error'); }
 }
+// Switcher root Berkas (v0.40.0): Home Termux / Penyimpanan
+// (storage/shared = /sdcard), jail terpisah per root di server.
+async function setFilesRoot(rootId) {
+  if (rootId === filesRoot) return;
+  try {
+    const d = await api('/api/files/roots');
+    const target = (d.roots || []).find((r) => r.id === rootId);
+    if (target && !target.available) {
+      $('filesRootNote').textContent = target.error || 'Penyimpanan tidak tersedia.';
+      $('filesRootNote').classList.remove('hidden');
+      toast(target.error || 'Penyimpanan tidak tersedia', 'error');
+      return;
+    }
+  } catch (e) { toast(e.message, 'error'); return; }
+  filesRoot = rootId;
+  currentPath = '';
+  $('filesRootHome').classList.toggle('active', rootId === 'home');
+  $('filesRootStorage').classList.toggle('active', rootId === 'storage');
+  $('filesRootHome').setAttribute('aria-pressed', String(rootId === 'home'));
+  $('filesRootStorage').setAttribute('aria-pressed', String(rootId === 'storage'));
+  $('filesRootNote').textContent = rootId === 'storage'
+    ? 'Penyimpanan bersama Android (/sdcard). Berkas di sini di luar Home Termux.'
+    : '';
+  $('filesRootNote').classList.toggle('hidden', rootId !== 'storage');
+  closeFilePreview();
+  loadFiles('');
+  loadTrash();
+}
+$('filesRootHome').onclick = () => setFilesRoot('home');
+$('filesRootStorage').onclick = () => setFilesRoot('storage');
 // ---------- Git mini (v0.21.0): status + Fetch + Pull fast-forward ----------
 let gitSeq = 0;
 function fmtRelative(ms) {
@@ -2014,7 +2046,7 @@ function renderGit(d) {
 async function loadGit(p) {
   const seq = ++gitSeq;
   try {
-    const d = await api('/api/git/status?path=' + encodeURIComponent(p || ''));
+    const d = await api(withFilesRoot('/api/git/status?path=' + encodeURIComponent(p || '')));
     if (seq !== gitSeq) return; // folder sudah berpindah
     renderGit(d);
   } catch { if (seq === gitSeq) $('gitCard').classList.add('hidden'); }
@@ -2024,7 +2056,7 @@ async function gitAction(kind) {
   btn.disabled = true;
   $('gitMsg').textContent = kind === 'pull' ? 'Pull berjalan…' : 'Fetch berjalan…';
   try {
-    const d = await api('/api/git/' + kind, { method: 'POST', body: JSON.stringify({ path: currentPath }) });
+    const d = await api('/api/git/' + kind, { method: 'POST', body: JSON.stringify({ path: currentPath, root: filesRoot }) });
     $('gitMsg').textContent = '';
     toast((kind === 'pull' ? 'Pull selesai' : 'Fetch selesai'), 'success');
     if (d.status) renderGit(d.status); else loadGit(currentPath);
@@ -2064,7 +2096,7 @@ async function runSearch() {
   const pathAtStart = currentPath;
   try {
     if (mode === 'content') {
-      const data = await api('/api/files/search-content?q=' + encodeURIComponent(q) + '&path=' + encodeURIComponent(pathAtStart));
+      const data = await api(withFilesRoot('/api/files/search-content?q=' + encodeURIComponent(q) + '&path=' + encodeURIComponent(pathAtStart)));
       if (seq !== searchSeq) return;
       $('searchInfo').textContent = `${data.matches.length} kecocokan untuk "${q}" di /${data.path} — ${data.scanned} berkas dipindai, ${data.skipped} dilewati${data.truncated ? ' (hasil dibatasi)' : ''}`;
       $('searchInfo').classList.remove('hidden');
@@ -2080,7 +2112,7 @@ async function runSearch() {
       });
       return;
     }
-    const data = await api('/api/files/search?q=' + encodeURIComponent(q) + '&path=' + encodeURIComponent(pathAtStart));
+    const data = await api(withFilesRoot('/api/files/search?q=' + encodeURIComponent(q) + '&path=' + encodeURIComponent(pathAtStart)));
     if (seq !== searchSeq) return;
     $('searchInfo').textContent = `${data.results.length} hasil untuk "${q}" di /${data.path}${data.truncated ? ' (dibatasi 200 hasil pertama)' : ''}`;
     $('searchInfo').classList.remove('hidden');
@@ -2092,7 +2124,7 @@ async function runSearch() {
 // ---------- Tong sampah (v0.19.0) ----------
 async function loadTrash() {
   try {
-    const data = await api('/api/files/trash');
+    const data = await api(withFilesRoot('/api/files/trash'));
     const items = data.items || [];
     $('trashList').innerHTML = items.map((i) => `
       <div class="filerow">
@@ -2109,7 +2141,7 @@ async function loadTrash() {
     $('trashEmptyBtn').classList.toggle('hidden', !items.length || !hasPerm('filesWrite'));
     $('trashList').querySelectorAll('[data-trash-restore]').forEach((b) => b.onclick = async () => {
       try {
-        const d = await api('/api/files/trash/restore', { method: 'POST', body: JSON.stringify({ id: b.dataset.trashRestore }) });
+        const d = await api(withFilesRoot('/api/files/trash/restore'), { method: 'POST', body: JSON.stringify({ id: b.dataset.trashRestore }) });
         toast('Dipulihkan ke /' + d.path, 'success');
         loadTrash(); loadFiles(currentPath);
       } catch (e) { toast(e.message, 'error'); }
@@ -2117,7 +2149,7 @@ async function loadTrash() {
     $('trashList').querySelectorAll('[data-trash-del]').forEach((b) => b.onclick = async () => {
       if (!confirm('Hapus permanen ' + b.dataset.trashName + '? Ini tidak dapat dibatalkan.')) return;
       try {
-        await api('/api/files/trash/delete', { method: 'POST', body: JSON.stringify({ id: b.dataset.trashDel }) });
+        await api(withFilesRoot('/api/files/trash/delete'), { method: 'POST', body: JSON.stringify({ id: b.dataset.trashDel }) });
         toast('Dihapus permanen', 'success');
         loadTrash();
       } catch (e) { toast(e.message, 'error'); }
@@ -2127,7 +2159,7 @@ async function loadTrash() {
 $('trashEmptyBtn').onclick = async () => {
   if (!confirm('Kosongkan tong sampah? Semua isinya dihapus permanen dan tidak dapat dibatalkan.')) return;
   try {
-    const d = await api('/api/files/trash/empty', { method: 'POST', body: '{}' });
+    const d = await api(withFilesRoot('/api/files/trash/empty'), { method: 'POST', body: '{}' });
     toast('Tong sampah dikosongkan (' + d.removed + ' isi)', 'success');
     loadTrash();
   } catch (e) { toast(e.message, 'error'); }
@@ -2162,8 +2194,10 @@ $('qrClose').onclick = () => { const dlg = $('qrDialog'); if (dlg.close) dlg.clo
 
 // ---------- Link Berbagi per berkas (v0.10.0) ----------
 let shareTargetPath = '';
+let shareTargetRoot = 'home';
 function openSharePanel(p) {
   shareTargetPath = p;
+  shareTargetRoot = filesRoot;
   $('shareTarget').textContent = p;
   $('shareResult').classList.add('hidden');
   $('shareQrBox').classList.add('hidden');
@@ -2182,6 +2216,7 @@ $('shareCreate').onclick = async () => {
       method: 'POST',
       body: JSON.stringify({
         path: shareTargetPath,
+        root: shareTargetRoot,
         ttlHours: ttlVal === '' ? null : Number(ttlVal),
         maxDownloads: maxVal === '' ? null : Number(maxVal),
       }),
@@ -2246,7 +2281,7 @@ async function loadShares() {
 $('searchBtn').onclick = runSearch;
 $('searchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearch(); });
 $('searchClear').onclick = () => loadFiles(currentPath);
-$('zipCurrentBtn').onclick = () => { location.href = '/api/files/zip?path=' + encodeURIComponent(currentPath); };
+$('zipCurrentBtn').onclick = () => { location.href = withFilesRoot('/api/files/zip?path=' + encodeURIComponent(currentPath)); };
 // ---------- Editor kode (v0.16.0) ----------
 // Upgrade editor teks lama: nomor baris, sorotan sintaks tulisan tangan
 // (zero dependency, semua isi berkas di-escape sebelum masuk innerHTML),
@@ -2705,7 +2740,7 @@ async function openEditor(p, opts = {}) {
   // selesai belakangan tapi diminta lebih dulu tidak boleh menang.
   const seq = ++editorOpenSeq;
   try {
-    const d = await api('/api/files/read?path=' + encodeURIComponent(p));
+    const d = await api(withFilesRoot('/api/files/read?path=' + encodeURIComponent(p)));
     if (seq !== editorOpenSeq) return false;
     editorPath = d.path;
     const [lang, langLabel] = detectEditorLanguage(d.path);
@@ -2763,7 +2798,7 @@ async function saveEditor() {
   editorState.saving = true;
   btn.disabled = true;
   try {
-    const d = await api('/api/files/write', {
+    const d = await api(withFilesRoot('/api/files/write'), {
       method: 'POST',
       body: JSON.stringify({ path, content, expectedMtimeMs: editorState.mtimeMs }),
     });
@@ -2848,7 +2883,7 @@ $('newFileBtn').onclick = async () => {
   if (!name || !name.trim()) return;
   const target = (currentPath ? currentPath + '/' : '') + name.trim();
   try {
-    const d = await api('/api/files/create', { method: 'POST', body: JSON.stringify({ path: target }) });
+    const d = await api(withFilesRoot('/api/files/create'), { method: 'POST', body: JSON.stringify({ path: target }) });
     toast('Berkas baru dibuat', 'success');
     await loadFiles(currentPath);
     await openEditor(d.path, { skipDirtyConfirm: true });
@@ -3065,7 +3100,7 @@ $('editorText').addEventListener('keydown', (e) => {
   }
 });
 $('fileUp').onclick = () => { const parts = currentPath.split('/').filter(Boolean); parts.pop(); loadFiles(parts.join('/')); };
-$('mkdirBtn').onclick = async () => { const n = prompt('Nama folder baru (tanpa garis miring):'); if (!n) return; try { await api('/api/files/mkdir', { method: 'POST', body: JSON.stringify({ path: (currentPath ? currentPath + '/' : '') + n }) }); toast('Folder dibuat', 'success'); loadFiles(currentPath); } catch (e) { toast(e.message, 'error'); } };
+$('mkdirBtn').onclick = async () => { const n = prompt('Nama folder baru (tanpa garis miring):'); if (!n) return; try { await api(withFilesRoot('/api/files/mkdir'), { method: 'POST', body: JSON.stringify({ path: (currentPath ? currentPath + '/' : '') + n }) }); toast('Folder dibuat', 'success'); loadFiles(currentPath); } catch (e) { toast(e.message, 'error'); } };
 // ---------- Unggah multi-berkas + progress (XHR per berkas, berurutan) ----------
 // Endpoint server tetap raw-body (?name=) — XHR dipakai supaya dapat
 // event progress per berkas. Berkas diunggah SATU PER SATU (antre) agar
@@ -3075,7 +3110,7 @@ function uploadOne(file, row, uploadPath) {
     const bar = row.querySelector('.meter-fill');
     const label = row.querySelector('.upload-status');
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/files/upload?path=' + encodeURIComponent(uploadPath) + '&name=' + encodeURIComponent(file.name));
+    xhr.open('POST', withFilesRoot('/api/files/upload?path=' + encodeURIComponent(uploadPath) + '&name=' + encodeURIComponent(file.name)));
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) { const pct = Math.round((e.loaded / e.total) * 100); bar.style.width = pct + '%'; label.textContent = pct + '%'; }
     };
@@ -3127,7 +3162,8 @@ $('uploadInput').onchange = async (ev) => {
 };
 
 // ---------- Galeri foto + video + audio (di dalam tab Berkas) ----------
-let galleryRootSel = null; // null = pilihan server (root pertama yang ada)
+let galleryFolderSel = null; // null = folder pertama hasil pindai server
+let galleryFolders = []; // kategori folder hasil pindai (chip)
 let galleryLoading = false;
 let galleryOpener = null;
 let galleryOffset = 0;
@@ -3136,7 +3172,7 @@ let galleryItems = []; // item yang sudah dimuat (untuk prev/next pemutar)
 let galleryIndex = -1;
 const GALLERY_PAGE = 60;
 function galleryViewUrl(it) {
-  return '/api/gallery/view?root=' + it.root + '&path=' + encodeURIComponent(it.path);
+  return '/api/gallery/view?folder=' + encodeURIComponent(it.folder || '') + '&path=' + encodeURIComponent(it.path);
 }
 // Thumbnail video: fragmen waktu saja sering tidak melukis frame di
 // Chrome Android (ubin kosong, bukti HP pemilik). Jadi: muat metadata
@@ -3387,30 +3423,45 @@ $('mpClose').onclick = () => closeGallery();
 $('galleryPlayer').addEventListener('pointermove', mpShowControls);
 $('galleryPlayer').addEventListener('pointerdown', mpShowControls);
 
-async function loadGallery(reset) {
+function renderGalleryFolders(activeId) {
+  // Chip kategori = folder hasil pindai server, satu baris bisa digeser.
+  $('galleryRoots').innerHTML = galleryFolders.map((f) => {
+    const c = f.counts || {};
+    const detail = `${f.path} — ${c.image || 0} foto, ${c.video || 0} video, ${c.audio || 0} audio`;
+    return `<button class="btn small chip gal-folder-chip${f.id === activeId ? ' active' : ''}" data-folder="${esc(f.id)}" title="${esc(detail)}" aria-label="${esc(detail)}" aria-pressed="${f.id === activeId}">${esc(f.label || f.name)} <span class="gal-folder-count">${f.total}</span></button>`;
+  }).join('');
+  $('galleryRoots').querySelectorAll('[data-folder]').forEach((b) => {
+    b.onclick = () => { galleryFolderSel = b.dataset.folder; loadGallery(true, false); };
+  });
+}
+async function loadGallery(reset, scanFolders) {
   // Ketuk Muat Lagi dua kali tidak boleh mengambil halaman yang sama
   // dua kali (duplikat) atau melompat offset (foto terlewat).
+  // Pindai folder hanya saat galeri dibuka; ganti folder/halaman
+  // berikutnya hanya memuat folder terpilih (anti lag).
   if (galleryLoading) return;
   galleryLoading = true;
   $('galleryMore').disabled = true;
   if (reset) { galleryOffset = 0; galleryItems = []; $('galleryGrid').innerHTML = ''; }
   try {
-    const qs = `?limit=${GALLERY_PAGE}&offset=${galleryOffset}` + (galleryRootSel != null ? '&root=' + galleryRootSel : '');
+    const qs = `?limit=${GALLERY_PAGE}&offset=${galleryOffset}`
+      + (galleryFolderSel != null ? '&folder=' + encodeURIComponent(galleryFolderSel) : '')
+      + (scanFolders ? '&folders=1' : '');
     const d = await api('/api/gallery' + qs);
     galleryTotal = d.total;
-    // Chips root (dinonaktifkan bila foldernya tidak ada di perangkat)
-    $('galleryRoots').innerHTML = d.roots.map((r) => `<button class="btn small chip" data-root="${r.index}" ${r.exists ? '' : 'disabled'}>${esc(r.name)}${r.exists ? '' : ' (tidak ada)'}</button>`).join('');
-    $('galleryRoots').querySelectorAll('[data-root]').forEach((b) => {
-      if (Number(b.dataset.root) === d.root) b.classList.add('active');
-      b.onclick = () => { galleryRootSel = Number(b.dataset.root); loadGallery(true); };
-    });
-    $('galleryInfo').textContent = d.total ? `${d.total} foto/video/audio di ${d.roots[d.root] ? d.roots[d.root].name : ''} — menampilkan ${Math.min(galleryOffset + GALLERY_PAGE, d.total)}` : 'Tidak ada foto, video, atau audio di folder ini.';
-    if (reset && d.total === 0) $('galleryGrid').innerHTML = emptyState('image', 'Tidak ada foto, video, atau audio di folder ini. Pilih folder galeri lain di atas.');
+    if (Array.isArray(d.folders)) galleryFolders = d.folders;
+    if (d.folder) galleryFolderSel = d.folder.id;
+    renderGalleryFolders(galleryFolderSel);
+    const shown = Math.min(galleryOffset + GALLERY_PAGE, d.total);
+    $('galleryInfo').textContent = d.total
+      ? `${d.total} media di ${d.folder ? d.folder.path : ''} — menampilkan ${shown}${d.truncated ? ' (pindai dibatasi, sebagian folder mungkin tidak tampil)' : ''}`
+      : 'Tidak ada folder berisi foto, video, atau audio yang ditemukan. Jalankan termux-setup-storage sekali di Termux bila belum.';
+    if (reset && d.total === 0) $('galleryGrid').innerHTML = emptyState('image', 'Tidak ada media di folder ini. Pilih folder lain di atas.');
     $('galleryGrid').insertAdjacentHTML('beforeend', d.items.map((it) => it.kind === 'audio'
-      ? `<button class="gal-item gal-audio" data-gpath="${esc(it.path)}" data-groot="${it.root}" data-gname="${esc(it.name)}" data-gkind="audio" aria-label="Audio ${esc(it.name)}"><span class="gal-audio-icon" aria-hidden="true">${faIcon('play', 'ic')}</span><span class="gal-audio-name">${esc(it.name)}</span><span class="gal-kind">Audio · ${esc(fmtBytes(it.size || 0))}</span></button>`
+      ? `<button class="gal-item gal-audio" data-gpath="${esc(it.path)}" data-gfolder="${esc(it.folder || '')}" data-gname="${esc(it.name)}" data-gkind="audio" aria-label="Audio ${esc(it.name)}"><span class="gal-audio-icon" aria-hidden="true">${faIcon('play', 'ic')}</span><span class="gal-audio-name">${esc(it.name)}</span><span class="gal-kind">Audio · ${esc(fmtBytes(it.size || 0))}</span></button>`
       : it.kind === 'video'
-      ? `<button class="gal-item" data-gpath="${esc(it.path)}" data-groot="${it.root}" data-gname="${esc(it.name)}" data-gkind="video" aria-label="Video ${esc(it.name)}"><video preload="none" muted playsinline data-src="${galleryViewUrl(it)}"></video><span class="gal-video-state" aria-hidden="true">${faIcon('image', 'ic')}<span>Memuat thumbnail…</span></span><span class="gal-play" aria-hidden="true">${faIcon('play', 'ic')}</span><span class="gal-kind">Video · ${esc(fmtBytes(it.size || 0))}</span></button>`
-      : `<button class="gal-item" data-gpath="${esc(it.path)}" data-groot="${it.root}" data-gname="${esc(it.name)}" data-gkind="image" aria-label="${esc(it.name)}"><img loading="lazy" src="${galleryViewUrl(it)}" alt="${esc(it.name)}"></button>`).join(''));
+      ? `<button class="gal-item" data-gpath="${esc(it.path)}" data-gfolder="${esc(it.folder || '')}" data-gname="${esc(it.name)}" data-gkind="video" aria-label="Video ${esc(it.name)}"><video preload="none" muted playsinline data-src="${galleryViewUrl(it)}"></video><span class="gal-video-state" aria-hidden="true">${faIcon('image', 'ic')}<span>Memuat thumbnail…</span></span><span class="gal-play" aria-hidden="true">${faIcon('play', 'ic')}</span><span class="gal-kind">Video · ${esc(fmtBytes(it.size || 0))}</span></button>`
+      : `<button class="gal-item" data-gpath="${esc(it.path)}" data-gfolder="${esc(it.folder || '')}" data-gname="${esc(it.name)}" data-gkind="image" aria-label="${esc(it.name)}"><img loading="lazy" src="${galleryViewUrl(it)}" alt="${esc(it.name)}"></button>`).join(''));
     galleryItems = galleryItems.concat(d.items);
     hydrateVideoThumbs($('galleryGrid'));
     $('galleryGrid').querySelectorAll('.gal-item').forEach((el, idx) => el.onclick = () => openGalleryItem(idx, el));
@@ -3419,7 +3470,7 @@ async function loadGallery(reset) {
   } catch (e) { $('galleryInfo').textContent = 'Gagal memuat galeri: ' + e.message; }
   finally { galleryLoading = false; $('galleryMore').disabled = false; }
 }
-$('galleryMore').onclick = () => loadGallery(false);
+$('galleryMore').onclick = () => loadGallery(false, false);
 function closeGallery() {
   if ($('galleryOverlay').classList.contains('hidden')) return;
   $('galleryOverlay').classList.add('hidden');
@@ -3459,7 +3510,7 @@ $('viewGalleryBtn').onclick = () => {
   $('viewGalleryBtn').classList.add('active'); $('viewListBtn').classList.remove('active');
   $('viewGalleryBtn').setAttribute('aria-pressed', 'true'); $('viewListBtn').setAttribute('aria-pressed', 'false');
   $('fileList').classList.add('hidden'); $('galleryView').classList.remove('hidden');
-  loadGallery(true);
+  loadGallery(true, true);
 };
 
 // ---------- Panel Server ----------

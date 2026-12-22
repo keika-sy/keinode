@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.39.1';
+  var VERSION = '0.40.0';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -129,6 +129,7 @@
   var pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'stopped', mode: 'tcp', localPort: null, address: null, url: null, startedAt: null, expiresAt: null, ttlMinutes: 60, panelPort: 8080, sshPort: 8022, logs: [] };
   var wallpaperState = { has: false, loginVisible: false };
   var changelog = [
+    { version: '0.40.0', title: 'Galeri per folder hasil pindai', notes: ['Kategori galeri kini folder hasil pindai penyimpanan bersama (tingkat atas + subfolder DCIM/Pictures/Movies/Music/Download) dengan jumlah media per folder; hanya folder terpilih yang dimuat 60 per halaman.', 'Pengelola Berkas punya switcher root Home Termux / Penyimpanan (/sdcard) dengan jail terpisah per root.'] },
     { version: '0.39.1', title: 'Pemutar rapih di Tema Kaca', notes: ['Bar pemutar tembus kaca mengikuti opasitas/blur kartu, seek bersih tanpa kotak, catatan streaming di bawah pemutar dihapus.'] },
     { version: '0.39.0', title: 'Pemutar media custom galeri', notes: ['Video dan audio diputar dengan pemutar custom KeiNode: seek ter-buffer, sebelumnya/berikutnya, volume, kecepatan, layar penuh.'] },
     { version: '0.38.2', title: 'Thumbnail video galeri tampil', notes: ['Thumbnail video kini dibuat dengan seek eksplisit + tangkap frame ke canvas (dimuat malas saat ubin mendekati layar); codec yang tidak didukung menampilkan label Thumbnail tidak tersedia.'] },
@@ -291,24 +292,63 @@
     '/api/plugins/hello/status': function () {
       return { ok: true, plugin: 'hello', keinodeVersion: VERSION, activeSeconds: 3600, demo: true };
     },
-    '/api/gallery': function () {
-      return {
-        roots: [
-          { index: 0, name: 'Kamera', path: 'storage/shared/DCIM/Camera', exists: true },
-          { index: 1, name: 'Pictures', path: 'storage/shared/Pictures', exists: false },
-          { index: 2, name: 'Screenshots', path: 'storage/shared/DCIM/Screenshots', exists: false },
-          { index: 3, name: 'Music', path: 'storage/shared/Music', exists: false },
+    '/api/gallery': function (q) {
+      var folders = [
+        { id: 'DCIM/Camera', name: 'Camera', label: 'Camera', path: 'DCIM/Camera', total: 2, counts: { image: 1, video: 1, audio: 0 } },
+        { id: 'Pictures/WhatsApp', name: 'WhatsApp', label: 'WhatsApp', path: 'Pictures/WhatsApp', total: 1, counts: { image: 1, video: 0, audio: 0 } },
+        { id: 'Music', name: 'Music', label: 'Music', path: 'Music', total: 1, counts: { image: 0, video: 0, audio: 1 } },
+        { id: 'Download', name: 'Download', label: 'Download', path: 'Download', total: 1, counts: { image: 0, video: 1, audio: 0 } },
+      ];
+      var byFolder = {
+        'DCIM/Camera': [
+          { path: 'VID_contoh.mp4', name: 'VID_contoh.mp4', size: 5242880, mtime: iso(now - 36e5), kind: 'video', folder: 'DCIM/Camera' },
+          { path: 'IMG_contoh.jpg', name: 'IMG_contoh.jpg', size: 1048576, mtime: iso(now - 72e5), kind: 'image', folder: 'DCIM/Camera' },
         ],
-        root: 0, total: 3,
-        items: [
-          { path: 'VID_contoh.mp4', name: 'VID_contoh.mp4', size: 5242880, mtime: iso(now - 36e5), kind: 'video', root: 0 },
-          { path: 'IMG_contoh.jpg', name: 'IMG_contoh.jpg', size: 1048576, mtime: iso(now - 72e5), kind: 'image', root: 0 },
-          { path: 'lagu-contoh.mp3', name: 'lagu-contoh.mp3', size: 3145728, mtime: iso(now - 108e5), kind: 'audio', root: 0 },
+        'Pictures/WhatsApp': [
+          { path: 'IMG_wa.jpg', name: 'IMG_wa.jpg', size: 524288, mtime: iso(now - 9e6), kind: 'image', folder: 'Pictures/WhatsApp' },
+        ],
+        'Music': [
+          { path: 'lagu-contoh.mp3', name: 'lagu-contoh.mp3', size: 3145728, mtime: iso(now - 108e5), kind: 'audio', folder: 'Music' },
+        ],
+        'Download': [
+          { path: 'klip-unduhan.mp4', name: 'klip-unduhan.mp4', size: 7340032, mtime: iso(now - 144e5), kind: 'video', folder: 'Download' },
         ],
       };
+      var folderId = q.get('folder') || folders[0].id;
+      var all = byFolder[folderId] || [];
+      var offset = Number(q.get('offset') || 0);
+      var limit = Number(q.get('limit') || 60);
+      var meta = folders.filter(function (f) { return f.id === folderId; })[0] || null;
+      return {
+        folders: q.get('folders') === '1' || !q.get('folder') ? folders : undefined,
+        folder: meta, total: all.length, truncated: false,
+        items: all.slice(offset, offset + limit),
+      };
+    },
+    '/api/files/roots': function () {
+      return { roots: [
+        { id: 'home', name: 'Home Termux', available: true, error: null },
+        { id: 'storage', name: 'Penyimpanan', available: true, error: null },
+      ] };
     },
     '/api/files': function (q) {
       var p = q.get('path') || '';
+      if (q.get('root') === 'storage') {
+        var storageFiles = {
+          '': [
+            { name: 'DCIM', path: 'DCIM', type: 'dir', symlink: false, size: 4096, mtime: iso(now - 864e5) },
+            { name: 'Download', path: 'Download', type: 'dir', symlink: false, size: 4096, mtime: iso(now - 864e5) },
+            { name: 'catatan-sdcard.txt', path: 'catatan-sdcard.txt', type: 'file', symlink: false, size: 96, mtime: iso(now - 36e5) },
+          ],
+          'Download': [
+            { name: 'dokumen-contoh.pdf', path: 'Download/dokumen-contoh.pdf', type: 'file', symlink: false, size: 204800, mtime: iso(now - 72e5) },
+          ],
+          'DCIM': [
+            { name: 'Camera', path: 'DCIM/Camera', type: 'dir', symlink: false, size: 4096, mtime: iso(now - 864e5) },
+          ],
+        };
+        return { path: p, entries: storageFiles[p] || [] };
+      }
       return { path: p, entries: files[p] || [] };
     },
     '/api/files/read': function (q) {

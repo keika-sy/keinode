@@ -306,6 +306,11 @@
     <div class="card">
       <h3><i data-fa="folder" class="ic ic-inline"></i> Pengelola Berkas <button type="button" class="btn small guide-btn" data-guide="berkas" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
       <div class="files-toolbar">
+        <div class="segmented files-root-switch" role="group" aria-label="Root Berkas">
+          <button id="filesRootHome" class="btn small active" aria-pressed="true">Home Termux</button>
+          <button id="filesRootStorage" class="btn small" aria-pressed="false">Penyimpanan</button>
+        </div>
+        <p id="filesRootNote" class="muted hidden"></p>
         <div class="files-location">
           <span class="files-location-label"><strong>Lokasi:</strong> <span id="filePath">/</span></span>
           <button id="fileUp" class="btn small"><i data-fa="arrow-up" class="ic ic-inline"></i> Naik</button>
@@ -337,7 +342,7 @@
       </div>
       <div id="fileList"></div>
       <div id="galleryView" class="hidden">
-        <div id="galleryRoots" class="row"></div>
+        <div id="galleryRoots" class="gallery-folders" role="group" aria-label="Folder galeri"></div>
         <p id="galleryInfo" class="muted"></p>
         <div id="galleryGrid" class="gal-grid"></div>
         <div class="row row-after"><button id="galleryMore" class="btn small hidden">Muat lebih banyak</button></div>
@@ -1236,7 +1241,7 @@
     <details class="card help-card" data-help data-help-owner="partial">
       <summary><i data-fa="folder" class="ic ic-inline"></i> Pengelola Berkas</summary>
       <div class="help-body">
-        <p>Semua berkas dibatasi di folder utama Berkas; lokasi <code>..</code> dan symlink yang keluar ditolak. Folder <code>config/</code> dan <code>data/</code> milik KeiNode tertutup total dari Berkas (tidak tampil, tidak dapat dibuka/diunduh/dihapus dari sini) karena berisi akun, token, dan data internal — kelola lewat UI fiturnya masing-masing. Kamu dapat mengunggah banyak berkas, mengunduh ZIP, mencari berkas, mengedit teks, dan membuka Galeri.</p>
+        <p>Berkas punya dua root terkurung terpisah: Home Termux dan Penyimpanan (<code>storage/shared</code> = <code>/sdcard</code>, sesudah <code>termux-setup-storage</code> + izin penyimpanan). Lokasi <code>..</code> dan symlink yang keluar dari root terpilih ditolak; operasi tidak bisa menyeberang antar-root. Folder <code>config/</code> dan <code>data/</code> milik KeiNode tertutup total dari Berkas (tidak tampil, tidak dapat dibuka/diunduh/dihapus dari sini) karena berisi akun, token, dan data internal — kelola lewat UI fiturnya masing-masing. Kamu dapat mengunggah banyak berkas, mengunduh ZIP, mencari berkas, mengedit teks, dan membuka Galeri.</p>
         <p><strong>Editor kode:</strong> ketuk nama berkas atau tombol Edit untuk membuka editor dengan nomor baris dan sorotan sintaks JavaScript/TypeScript, JSON, HTML, CSS, Python, Bash, YAML, Markdown, dan env. Tombol <strong>Berkas Baru</strong> membuat berkas kosong di folder yang sedang dibuka; nama yang sudah ada ditolak dan tidak pernah ditimpa.</p>
         <p><strong>Pratinjau HTML:</strong> untuk berkas <code>.html</code>/<code>.htm</code>, tombol <strong>Pratinjau</strong> merender isi editor saat ini, termasuk perubahan yang belum disimpan; tombol <strong>Kode</strong> kembali ke editor dan <strong>Muat ulang</strong> merender ulang. Pratinjau berjalan terisolasi (sandbox) sehingga script di dalamnya tidak dapat mengakses sesi atau API KeiNode. CSS/JS inline dan CDN jalan, tetapi berkas relatif seperti <code>style.css</code> atau gambar lokal tidak termuat — pakai Hosting untuk situs lengkap.</p>
         <p><strong>Pratinjau Markdown:</strong> berkas <code>.md</code>/<code>.markdown</code> juga punya tombol <strong>Pratinjau</strong> yang merender judul, daftar, tabel, kutipan, dan blok kode dari isi editor saat ini. HTML mentah di dalam Markdown selalu ditampilkan sebagai teks, bukan dijalankan, dan tautan berbahaya diblokir. Tautan atau gambar relatif mungkin tidak termuat.</p>
@@ -1387,7 +1392,7 @@
         <p><strong>Badge Bermasalah.</strong> Layanan berjalan tetapi tidak menjawab sehat di port-nya: mungkin masih memuat, port di variabel <code>PORT</code> salah, atau aplikasinya error. Periksa log konsol, lalu ketuk Cek sekarang.</p>
         <p><strong>Notifikasi tidak muncul.</strong> Periksa berurutan: aplikasi Termux:API terpasang dari sumber yang sama dengan Termux (campuran F-Droid/Play Store sering gagal diam-diam), paketnya terpasang di Termux (<code>pkg install termux-api</code>), izin notifikasi Termux:API diberikan di Android, lalu statusnya di Pengaturan.</p>
         <p><strong>Clone gagal.</strong> Hanya repositori publik https tanpa kredensial; periksa URL, branch, dan koneksi internet. Folder tujuan harus baru/kosong. Repo privat memang ditolak panel: clone dari Terminal sesudah kredensial Git diatur di sana (token akses pribadi/credential helper atau kunci SSH) — panel tidak menyimpan kredensial Git.</p>
-        <p><strong>Galeri kosong.</strong> Jalankan <code>termux-setup-storage</code> sekali di Termux dan setujui izin penyimpanannya, lalu muat ulang galeri. Masih kosong berarti folder sumber terpilih (Kamera/Pictures/Screenshots) memang tidak berisi foto, atau foto/videonya di folder lain.</p>
+        <p><strong>Galeri kosong.</strong> Jalankan <code>termux-setup-storage</code> sekali di Termux dan setujui izin penyimpanannya, lalu muat ulang galeri. Kategori galeri adalah folder hasil pindai (tingkat atas penyimpanan bersama + subfolder DCIM/Pictures/Movies/Music/Download) yang berisi media langsung di dalamnya; masih kosong berarti tidak ada folder seperti itu, atau medianya di folder yang lebih dalam.</p>
         <p><strong>Speed test gagal atau hasilnya kecil.</strong> Periksa HP benar-benar tersambung internet, tidak sedang di VPN lambat, dan ulangi di WiFi yang sama pada jam berbeda — jaringan ramai menurunkan hasil. Hasilnya kecepatan jalur HP ke Cloudflare, bukan WiFi lokal. Satu jalan memakai sekitar 15 MB kuota; di data seluler itu kuota sungguhan.</p>
         <p><strong>Plugin tidak muncul atau error.</strong> Foldernya harus di <code>data/plugins/&lt;nama&gt;/</code> berisi <code>manifest.json</code> + berkas utama, lalu ketuk <em>Pindai Ulang</em>. Plugin berstatus tidak valid menyebut sebabnya di kartu (manifest rusak, izin tidak dikenal, berkas utama hilang). Plugin baru selalu mati sampai diaktifkan; error saat jalan tercatat di log plugin dan tidak menjatuhkan panel.</p>
         <p><strong>Port sudah dipakai (EADDRINUSE).</strong> Layanan lain sudah mendengarkan port itu — server/situs/aplikasi lain, atau proses lama yang belum berhenti. Panel tidak mengambil alih port orang lain: Stop layanan yang memakainya, atau ganti port server/situsmu ke yang bebas, lalu Start lagi. Badge <em>Port dipakai proses lain</em> di kartu database artinya hal yang sama.</p>

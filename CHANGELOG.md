@@ -6,6 +6,12 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.40.0
+
+- **Galeri per folder hasil pindai**: kategori bukan lagi Kamera/Pictures/Screenshots/Music tetap. Server memindai folder tingkat atas `storage/shared` + subfolder `DCIM`/`Pictures`/`Movies`/`Music`/`Download` (batas 160 folder kandidat, 30.000 entri, tanpa mengikuti symlink keluar shared, khusus pemilik seperti sebelumnya); folder berisi media langsung di dalamnya tampil sebagai chip scrollable dengan jumlah total + rincian foto/video/audio. Isi kategori hanya media langsung folder itu (tidak rekursif, jadi album tidak dobel), dimuat 60 per halaman; ganti folder/halaman berikutnya tidak memindai ulang semua folder. Bawaan folder pertama (DCIM/Camera bila ada). Parameter lama `?root=<index>` tetap diterima sebagai alias.
+- **Root Penyimpanan di Berkas**: switcher Home Termux / Penyimpanan (`storage/shared` = `/sdcard`) dengan jail terpisah per root; semua operasi Berkas (daftar, baca/tulis editor, buat, unggah, unduh, ZIP, ekstrak, kompres, hapus/tong sampah per root, pencarian, pratinjau, Git, link berbagi) mengikuti root terpilih (`?root=home|storage`) dan tidak bisa menyeberang antar-root, termasuk lewat symlink/`..`. Belum `termux-setup-storage`/izin ditolak = pesan jujur. Pengguna terbatas hanya memakai root Penyimpanan bila punya izin berkas; berkas titik sensitif tetap tertutup untuk mereka dan config/data tetap dilindungi di kedua root.
+- Smoke test: 739 pemeriksaan (736 sebelumnya + 3 guard v0.40.0: pindai folder/jumlah/pagination/anti-symlink-keluar + chip scrollable/demo/versi + root Penyimpanan jail terpisah).
+
 ## v0.39.1
 
 - **Pemutar rapih di Tema Kaca**: bar atas dan kontrol pemutar tidak lagi hitam pekat — tembus kaca mengikuti slider opasitas/blur kartu dengan border terang dan radius, overlay ikut blur, tombol kaca, tombol putar besar aksen langit tembus. Baris seek bersih tanpa kotak pembungkus (track tipis membulat di Kaca). Catatan "Video di-stream…" di bawah pemutar dihapus (batas putar/codec tetap di panduan galeri + Bantuan); tema Klasik tetap neobrutalism.

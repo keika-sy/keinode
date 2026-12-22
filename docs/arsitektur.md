@@ -37,7 +37,7 @@ keinode/
     archive.js         ekstrak ZIP/TAR.GZ aman
     trash.js           tong sampah Berkas (retensi 30 hari)
     shares.js          link berbagi publik per berkas
-    gallery.js         galeri foto folder standar Android
+    gallery.js         galeri foto/video/audio per folder hasil pindai penyimpanan bersama
     git.js             Git mini (status/fetch/pull --ff-only)
     terminal.js        WebSocket dari nol + jembatan shell (PTY/pipe)
     processes.js       Panel Server: proses, konsol, watchdog, insiden

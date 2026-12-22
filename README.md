@@ -11,7 +11,7 @@
 Panel self-hosted yang berjalan di Termux, dibuka dari browser.
 Tanpa root, tanpa sewa server, tanpa dependensi.
 
-[![versi](https://img.shields.io/badge/versi-0.39.1-FFC900?style=flat-square)](CHANGELOG.md)
+[![versi](https://img.shields.io/badge/versi-0.40.0-FFC900?style=flat-square)](CHANGELOG.md)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A513-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![lisensi](https://img.shields.io/badge/lisensi-MIT-blue?style=flat-square)](LICENSE)
 
@@ -125,7 +125,7 @@ dari pengelola berkas. Model lengkapnya: [docs/keamanan.md](docs/keamanan.md)
 
 ---
 
-<sub>KeiNode v0.39.1 · 736 pemeriksaan smoke test lolos · rilis publik. Filebrowser sudah terbukti di perangkat nyata;
+<sub>KeiNode v0.40.0 · 739 pemeriksaan smoke test lolos · rilis publik. Filebrowser sudah terbukti di perangkat nyata;
 Syncthing dan Nextcloud belum dibuktikan ujung-ke-ujung.</sub>
 
 ## Pengembangan
@@ -134,7 +134,7 @@ Syncthing dan Nextcloud belum dibuktikan ujung-ke-ujung.</sub>
 npm test
 ```
 
-736 pemeriksaan smoke test, semuanya harus lolos.
+739 pemeriksaan smoke test, semuanya harus lolos.
 
 ## Kontribusi
 

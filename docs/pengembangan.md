@@ -6,7 +6,7 @@
 npm test
 ```
 
-Smoke test menjalankan server sungguhan di port ephemeral (dipilih bebas sesaat sebelum spawn, bukan port tetap) dengan folder config/data/HOME sementara dan env daftar-putih, lalu memeriksa alur akun dan masuk, Berkas dan editor, Panel Server, Hosting, Aplikasi dan pemasang, runtime, database, tunnel dan rute, reverse proxy, SSH, backup dan pemulihan, keamanan (penguncian masuk, kurungan berkas, kebocoran rahasia, adopsi proses), serta struktur dan microcopy antarmuka. Notifikasi dimatikan total selama tes (`KEINODE_TEST=1`) dan stub `termux-notification` harus tetap kosong. Total saat ini: **736 pemeriksaan**.
+Smoke test menjalankan server sungguhan di port ephemeral (dipilih bebas sesaat sebelum spawn, bukan port tetap) dengan folder config/data/HOME sementara dan env daftar-putih, lalu memeriksa alur akun dan masuk, Berkas dan editor, Panel Server, Hosting, Aplikasi dan pemasang, runtime, database, tunnel dan rute, reverse proxy, SSH, backup dan pemulihan, keamanan (penguncian masuk, kurungan berkas, kebocoran rahasia, adopsi proses), serta struktur dan microcopy antarmuka. Notifikasi dimatikan total selama tes (`KEINODE_TEST=1`) dan stub `termux-notification` harus tetap kosong. Total saat ini: **739 pemeriksaan**.
 
 Konvensi project:
 
