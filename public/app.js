@@ -241,11 +241,17 @@ const GLASS_PRESETS = [
   { id: 'hutan', name: 'Hutan', css: 'linear-gradient(164deg,#07231b 0%,#0e3d2c 52%,#123f24 100%)' },
   { id: 'grafit', name: 'Grafit', css: 'linear-gradient(180deg,#23262e 0%,#101216 100%)' },
 ];
-let glassCfg = { preset: 'pegunungan', dim: 45, cardOpacity: 72, blur: false, useWallpaper: false };
+let glassCfg = { preset: 'pegunungan', dim: 45, cardOpacity: 55, blur: false, useWallpaper: false };
 try {
   const savedGlass = JSON.parse(localStorage.getItem('keinode-glass') || 'null');
   if (savedGlass && typeof savedGlass === 'object') glassCfg = { ...glassCfg, ...savedGlass };
 } catch { /* mode privat dsb */ }
+// Normalisasi sekali: nilai tersimpan pemilik dihormati, hanya dijepit
+// ke rentang slider (opasitas 5-95, kegelapan 0-85); nilai rusak -> bawaan.
+glassCfg.cardOpacity = Number.isFinite(Number(glassCfg.cardOpacity)) && glassCfg.cardOpacity !== '' && glassCfg.cardOpacity != null
+  ? Math.min(95, Math.max(5, Math.round(Number(glassCfg.cardOpacity)))) : 55;
+glassCfg.dim = Number.isFinite(Number(glassCfg.dim)) && glassCfg.dim !== '' && glassCfg.dim != null
+  ? Math.min(85, Math.max(0, Math.round(Number(glassCfg.dim)))) : 45;
 let wallpaperInfo = { has: false };
 function saveGlassCfg() {
   try { localStorage.setItem('keinode-glass', JSON.stringify(glassCfg)); } catch { /* mode privat */ }
@@ -260,7 +266,14 @@ function applyGlassVars() {
   root.dataset.glassPreset = preset.id;
   root.style.setProperty('--glass-preset', preset.css);
   root.style.setProperty('--glass-dim', String(Math.min(85, Math.max(0, Number(glassCfg.dim) || 0)) / 100));
-  root.style.setProperty('--glass-card-alpha', String(Math.min(95, Math.max(35, Number(glassCfg.cardOpacity) || 72)) / 100));
+  const cardAlpha = Math.min(95, Math.max(5, Number(glassCfg.cardOpacity) || 55)) / 100;
+  root.style.setProperty('--glass-card-alpha', String(cardAlpha));
+  // Permukaan turunan ikut slider supaya efeknya terasa di mana-mana:
+  // dock/header sedikit lebih pekat dari kartu, input lebih pekat lagi
+  // (teks isian tetap terbaca), permukaan kode/terminal berlantai 45%.
+  root.style.setProperty('--glass-nav-alpha', String(Math.min(0.95, cardAlpha + 0.1)));
+  root.style.setProperty('--glass-input-alpha', String(Math.min(0.92, cardAlpha + 0.2)));
+  root.style.setProperty('--glass-code-alpha', String(Math.min(0.92, Math.max(0.45, cardAlpha + 0.2))));
   document.body.classList.toggle('glass-blur', !!glassCfg.blur);
   document.body.classList.toggle('glass-wallpaper', !!(glassCfg.useWallpaper && wallpaperInfo.has));
   if (glassCfg.useWallpaper && wallpaperInfo.has) {
@@ -604,7 +617,7 @@ const GUIDE_TOPICS = {
     ['Wallpaper dan preset latar', 'p', 'Tema Kaca punya enam preset gradasi (Pegunungan, Tengah Malam, Aurora, Senja, Hutan, Grafit) dan bisa memakai gambar sendiri: ketuk Unggah Wallpaper, pilih JPEG/PNG/WebP, gambar diperkecil di perangkat ini ke sisi terpanjang maksimal 1600px lalu disimpan di HP server (maksimal 5 MB). Wallpaper hanya tampil pada Tema Kaca dan hanya dapat diakses sesudah masuk sebagai pemilik. Hapus Wallpaper mengembalikannya ke preset.'],
     ['Teks susah dibaca di atas wallpaper?', 'ul', [
       'Naikkan Kegelapan latar supaya gambar lebih redup di belakang kartu.',
-      'Naikkan Opasitas kartu supaya kartu lebih pekat.',
+      'Opasitas kartu mengatur transparansi kartu, dock, dan dialog sekaligus: 5% paling tembus pandang, 95% paling pekat. Naikkan bila teks susah dibaca.',
       'Nyalakan Blur latar untuk melembutkan gambar yang ramai.',
       'Ketiganya hanya berlaku pada Tema Kaca dan tersimpan di perangkat ini.',
     ]],

@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.36.0';
+  var VERSION = '0.36.1';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -129,6 +129,7 @@
   var pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'stopped', mode: 'tcp', localPort: null, address: null, url: null, startedAt: null, expiresAt: null, ttlMinutes: 60, panelPort: 8080, sshPort: 8022, logs: [] };
   var wallpaperState = { has: false };
   var changelog = [
+    { version: '0.36.1', title: 'Transparansi Tema Kaca', notes: ['Slider Opasitas kartu Tema Kaca kini 5-95% (sebelumnya 35-95%) dengan bawaan 55% untuk pengguna baru, dan dock, dialog, input, serta permukaan terminal/editor ikut berubah transparansinya secara langsung saat slider digeser.'] },
     { version: '0.36.0', title: 'Tema Kaca', notes: ['Tema ketiga Kaca di samping Klasik Terang/Gelap: kartu kaca transparan di atas enam preset gradasi atau wallpaper sendiri (diperkecil di perangkat, maksimal 5 MB), slider kegelapan/opasitas/blur, serta jam, sapaan, dan gauge CPU/RAM di Dashboard. Di demo wallpaper hanya hidup di memori browser.'] },
     { version: '0.35.2', title: 'Perbaikan alamat HTTP Pinggy', notes: ['Tautan dashboard.pinggy.io pada baris upsell Pinggy tidak lagi tertangkap sebagai alamat publik; alamat tunnel run.pinggy-free.link/free.pinggy.net yang tampil dan stabil, dan petunjuk Menyambung berubah saat tunnel berjalan.'] },
     { version: '0.35.1', title: 'Perbaikan alamat Pinggy', notes: ['Alamat publik Pinggy gratis berdomain pinggy-free.link kini dikenali, jadi status Tunnel Pinggy berubah menjadi berjalan dan alamatnya tampil; log ssh Pinggy membungkus baris panjang.'] },

@@ -6,6 +6,15 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.36.1
+
+Transparansi Tema Kaca yang benar-benar terasa (bukti HP pemilik: wallpaper sendiri tampil bagus, tetapi slider opasitas "kayak gak bisa di atur"):
+
+- **Rentang slider diperlebar**: Opasitas kartu 5-95% (sebelumnya 35-95%, terlalu pekat dan sempit — di atas backdrop blur perubahannya nyaris tidak terlihat). Bawaan pengguna baru 55%; nilai tersimpan lama tetap dihormati, hanya dijepit ke rentang baru. Kegelapan latar tetap 0-85%.
+- **Semua permukaan ikut slider** (public/app.js `applyGlassVars` + public/style.css): variabel turunan `--glass-nav-alpha` (dock melayang, +10%), `--glass-input-alpha` (input, +20%), dan `--glass-code-alpha` (terminal/editor/log, +20% berlantai 45% supaya teks kode tetap terbaca) menggantikan rgba tetap .66/.72/.82 yang sebelumnya menahan efek slider; kartu/dialog/sheet/drawer/toast sudah lewat `--card`, tombol header dan baris daftar kini turunan `--glass-card-alpha`. Transisi background di Tema Kaca dimatikan supaya perubahan terlihat seketika saat slider digeser, label persen tersinkron, dan nilai tersimpan diterapkan sebelum paint pertama.
+- Panduan topik `tema` menyebut rentang 5-95% secara eksplisit.
+- Smoke test: 713 pemeriksaan (711 sebelumnya + v0.36.1: rentang slider 5-95 + clamp + bawaan 55 + permukaan turunan; penjaga versi dinaikkan ke 0.36.1).
+
 ## v0.36.0
 
 Tema Kaca — tema ketiga di samping Klasik Terang/Gelap:
