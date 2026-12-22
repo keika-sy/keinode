@@ -6,6 +6,11 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.41.1
+
+- **Gutter editor ramping**: lebar nomor baris dinamis mengikuti jumlah digit (minimum 2 digit, ~26px pada font 13px vs 52px sebelumnya), padding rapat, font gutter 0,8em. Kolom kode lebih lega di HP; berkas ribuan baris tetap muat.
+- Smoke test: 741 pemeriksaan (740 sebelumnya + 1 guard v0.41.1).
+
 ## v0.41.0
 
 - **Tampilan editor naik kelas**: toolbar/bilah alat berkelompok rata, nama berkas monospace, bilah cari/ganti berpanel, bilah status monospace, gutter nomor berlatar sendiri, baris aktif tersorot (kode + nomor), seleksi lebih jelas di Klasik Terang/Gelap. Di Tema Kaca permukaan editor tembus mengikuti slider opasitas/blur dengan lantai kepekatan terminal (65%) + brightness supaya terbaca. Perilaku editor tidak berubah.

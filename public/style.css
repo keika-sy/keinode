@@ -578,7 +578,7 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
    tidak pernah lepas sinkron — termasuk saat bungkus baris aktif (tinggi
    baris logis ditentukan sel kode yang membungkus dengan lebar yang sama
    persis dengan textarea). Gutter sticky di kiri saat scroll horizontal. */
-.editor-card{--editor-font-size:13px;--editor-line-height:1.55;--editor-gutter-w:52px}
+.editor-card{--editor-font-size:13px;--editor-line-height:1.55;--editor-gutter-w:26px}
 .editor-toolbar{margin-bottom:var(--sp-2)}
 .editor-toolbar-spacer{flex:1 1 auto}
 .editor-tools{margin-bottom:var(--sp-3)}
@@ -597,7 +597,7 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
 .editor-lines{position:relative;min-width:100%;padding:var(--sp-3) 0}
 .editor-line{display:grid;grid-template-columns:var(--editor-gutter-w) minmax(0,1fr)}
 .editor-gutter{
-  position:sticky;left:0;z-index:3;text-align:right;padding:0 var(--sp-2);
+  position:sticky;left:0;z-index:3;text-align:right;padding:0 6px;
   color:var(--faded);background:var(--input-bg);border-right:2px dashed var(--dashed);
   user-select:none;-webkit-user-select:none;
 }
@@ -679,7 +679,7 @@ body.editor-fullscreen-open{overflow:hidden}
 #editorName{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:var(--fs-md)}
 .editor-tools{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center}
 .editor-findbar{background:var(--input-bg);border:2px solid var(--ink);box-shadow:var(--sh-sm);padding:var(--sp-2)}
-.editor-gutter{background:var(--editor-gutter-bg);border-right:1px solid var(--dashed);font-size:.85em;padding-top:.15em}
+.editor-gutter{background:var(--editor-gutter-bg);border-right:1px solid var(--dashed);font-size:.8em;padding-top:.2em}
 .editor-line.current .editor-code{background:var(--editor-current)}
 .editor-line.current .editor-gutter{color:var(--ink);font-weight:700;background:var(--editor-current)}
 .editor-statusbar{border-top:2px solid var(--dashed);padding-top:var(--sp-2);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}

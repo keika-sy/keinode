@@ -2499,13 +2499,19 @@ function syncEditorLayout() {
   const linesEl = $('editorLines');
   const ta = $('editorText');
   ta.style.height = linesEl.offsetHeight + 'px';
-  ta.style.width = editorState.wrap ? '' : Math.max(0, linesEl.scrollWidth - 52) + 'px';
+  const gw = parseFloat(getComputedStyle($('editorCard')).getPropertyValue('--editor-gutter-w')) || 26;
+  ta.style.width = editorState.wrap ? '' : Math.max(0, linesEl.scrollWidth - gw) + 'px';
 }
 function renderEditorHighlight() {
   if (editorState.preview) return; // permukaan kode tersembunyi; tata letak dijaga
   const surface = $('editorSurface');
   const keepTop = surface.scrollTop; const keepLeft = surface.scrollLeft;
   const lineHtml = highlightToLineHtml($('editorText').value, editorState.lang, editorState.plainLarge);
+  // Gutter ramping: lebar mengikuti jumlah digit nomor baris terbesar
+  // (minimum 2 digit), bukan tetap 52px yang memakan ruang kode di HP.
+  const digits = Math.max(2, String(lineHtml.length).length);
+  $('editorCard').style.setProperty('--editor-gutter-w',
+    Math.ceil(digits * editorState.fontSize * 0.48 + 13) + 'px');
   $('editorLines').innerHTML = lineHtml.map((html, i) =>
     `<div class="editor-line"><span class="editor-gutter">${i + 1}</span><span class="editor-code">${html}</span></div>`).join('');
   syncEditorLayout();
