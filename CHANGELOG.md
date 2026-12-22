@@ -6,6 +6,14 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.36.3
+
+Terminal tembus pandang + widget Dashboard Kaca (permintaan pemilik):
+
+- **Terminal Kaca tembus wallpaper**: xterm `allowTransparency: true`, tema terminal bersama (`terminalTheme()` di public/app.js) — di Tema Kaca latar `rgba(10,13,18,alpha)` dengan alpha mengikuti slider Opasitas kartu berlantai 25% berplafon 92% (`--glass-term-alpha`, diterapkan pra-paint), kursor/seleksi aksen langit; instance tab terbuka terdaftar dan diperbarui langsung saat slider/tema berubah. Kontainer `.term-screen` + viewport xterm bening dengan backdrop blur kartu. Tema Klasik tetap pekat `#16130e`, palet ANSI/banner/prompt tidak berubah. Editor tidak diubah.
+- **Widget Dashboard Kaca**: gauge Penyimpanan + Baterai (invert: rendah = peringatan) melengkapi CPU/RAM dalam satu baris empat, plus widget kecil Jaringan (IP/SSID), Uptime, Suhu baterai, Beban CPU dari `/api/status` yang sama; data tidak tersedia tampil `—`. Hero tetap hanya di Tema Kaca, Klasik tidak berubah.
+- Smoke test: 718 pemeriksaan (715 sebelumnya + v0.36.3: allowTransparency/alpha lantai 25%/live semua tab/klasik pekat; gauge+widget+data jujur; panduan/demo/versi; penjaga versi dinaikkan ke 0.36.3).
+
 ## v0.36.2
 
 Blur kartu Tema Kaca bisa diatur (bukti HP pemilik: Opasitas kartu 5% + Blur latar mati, kartu tetap terlihat seperti cucian warna pekat):

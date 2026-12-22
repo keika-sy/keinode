@@ -913,9 +913,16 @@ body.editor-fullscreen-open{overflow:hidden}
 [data-theme="glass"] .sheet-item,[data-theme="glass"] .drawer-item.active{border:1px solid rgba(255,255,255,.14);border-radius:14px;box-shadow:none;background:rgba(255,255,255,calc(.02 + var(--glass-card-alpha,.55) * .08));color:var(--ink)}
 [data-theme="glass"] .sheet-item.active{background:rgba(124,196,255,.22);color:#eaf6ff}
 [data-theme="glass"] .drawer-head,[data-theme="glass"] .drawer-foot{border-color:rgba(255,255,255,.1)}
-[data-theme="glass"] .term-screen,[data-theme="glass"] .editor-surface,[data-theme="glass"] .editor-preview-frame,[data-theme="glass"] .editor-markdown-preview,[data-theme="glass"] pre,[data-theme="glass"] .spark,[data-theme="glass"] .spark-svg{
+[data-theme="glass"] .editor-surface,[data-theme="glass"] .editor-preview-frame,[data-theme="glass"] .editor-markdown-preview,[data-theme="glass"] pre,[data-theme="glass"] .spark,[data-theme="glass"] .spark-svg{
   border:1px solid rgba(255,255,255,.14);border-radius:14px;box-shadow:none;background:rgba(10,13,18,var(--glass-code-alpha,.75));
 }
+/* Terminal Kaca tembus pandang (v0.36.3): kontainer bening + blur kartu,
+   kepekatan layar dari tema xterm (allowTransparency + alpha slider). */
+[data-theme="glass"] .term-screen{
+  border:1px solid rgba(255,255,255,.14);border-radius:14px;box-shadow:none;background:transparent;
+  -webkit-backdrop-filter:blur(var(--glass-card-blur,18px)) saturate(var(--glass-card-saturate,1.5));backdrop-filter:blur(var(--glass-card-blur,18px)) saturate(var(--glass-card-saturate,1.5));
+}
+[data-theme="glass"] .term-screen .xterm,[data-theme="glass"] .term-screen .xterm-viewport,[data-theme="glass"] .term-screen .xterm-screen{background:transparent !important}
 [data-theme="glass"] .editor-markdown-preview{background:rgba(20,24,31,var(--glass-input-alpha,.75))}
 [data-theme="glass"] .term-tab,[data-theme="glass"] .term-keys .tkey,[data-theme="glass"] .term-tab-add{
   border:1px solid rgba(255,255,255,.16);border-radius:12px;box-shadow:none;background:rgba(255,255,255,calc(.03 + var(--glass-card-alpha,.55) * .1));color:var(--ink);
@@ -946,14 +953,16 @@ body.editor-fullscreen-open{overflow:hidden}
 }
 /* Hero Dashboard Kaca: jam besar + sapaan + gauge lingkaran. */
 [data-theme="glass"] .glass-hero{
-  display:flex;align-items:center;justify-content:space-between;gap:var(--sp-4);flex-wrap:wrap;
+  display:grid;grid-template-columns:auto 1fr;align-items:center;gap:var(--sp-4);
 }
+[data-theme="glass"] .glass-gauges{justify-self:end}
+[data-theme="glass"] .glass-widgets{grid-column:1/-1}
 .glass-greeting{margin:0;font-size:var(--fs-md);color:var(--faded);font-weight:700;letter-spacing:.02em}
 .glass-time{margin:0;font-family:'Archivo',system-ui,sans-serif;font-weight:800;font-size:52px;line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .glass-date{margin:0}
-.glass-gauges{display:flex;gap:var(--sp-4)}
-.glass-gauge{position:relative;width:92px;height:92px;flex:0 0 auto}
-.glass-gauge svg{width:92px;height:92px;transform:rotate(-90deg)}
+.glass-gauges{display:flex;gap:var(--sp-3);flex-wrap:wrap}
+.glass-gauge{position:relative;width:80px;height:80px;flex:0 0 auto}
+.glass-gauge svg{width:100%;height:100%;transform:rotate(-90deg)}
 .gauge-track{fill:none;stroke:rgba(255,255,255,.14);stroke-width:8}
 .gauge-fill{fill:none;stroke:#7cc4ff;stroke-width:8;stroke-linecap:round;transition:stroke-dashoffset .6s var(--ease-out),stroke var(--dur-base) ease}
 .gauge-fill.warn{stroke:var(--amber)}
@@ -963,6 +972,20 @@ body.editor-fullscreen-open{overflow:hidden}
 .gauge-center span{font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--faded)}
 @media (max-width:480px){
   .glass-time{font-size:42px}
-  .glass-gauge,.glass-gauge svg{width:80px;height:80px}
-  .glass-gauges{gap:var(--sp-3)}
+  .glass-gauge{width:min(19vw,72px);height:min(19vw,72px)}
+  .glass-gauges{gap:var(--sp-2);justify-content:space-between;width:100%}
+  .gauge-center strong{font-size:15px}
+  .gauge-center span{font-size:8px;letter-spacing:.06em}
+}
+
+/* Widget kecil hero Kaca (v0.36.3): Jaringan/Uptime/Suhu/Beban. */
+.glass-widgets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-3)}
+.glass-widget{display:flex;flex-direction:column;gap:2px;min-width:0;padding:10px 12px;border:1px solid rgba(255,255,255,.14);border-radius:14px;background:rgba(255,255,255,calc(.02 + var(--glass-card-alpha,.55) * .08))}
+.glass-widget-label{font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--faded);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.glass-widget strong{font-family:'Archivo',system-ui,sans-serif;font-size:16px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.glass-widget-sub{font-size:11px;color:var(--faded);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:640px){
+  [data-theme="glass"] .glass-hero{grid-template-columns:1fr}
+  [data-theme="glass"] .glass-gauges{justify-self:stretch}
+  .glass-widgets{grid-template-columns:repeat(2,minmax(0,1fr))}
 }

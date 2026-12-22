@@ -264,6 +264,43 @@ function currentTheme() {
   const t = document.documentElement.dataset.theme;
   return THEME_ORDER.includes(t) ? t : 'light';
 }
+// Terminal ikut tema: Klasik pekat seperti semula; Kaca tembus pandang
+// (v0.36.3, permintaan pemilik "terminal bisa gak di tembus") dengan
+// alpha mengikuti slider Opasitas kartu, berlantai 25% supaya teks
+// tetap terbaca di atas wallpaper terang, berplafon 92%. Instance
+// xterm yang sudah terbuka didaftarkan di sini supaya slider/tema
+// mengubahnya langsung tanpa menyambung ulang.
+const termThemeTargets = new Set();
+function glassTermAlpha() {
+  return Math.min(0.92, Math.max(0.25, (Number(glassCfg.cardOpacity) || 55) / 100));
+}
+function terminalTheme() {
+  const palette = {
+    black: '#3a342a', red: '#ff6b6b', green: '#69db7c', yellow: '#ffd43b',
+    blue: '#74c0fc', magenta: '#e599f7', cyan: '#66d9e8', white: '#f1f3f5',
+    brightBlack: '#868e96', brightRed: '#ff8787', brightGreen: '#8ce99a', brightYellow: '#ffe066',
+    brightBlue: '#91caff', brightMagenta: '#eebefa', brightCyan: '#99e9f2', brightWhite: '#ffffff',
+  };
+  if (currentTheme() === 'glass') {
+    return {
+      ...palette,
+      background: `rgba(10,13,18,${glassTermAlpha()})`,
+      foreground: '#eaf6ff', cursor: '#7cc4ff', cursorAccent: '#0a141f',
+      selectionBackground: 'rgba(124,196,255,.38)', selectionForeground: '#ffffff',
+    };
+  }
+  return {
+    ...palette,
+    background: '#16130e', foreground: '#e6f2d8', cursor: '#ffc900', cursorAccent: '#16130e',
+    selectionBackground: '#ff90e8', selectionForeground: '#16130e',
+  };
+}
+function applyTerminalTheme() {
+  const theme = terminalTheme();
+  for (const term of termThemeTargets) {
+    try { term.options.theme = theme; } catch { /* instance sudah dibuang */ }
+  }
+}
 function applyGlassVars() {
   const root = document.documentElement;
   const preset = GLASS_PRESETS.find((x) => x.id === glassCfg.preset) || GLASS_PRESETS[0];
@@ -278,6 +315,7 @@ function applyGlassVars() {
   root.style.setProperty('--glass-nav-alpha', String(Math.min(0.95, cardAlpha + 0.1)));
   root.style.setProperty('--glass-input-alpha', String(Math.min(0.92, cardAlpha + 0.2)));
   root.style.setProperty('--glass-code-alpha', String(Math.min(0.92, Math.max(0.45, cardAlpha + 0.2))));
+  root.style.setProperty('--glass-term-alpha', String(glassTermAlpha()));
   const cardBlur = Math.min(30, Math.max(0, Number(glassCfg.cardBlur) || 0));
   root.style.setProperty('--glass-card-blur', cardBlur + 'px');
   root.style.setProperty('--glass-card-saturate', cardBlur > 0 ? '1.5' : '1');
@@ -432,7 +470,7 @@ function updateGlassClock() {
   if (d) d.textContent = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 setInterval(updateGlassClock, 20000);
-function setGauge(fillId, valId, pct) {
+function setGauge(fillId, valId, pct, invert) {
   const fill = $(fillId); const val = $(valId);
   if (!fill || !val) return;
   const C = 2 * Math.PI * 36;
@@ -445,8 +483,8 @@ function setGauge(fillId, valId, pct) {
   const clamped = Math.min(100, Math.max(0, pct));
   fill.style.strokeDasharray = String(C);
   fill.style.strokeDashoffset = String(C * (1 - clamped / 100));
-  fill.classList.toggle('warn', clamped >= 70 && clamped < 90);
-  fill.classList.toggle('hot', clamped >= 90);
+  fill.classList.toggle('warn', invert ? clamped <= 40 && clamped > 20 : clamped >= 70 && clamped < 90);
+  fill.classList.toggle('hot', invert ? clamped <= 20 : clamped >= 90);
   val.textContent = Math.round(clamped) + '%';
 }
 renderGlassPresets();
@@ -618,7 +656,7 @@ $('helpSearch').addEventListener('input', () => {
 // dapat melompat ke bagiannya lewat tombol "Buka di Bantuan".
 const GUIDE_TOPICS = {
   'tema': { title: 'Tema', help: 'Pengaturan', sections: [
-    ['Tiga tema, satu panel', 'p', 'Klasik Terang dan Klasik Gelap adalah tampilan neobrutalism KeiNode (krem/gelap hangat, garis tinta, bayangan keras). Kaca adalah tema gelap transparan: kartu kaca buram di atas latar gradasi atau wallpaper sendiri, dengan jam, sapaan, dan gauge CPU/RAM di Dashboard. Isi dan fitur panel sama persis di ketiganya.'],
+    ['Tiga tema, satu panel', 'p', 'Klasik Terang dan Klasik Gelap adalah tampilan neobrutalism KeiNode (krem/gelap hangat, garis tinta, bayangan keras). Kaca adalah tema gelap transparan: kartu kaca buram di atas latar gradasi atau wallpaper sendiri, dengan jam, sapaan, gauge CPU/RAM/Penyimpanan/Baterai, dan widget Jaringan/Uptime/Suhu baterai/Beban CPU di Dashboard. Layar Terminal ikut tembus pandang di Tema Kaca — kepekatannya mengikuti slider Opasitas kartu (berlantai 25% supaya teks tetap terbaca); di tema Klasik terminal tetap pekat. Isi dan fitur panel sama persis di ketiganya.'],
     ['Mengganti tema', 'ol', [
       'Buka Pengaturan, kartu Tema di paling atas, lalu ketuk Klasik Terang, Klasik Gelap, atau Kaca.',
       'Jalan pintasnya tombol tema di kanan atas panel: tiap ketukan berputar Terang ke Gelap ke Kaca.',
@@ -1269,6 +1307,20 @@ async function loadStatus() {
     $('statusCards').innerHTML = cards.join('');
     setGauge('gaugeCpuFill', 'gaugeCpuVal', s.cpu.usagePercent);
     setGauge('gaugeRamFill', 'gaugeRamVal', s.memory.usedPercent);
+    setGauge('gaugeDiskFill', 'gaugeDiskVal', s.disk ? s.disk.usedPercent : null);
+    setGauge('gaugeBattFill', 'gaugeBattVal', s.battery && s.battery.available ? s.battery.percentage : null, true);
+    // Widget kecil hero Kaca (v0.36.3): data sama dengan kartu status,
+    // yang tidak tersedia tampil —, tidak dikarang.
+    const setWidget = (id, value, sub) => {
+      const v = $(id); if (v) v.textContent = value;
+      const u = $(id + 'Sub'); if (u) u.textContent = sub || '';
+    };
+    setWidget('widgetNet', netBig, wifiOn ? (wifi.ssid || 'WiFi') : (ifs.length ? networkInterfaceLabel(ifs[0].name) : 'Tidak terhubung'));
+    setWidget('widgetUptime', fmtUptime(s.uptimeSeconds), `KeiNode ${fmtUptime(s.processUptimeSeconds)}`);
+    setWidget('widgetTemp', s.battery && s.battery.available && s.battery.temperature != null ? s.battery.temperature + '°C' : '—',
+      s.battery && s.battery.available ? batteryStatusLabel(s.battery.status) : 'Termux:API');
+    setWidget('widgetLoad', (s.cpu.loadavg && s.cpu.loadavg[0] != null ? Number(s.cpu.loadavg[0]).toFixed(2) : '—'),
+      `${s.cpu.count} inti`);
     if (!statusLoadedOnce) {
       // Stagger masuk hanya untuk render pertama; polling berikutnya diam.
       statusLoadedOnce = true;
@@ -3782,7 +3834,7 @@ function closeTermTab(id) {
   const tab = termTabs[idx];
   if (tab.ws && !confirm(`Tutup ${tab.label}? Shell di tab ini akan diakhiri.`)) return;
   if (tab.ws) { try { tab.ws.close(); } catch { /* abaikan */ } tab.ws = null; }
-  if (tab.term) { try { tab.term.dispose(); } catch { /* abaikan */ } }
+  if (tab.term) { termThemeTargets.delete(tab.term); try { tab.term.dispose(); } catch { /* abaikan */ } }
   tab.el.remove();
   termTabs.splice(idx, 1);
   if (!termTabs.length) { createTermTab(false); return; }
@@ -3873,15 +3925,12 @@ function initTermTab(tab) {
     fontSize: termFontSize,
     scrollback: 5000,
     cursorBlink: true,
-    theme: {
-      background: '#16130e', foreground: '#e6f2d8', cursor: '#ffc900', cursorAccent: '#16130e',
-      selectionBackground: '#ff90e8', selectionForeground: '#16130e',
-      black: '#3a342a', red: '#ff6b6b', green: '#69db7c', yellow: '#ffd43b',
-      blue: '#74c0fc', magenta: '#e599f7', cyan: '#66d9e8', white: '#f1f3f5',
-      brightBlack: '#868e96', brightRed: '#ff8787', brightGreen: '#8ce99a', brightYellow: '#ffe066',
-      brightBlue: '#91caff', brightMagenta: '#eebefa', brightCyan: '#99e9f2', brightWhite: '#ffffff',
-    },
+    // Transparansi selalu diizinkan supaya Tema Kaca bisa tembus
+    // pandang; tema Klasik tetap pekat lewat warna latarnya.
+    allowTransparency: true,
+    theme: terminalTheme(),
   });
+  termThemeTargets.add(tab.term);
   tab.fit = new FitCtor();
   tab.term.loadAddon(tab.fit);
   tab.term.open(tab.el);
