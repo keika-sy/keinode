@@ -6,6 +6,14 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.37.1
+
+Logo masuk tidak dobel + terminal terbaca (bukti screenshot HP pemilik):
+
+- **Logo header disembunyikan di layar masuk/setup**: `body.auth-screen` dipasang `showAuthExtras()` dan dilepas sesudah masuk; CSS menyembunyikan `.topbar .logo` saja — logo besar hero dan tombol tema kanan atas tetap tampil, logo header kembali di dalam panel. Semua tema.
+- **Terminal Kaca lebih terbaca**: lantai alpha terminal naik 25% → 65% (pra-paint + `glassTermAlpha()`) dan foreground terminal Kaca menjadi putih penuh; lapisan gelapnya kini di kontainer `.term-screen` (`--glass-term-alpha`) karena viewport xterm dipaksa bening sehingga alpha tema xterm saja tidak pernah terlihat. Tetap tembus wallpaper mengikuti slider Opasitas kartu, plafon 92%, plus `brightness(.55)` pada backdrop terminal.
+- Smoke test: 724 pemeriksaan (722 sebelumnya + v0.37.1: logo header layar masuk; lantai alpha terminal 65% + versi; penjaga versi dinaikkan ke 0.37.1).
+
 ## v0.37.0
 
 Halaman masuk naik kelas (permintaan pemilik, enam-enamnya):

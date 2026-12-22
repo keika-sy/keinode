@@ -182,6 +182,9 @@ async function loadAuthPublic() {
   }
 }
 function showAuthExtras() {
+  // Layar masuk/setup: logo kecil header disembunyikan (logo besar hero
+  // sudah tampil), tombol tema kanan atas tetap ada (v0.37.1).
+  document.body.classList.add('auth-screen');
   updateAuthClock();
   loadAuthPublic();
   // Ingat nama pengguna terakhir di perangkat ini saja.
@@ -253,6 +256,7 @@ async function checkAuth() {
     return;
   }
   document.body.classList.remove('login-wallpaper');
+  document.body.classList.remove('auth-screen');
   $('authView').classList.add('hidden'); $('appView').classList.remove('hidden');
   $('helpBtn').classList.remove('hidden'); $('menuBtn').classList.remove('hidden');
   currentUsername = s.username || '';
@@ -344,13 +348,14 @@ function currentTheme() {
 }
 // Terminal ikut tema: Klasik pekat seperti semula; Kaca tembus pandang
 // (v0.36.3, permintaan pemilik "terminal bisa gak di tembus") dengan
-// alpha mengikuti slider Opasitas kartu, berlantai 25% supaya teks
-// tetap terbaca di atas wallpaper terang, berplafon 92%. Instance
+// alpha mengikuti slider Opasitas kartu, berlantai 65% supaya teks
+// tetap terbaca di atas wallpaper terang (25% terbukti terlalu bening
+// di HP pemilik, 45% pun masih pucat, v0.37.1), berplafon 92%. Instance
 // xterm yang sudah terbuka didaftarkan di sini supaya slider/tema
 // mengubahnya langsung tanpa menyambung ulang.
 const termThemeTargets = new Set();
 function glassTermAlpha() {
-  return Math.min(0.92, Math.max(0.25, (Number(glassCfg.cardOpacity) || 55) / 100));
+  return Math.min(0.92, Math.max(0.65, (Number(glassCfg.cardOpacity) || 55) / 100));
 }
 function terminalTheme() {
   const palette = {
@@ -363,7 +368,7 @@ function terminalTheme() {
     return {
       ...palette,
       background: `rgba(10,13,18,${glassTermAlpha()})`,
-      foreground: '#eaf6ff', cursor: '#7cc4ff', cursorAccent: '#0a141f',
+      foreground: '#ffffff', cursor: '#7cc4ff', cursorAccent: '#0a141f',
       selectionBackground: 'rgba(124,196,255,.38)', selectionForeground: '#ffffff',
     };
   }
@@ -748,7 +753,7 @@ $('helpSearch').addEventListener('input', () => {
 // dapat melompat ke bagiannya lewat tombol "Buka di Bantuan".
 const GUIDE_TOPICS = {
   'tema': { title: 'Tema', help: 'Pengaturan', sections: [
-    ['Tiga tema, satu panel', 'p', 'Klasik Terang dan Klasik Gelap adalah tampilan neobrutalism KeiNode (krem/gelap hangat, garis tinta, bayangan keras). Kaca adalah tema gelap transparan: kartu kaca buram di atas latar gradasi atau wallpaper sendiri, dengan jam, sapaan, gauge CPU/RAM/Penyimpanan/Baterai, dan widget Jaringan/Uptime/Suhu baterai/Beban CPU di Dashboard. Layar Terminal ikut tembus pandang di Tema Kaca — kepekatannya mengikuti slider Opasitas kartu (berlantai 25% supaya teks tetap terbaca); di tema Klasik terminal tetap pekat. Isi dan fitur panel sama persis di ketiganya.'],
+    ['Tiga tema, satu panel', 'p', 'Klasik Terang dan Klasik Gelap adalah tampilan neobrutalism KeiNode (krem/gelap hangat, garis tinta, bayangan keras). Kaca adalah tema gelap transparan: kartu kaca buram di atas latar gradasi atau wallpaper sendiri, dengan jam, sapaan, gauge CPU/RAM/Penyimpanan/Baterai, dan widget Jaringan/Uptime/Suhu baterai/Beban CPU di Dashboard. Layar Terminal ikut tembus pandang di Tema Kaca — kepekatannya mengikuti slider Opasitas kartu (berlantai 65% supaya teks tetap terbaca); di tema Klasik terminal tetap pekat. Isi dan fitur panel sama persis di ketiganya.'],
     ['Mengganti tema', 'ol', [
       'Buka Pengaturan, kartu Tema di paling atas, lalu ketuk Klasik Terang, Klasik Gelap, atau Kaca.',
       'Jalan pintasnya tombol tema di kanan atas panel: tiap ketukan berputar Terang ke Gelap ke Kaca.',

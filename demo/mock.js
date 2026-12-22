@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.37.0';
+  var VERSION = '0.37.1';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -129,7 +129,8 @@
   var pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'stopped', mode: 'tcp', localPort: null, address: null, url: null, startedAt: null, expiresAt: null, ttlMinutes: 60, panelPort: 8080, sshPort: 8022, logs: [] };
   var wallpaperState = { has: false, loginVisible: false };
   var changelog = [
-    { version: '0.37.0', title: 'Halaman masuk naik kelas', notes: ['Halaman masuk berlogo besar, nama perangkat, jam + sapaan, dan status server ringkas di semua tema; wallpaper sendiri tampil sebelum login hanya bila pemilik mengizinkannya (bawaan mati). Nama pengguna diingat di perangkat, tombol mata + peringatan Caps Lock, animasi masuk dan goyang saat gagal. Di demo status publik + opt-in wallpaper disimulasikan.'] },
+    { version: '0.37.1', title: 'Logo masuk tidak dobel + terminal terbaca', notes: ['Logo kecil header disembunyikan di halaman masuk (logo besar hero tetap, tombol tema tetap), kembali sesudah masuk. Terminal Tema Kaca lantai alpha-nya 65% dengan teks putih supaya banner/prompt terbaca di wallpaper terang.'] },
+    { version: '0.37.1', title: 'Halaman masuk naik kelas', notes: ['Halaman masuk berlogo besar, nama perangkat, jam + sapaan, dan status server ringkas di semua tema; wallpaper sendiri tampil sebelum login hanya bila pemilik mengizinkannya (bawaan mati). Nama pengguna diingat di perangkat, tombol mata + peringatan Caps Lock, animasi masuk dan goyang saat gagal. Di demo status publik + opt-in wallpaper disimulasikan.'] },
     { version: '0.36.3', title: 'Terminal tembus + widget Kaca', notes: ['Layar Terminal ikut tembus pandang di Tema Kaca mengikuti slider Opasitas kartu (berlantai 25%), tema Klasik tetap pekat. Dashboard Kaca bertambah gauge Penyimpanan + Baterai dan widget Jaringan, Uptime, Suhu baterai, Beban CPU.'] },
     { version: '0.36.2', title: 'Blur kartu Tema Kaca', notes: ['Slider Kekuatan blur kartu 0-30px: 0px membuat wallpaper tajam menembus kartu pada opasitas kecil; toggle lama kini berlabel Blur wallpaper.'] },
     { version: '0.36.1', title: 'Transparansi Tema Kaca', notes: ['Slider Opasitas kartu Tema Kaca kini 5-95% (sebelumnya 35-95%) dengan bawaan 55% untuk pengguna baru, dan dock, dialog, input, serta permukaan terminal/editor ikut berubah transparansinya secara langsung saat slider digeser.'] },

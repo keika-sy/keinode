@@ -834,6 +834,7 @@ body.editor-fullscreen-open{overflow:hidden}
    tema (Klasik neobrutalism, Kaca kaca transparan di atas latar).
    Animasi hanya transform/opacity; reduced-motion mematikannya
    lewat aturan global di atas. */
+body.auth-screen .topbar .logo{display:none}
 .auth-wrap{max-width:440px;margin:0 auto;padding-top:var(--sp-2)}
 .auth-hero{text-align:center;margin-bottom:var(--sp-4);animation:authIn var(--dur-slow) var(--ease-out) backwards}
 .auth-logo{display:flex;justify-content:center;line-height:1}
@@ -954,10 +955,15 @@ body.editor-fullscreen-open{overflow:hidden}
   border:1px solid rgba(255,255,255,.14);border-radius:14px;box-shadow:none;background:rgba(10,13,18,var(--glass-code-alpha,.75));
 }
 /* Terminal Kaca tembus pandang (v0.36.3): kontainer bening + blur kartu,
-   kepekatan layar dari tema xterm (allowTransparency + alpha slider). */
+   kepekatan layar dari tema xterm (allowTransparency + alpha slider).
+   brightness(.55) menggelapkan wallpaper tepat di belakang layar saja
+   supaya banner/prompt terbaca di wallpaper terang (v0.37.1). */
 [data-theme="glass"] .term-screen{
-  border:1px solid rgba(255,255,255,.14);border-radius:14px;box-shadow:none;background:transparent;
-  -webkit-backdrop-filter:blur(var(--glass-card-blur,18px)) saturate(var(--glass-card-saturate,1.5));backdrop-filter:blur(var(--glass-card-blur,18px)) saturate(var(--glass-card-saturate,1.5));
+  border:1px solid rgba(255,255,255,.14);border-radius:14px;box-shadow:none;
+  /* Lapisan gelapnya di kontainer: viewport xterm dipaksa bening di
+     bawah, jadi alpha tema xterm saja tidak pernah terlihat (v0.37.1). */
+  background:rgba(10,13,18,var(--glass-term-alpha,.65));
+  -webkit-backdrop-filter:blur(var(--glass-card-blur,18px)) saturate(var(--glass-card-saturate,1.5)) brightness(.55);backdrop-filter:blur(var(--glass-card-blur,18px)) saturate(var(--glass-card-saturate,1.5)) brightness(.55);
 }
 [data-theme="glass"] .term-screen .xterm,[data-theme="glass"] .term-screen .xterm-viewport,[data-theme="glass"] .term-screen .xterm-screen{background:transparent !important}
 [data-theme="glass"] .editor-markdown-preview{background:rgba(20,24,31,var(--glass-input-alpha,.75))}
