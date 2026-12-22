@@ -482,7 +482,7 @@
             <button type="button" id="mpNext" class="mp-btn" aria-label="Berikutnya" title="Berikutnya"><i data-fa="forward-step" class="ic"></i></button>
             <button type="button" id="mpMute" class="mp-btn" aria-label="Bisukan" title="Bisukan (M)"><i data-fa="volume-high" class="ic"></i></button>
             <input type="range" id="mpVolume" class="mp-volume" min="0" max="100" value="100" step="1" aria-label="Volume">
-            <button type="button" id="mpSpeed" class="mp-btn mp-speed" aria-label="Kecepatan putar" title="Kecepatan putar">1×</button>
+            <button type="button" id="mpSpeed" class="mp-btn mp-speed" aria-label="Kecepatan putar: 1× — ketuk untuk ganti" title="Kecepatan putar: 1× — ketuk untuk ganti">1×</button>
             <span class="mp-spacer"></span>
             <button type="button" id="mpFullscreen" class="mp-btn" aria-label="Layar penuh" title="Layar penuh (F)"><i data-fa="expand" class="ic"></i></button>
           </div>
@@ -1365,7 +1365,7 @@
       <summary><i data-fa="gear" class="ic ic-inline"></i> Pengaturan &amp; Akun</summary>
       <div class="help-body">
         <p>Ganti password, atur Mode LAN dan backup, hapus riwayat atau catatan, dan keluar dari semua sesi. Mengganti password memutuskan sesi lain.</p>
-        <p><strong>Tema:</strong> ada tiga pilihan — <em>Klasik Terang</em>, <em>Klasik Gelap</em>, dan <em>Kaca</em> (gelap transparan dengan latar gradasi atau wallpaper sendiri). Ganti lewat kartu Tema di Pengaturan atau tombol tema di kanan atas (berputar Terang → Gelap → Kaca); pilihan tersimpan di perangkat yang membuka panel. Pada Tema Kaca, Dashboard menampilkan jam, sapaan, dan gauge CPU/RAM. Wallpaper unggahan (JPEG/PNG/WebP, maksimal 5 MB sesudah diperkecil di perangkat ini ke sisi terpanjang 1600px) disimpan di HP server dan hanya dapat diakses sesudah masuk sebagai pemilik; preset gradasi, kegelapan latar, opasitas kartu, kekuatan blur kartu (0px = wallpaper tajam menembus kartu), dan blur wallpaper diatur dari kartu yang sama dan hanya berlaku pada Tema Kaca. Halaman masuk menampilkan logo, nama perangkat, jam, sapaan, dan status server ringkas (berjalan, uptime, baterai) di semua tema; wallpaper sendiri hanya ikut tampil di halaman masuk bila pemilik menyalakan <em>Tampilkan wallpaper di halaman masuk</em> di kartu Tema (bawaan mati, karena siapa pun yang membuka panel bisa melihatnya). Nama pengguna terakhir diingat di perangkat ini (password tidak pernah disimpan), ada tombol mata untuk melihat password yang diketik, dan peringatan bila Caps Lock menyala.</p>
+        <p><strong>Tema:</strong> ada tiga pilihan — <em>Klasik Terang</em>, <em>Klasik Gelap</em>, dan <em>Kaca</em> (gelap transparan dengan latar gradasi atau wallpaper sendiri). Ganti lewat kartu Tema di Pengaturan atau tombol tema di kanan atas (berputar Terang → Gelap → Kaca); pilihan tersimpan di perangkat yang membuka panel. Pada Tema Kaca, Dashboard menampilkan jam, sapaan, gauge CPU/RAM/Penyimpanan/Baterai, dan widget Jaringan/Uptime/Suhu baterai/Beban CPU (data yang tidak tersedia tampil —, bukan angka karangan). Wallpaper unggahan (JPEG/PNG/WebP, maksimal 5 MB sesudah diperkecil di perangkat ini ke sisi terpanjang 1600px) disimpan di HP server dan hanya dapat diakses sesudah masuk sebagai pemilik; preset gradasi, kegelapan latar, opasitas kartu, kekuatan blur kartu (0px = wallpaper tajam menembus kartu), dan blur wallpaper diatur dari kartu yang sama dan hanya berlaku pada Tema Kaca. Halaman masuk menampilkan logo, nama perangkat, jam, sapaan, dan status server ringkas (berjalan, uptime, baterai) di semua tema; wallpaper sendiri hanya ikut tampil di halaman masuk bila pemilik menyalakan <em>Tampilkan wallpaper di halaman masuk</em> di kartu Tema (bawaan mati, karena siapa pun yang membuka panel bisa melihatnya). Nama pengguna terakhir diingat di perangkat ini (password tidak pernah disimpan), ada tombol mata untuk melihat password yang diketik, dan peringatan bila Caps Lock menyala.</p>
         <p><strong>Sesi Aktif</strong> mendaftar perangkat yang sedang masuk (waktu masuk, aktivitas terakhir, alamat IP, browser). <strong>Cabut</strong> memutuskan sesi itu saat itu juga; sesi ini sendiri tidak dapat dicabut dari daftar. Sesi hanya hidup di memori server, jadi menjalankan ulang KeiNode memutuskan semuanya, dan sesi kedaluwarsa sesudah 7 hari.</p>
         <p><strong>Verifikasi dua langkah (TOTP)</strong> bersifat opsional: siapkan dari Pengaturan dengan password saat ini, masukkan secret yang tampil sekali ke aplikasi autentikator, lalu konfirmasi dengan kode 6 digit. Sesudah aktif, masuk memerlukan password + kode; kode salah ikut dihitung ke penguncian percobaan masuk, dan kode yang sudah dipakai tidak dapat dipakai lagi. Menonaktifkan juga wajib password + kode. Tidak ada kode cadangan: bila autentikator hilang, pemulihannya sama seperti lupa password — hapus <code>config/auth.json</code> dari Termux lalu buat akun baru (lihat Pemecahan Masalah). Backup Lengkap ikut memuat secret 2FA, jadi simpan backup di tempat pribadi.</p>
         <p><strong>Cek kesehatan</strong> mengatur seberapa sering server dan situs yang berjalan diperiksa (bisa dimatikan; cek manual tetap ada). <strong>Notifikasi Termux</strong> mengirim kejadian penting sebagai notifikasi Android bila Termux:API lengkap (aplikasi Termux:API dari sumber yang sama dengan Termux + <code>pkg install termux-api</code> + izin notifikasi Android untuk Termux:API); bila tidak terdeteksi, pengaturannya jujur menuliskannya dan tidak ada yang dikirim.</p>
@@ -1515,9 +1515,12 @@ keinode start</pre>
 </dialog>
 <!-- Toast: wadah notifikasi kecil pengganti alert() (diisi app.js: toast()) -->
 <div id="toastBox" class="toast-box" aria-live="polite"></div>
-<script src="vendor/xterm.min.js"></script>
-<script src="vendor/addon-fit.min.js"></script>
-<script src="fa-icons.js"></script>
-<script src="app.js"></script>
+<!-- defer (v0.42.0): xterm besar tidak memblokir parse/render awal;
+     urutan eksekusi script defer tetap urutan dokumen, jadi fa-icons
+     + app.js tetap sesudah vendor seperti sebelumnya. -->
+<script src="vendor/xterm.min.js" defer></script>
+<script src="vendor/addon-fit.min.js" defer></script>
+<script src="fa-icons.js" defer></script>
+<script src="app.js" defer></script>
 </body>
 </html>

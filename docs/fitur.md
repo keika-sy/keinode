@@ -12,6 +12,7 @@ CPU, RAM, disk, baterai, jaringan, dan info perangkat langsung; grafik riwayat 1
 
 ## Berkas dan Editor
 
+- Dua root terpisah dengan jail masing-masing: **Home Termux** dan **Penyimpanan** (`storage/shared` = `/sdcard`, perlu `termux-setup-storage` sekali; belum disiapkan/izin ditolak dinyatakan jujur). Semua operasi Berkas mengikuti root terpilih dan tidak bisa menyeberang antar-root; pengguna terbatas hanya memakai root Penyimpanan bila punya izin berkas dan berkas titik sensitif tetap tertutup untuk mereka.
 - Jelajah berkas terkurung dengan pengecekan `realpath` — serangan `../` dan symlink yang menunjuk keluar folder utama ditolak, dan subpohon `config/` + `data/` milik KeiNode tertutup total.
 - **Editor kode**: nomor baris, sorotan sintaks tulisan tangan (JavaScript/TypeScript, JSON, HTML, CSS, Python, Bash, YAML, Markdown, env), cari/ganti, bungkus baris, ukuran font, layar penuh sungguhan, berkas baru eksklusif, dan deteksi konflik simpan.
 - **Pratinjau**: HTML terisolasi di iframe sandbox, Markdown aman (HTML mentah di-escape, URL disaring), gambar dan PDF lewat endpoint inline terkurung.
@@ -75,4 +76,4 @@ Folder-drop di `data/plugins/<id>/`: `manifest.json` (name/version/description/m
 
 ## Antarmuka
 
-Neobrutalism (krem, border tinta, bayangan keras, kuning `#FFC900` dan pink `#FF90E8`), dock melayang 5 pill dengan sheet Lainnya dan drawer hamburger, tombol Panduan ikon `?` per fitur dengan dialog spesifik, view Bantuan dengan pencarian dan Pemecahan Masalah, mode gelap (awal mengikuti tema sistem), ikon Font Awesome lokal, dan font Archivo + Space Grotesk terbenam lokal — tanpa CDN, tetap jalan offline.
+Tiga tema: **Klasik Terang** dan **Klasik Gelap** neobrutalism (krem/gelap hangat, border tinta, bayangan keras, kuning `#FFC900` dan pink `#FF90E8`), serta **Kaca** — kartu kaca transparan di atas enam preset gradasi atau wallpaper sendiri (diperkecil di perangkat, maksimal 5 MB, JPEG/PNG/WebP), slider kegelapan latar/opasitas kartu (5–95%)/kekuatan blur kartu (0–30px) + blur wallpaper, jam + sapaan + gauge CPU/RAM/Penyimpanan/Baterai + widget Jaringan/Uptime/Suhu baterai/Beban CPU di Dashboard, terminal dan editor tembus pandang berlantai keterbacaan, dan halaman masuk berlogo/jam/status ringkas dengan wallpaper opt-in pemilik (bawaan mati). Dock melayang 5 pill dengan sheet Lainnya dan drawer hamburger, tombol Panduan ikon `?` per fitur dengan dialog spesifik, view Bantuan dengan pencarian dan Pemecahan Masalah, ikon Font Awesome lokal, dan font Archivo + Space Grotesk terbenam lokal — tanpa CDN, tetap jalan offline.

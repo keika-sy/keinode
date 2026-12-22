@@ -7,7 +7,7 @@
 const $ = (id) => document.getElementById(id);
 let currentPath = '';
 let filesRoot = 'home'; // 'home' | 'storage' (storage/shared = /sdcard)
-function withFilesRoot(url) { return url + (url.includes('?') ? '&' : '?') + 'root=' + filesRoot; }
+function withFilesRoot(url, root) { return url + (url.includes('?') ? '&' : '?') + 'root=' + (root || filesRoot); }
 let editorPath = '';
 let statusTimer = null;
 let historyTimer = null;
@@ -61,13 +61,29 @@ const fmtBytes = (n) => { if (n == null) return '—'; if (n < 1024) return n + 
 function toast(msg, type = 'info') {
   const box = $('toastBox');
   if (!box) return;
+  // Tumpukan dibatasi 3: toast tertua dibuang supaya rentetan error
+  // tidak menutupi layar; error hidup lebih lama + role=alert supaya
+  // pembaca layar mengumumkannya segera (info/sukses cukup status).
+  while (box.children.length >= 3) box.firstElementChild.remove();
   const el = document.createElement('div');
   el.className = 'toast' + (type !== 'info' ? ' ' + type : '');
+  el.setAttribute('role', type === 'error' ? 'alert' : 'status');
   const ic = type === 'error' ? 'triangle-exclamation' : type === 'success' ? 'check' : 'bolt';
   el.innerHTML = faIcon(ic, 'ic ic-inline') + ' ' + esc(msg);
   box.appendChild(el);
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
-  setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 320); }, 3500);
+  setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 320); }, type === 'error' ? 7000 : 3500);
+}
+
+// Anti ketuk-ganda aksi daftar utama: tombol dinonaktifkan +
+// aria-busy selama aksi berjalan, ketukan kedua diabaikan, keadaan
+// disabled asal dipulihkan sesudahnya (termasuk saat gagal/batal).
+async function runBusy(btn, fn) {
+  if (!btn || btn.disabled || btn.getAttribute('aria-busy') === 'true') return false;
+  btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
+  try { await fn(); return true; }
+  finally { btn.disabled = false; btn.removeAttribute('aria-busy'); }
 }
 
 // ---------- Keadaan kosong ----------
@@ -320,11 +336,20 @@ async function checkAuth() {
   currentPermissions = s.permissions || null;
   $('drawerUserName').textContent = (s.username || '—') + (isOwner() ? '' : ' · Pengguna terbatas');
   applyPermissionUi();
-  if (!viewAllowed('dashboard')) {
-    showView(['files', 'processes', 'bantuan'].find((v) => viewAllowed(v)) || 'bantuan');
+  // Rute hash dihormati sesudah masuk (tautan #/files dsb. tetap
+  // mendarat di view-nya); tanpa hash, Dashboard — atau view pertama
+  // yang diizinkan untuk akun terbatas. showView menegakkan izin.
+  const hashView = viewFromHash();
+  if (hashView) showView(hashView, { fromHash: true, focus: false });
+  else if (!viewAllowed('dashboard')) {
+    showView(['files', 'processes', 'bantuan'].find((v) => viewAllowed(v)) || 'bantuan', { focus: false });
+  } else {
+    currentView = 'dashboard';
+    document.title = VIEW_TITLES.dashboard + ' — KeiNode';
+    if (location.hash !== '#/dashboard') history.replaceState(null, '', '#/dashboard');
   }
   if (hasPerm('dashboard') && !statusLoadedOnce) renderStatusSkeleton();
-  if (hasPerm('dashboard')) { loadStatus(); loadHistory(); }
+  if (hasPerm('dashboard')) { loadStatus(true); loadHistory(true); }
   if (hasPerm('filesRead')) { loadFiles(''); loadTrash(); }
   if (hasPerm('serversView')) loadProcesses();
   if (isOwner()) {
@@ -502,6 +527,7 @@ function setTheme(next) {
   try { localStorage.setItem('keinode-theme', next); } catch { /* mode privat dsb */ }
   applyGlassVars();
   syncThemeUi();
+  applyTerminalTheme();
   updateGlassClock();
 }
 $('themeToggle').onclick = () => {
@@ -589,9 +615,29 @@ if ($('wallpaperDelete')) $('wallpaperDelete').onclick = async () => {
     toast('Wallpaper dihapus', 'success');
   } catch (err) { toast(err.message, 'error'); }
 };
-if ($('glassDim')) $('glassDim').oninput = (e) => { glassCfg.dim = Number(e.target.value); saveGlassCfg(); applyGlassVars(); syncThemeUi(); };
-if ($('glassCardOpacity')) $('glassCardOpacity').oninput = (e) => { glassCfg.cardOpacity = Number(e.target.value); saveGlassCfg(); applyGlassVars(); syncThemeUi(); };
-if ($('glassCardBlur')) $('glassCardBlur').oninput = (e) => { glassCfg.cardBlur = Number(e.target.value); saveGlassCfg(); applyGlassVars(); syncThemeUi(); };
+// Slider Kaca (v0.42.0): geseran memicu puluhan event input per detik
+// — terapkan variabel CSS paling sering sekali per frame (rAF), dan
+// simpan ke localStorage hanya saat geseran selesai (change), bukan
+// tiap event. Nilai di glassCfg tetap mutakhir seketika.
+let glassRafPending = false;
+function scheduleGlassApply() {
+  if (glassRafPending) return;
+  glassRafPending = true;
+  requestAnimationFrame(() => {
+    glassRafPending = false;
+    applyGlassVars(); syncThemeUi();
+    if (typeof applyTerminalTheme === 'function') applyTerminalTheme();
+  });
+}
+function bindGlassSlider(id, key) {
+  const el = $(id);
+  if (!el) return;
+  el.oninput = (e) => { glassCfg[key] = Number(e.target.value); scheduleGlassApply(); };
+  el.onchange = (e) => { glassCfg[key] = Number(e.target.value); saveGlassCfg(); scheduleGlassApply(); };
+}
+bindGlassSlider('glassDim', 'dim');
+bindGlassSlider('glassCardOpacity', 'cardOpacity');
+bindGlassSlider('glassCardBlur', 'cardBlur');
 if ($('glassBlur')) $('glassBlur').onchange = (e) => { glassCfg.blur = !!e.target.checked; saveGlassCfg(); applyGlassVars(); syncThemeUi(); };
 // Opt-in wallpaper halaman masuk (v0.37.0): pilihan pemilik di server,
 // bukan per perangkat — berlaku untuk siapa pun yang membuka panel.
@@ -654,9 +700,33 @@ updateGlassClock();
 // Lainnya); view sekunder tinggal di sheet + drawer; drawer hamburger
 // memuat SEMUA view.
 const MORE_VIEWS = ['apps', 'hosting', 'tunnel', 'log', 'settings', 'bantuan'];
-function showView(name) {
-  if (!viewAllowed(name)) {
+// Rute hash per view (#/dashboard, #/files, …): tombol Kembali browser
+// berpindah view, tautan view bisa dibagikan/disimpan, judul dokumen
+// dan fokus mengikuti view aktif. Izin tetap ditegakkan showView —
+// hash view terlarang mendarat di view pertama yang diizinkan.
+const VIEW_TITLES = {
+  dashboard: 'Dashboard', terminal: 'Terminal', files: 'Berkas',
+  processes: 'Panel Server', tunnel: 'Tunnel', apps: 'Aplikasi',
+  hosting: 'Hosting', log: 'Log', settings: 'Pengaturan', bantuan: 'Bantuan',
+};
+let currentView = 'dashboard';
+function viewFromHash() {
+  const m = /^#\/([a-z]+)$/.exec(location.hash || '');
+  return m && VIEW_TITLES[m[1]] ? m[1] : null;
+}
+function showView(name, opts = {}) {
+  const requested = name;
+  if (!VIEW_TITLES[name] || !viewAllowed(name)) {
     name = ['dashboard', 'files', 'processes', 'bantuan'].find((v) => viewAllowed(v)) || 'bantuan';
+  }
+  currentView = name;
+  document.title = VIEW_TITLES[name] + ' — KeiNode';
+  if (name !== requested) {
+    // View diminta terlarang/tidak dikenal: samakan hash dengan yang
+    // benar-benar tampil tanpa menambah entri riwayat baru.
+    if (location.hash !== '#/' + name) history.replaceState(null, '', '#/' + name);
+  } else if (!opts.fromHash && location.hash !== '#/' + name) {
+    history.pushState(null, '', '#/' + name);
   }
   document.querySelectorAll('.tabpage').forEach((x) => x.classList.add('hidden'));
   $('tab-' + name).classList.remove('hidden');
@@ -676,6 +746,12 @@ function showView(name) {
   // Pindah view selalu mulai dari atas (v0.38.0): posisi scroll view
   // sebelumnya tidak boleh membuat judul view baru hilang ke atas.
   window.scrollTo(0, 0);
+  // Fokus ke judul view: pembaca layar/keyboard mulai dari judul,
+  // bukan dari tombol nav yang baru diketuk di view lama.
+  if (opts.focus !== false) {
+    const title = document.querySelector('#tab-' + name + ' .view-title');
+    if (title) { title.setAttribute('tabindex', '-1'); title.focus({ preventScroll: true }); }
+  }
   if (name === 'tunnel') loadTunnel();
   if (name === 'apps') loadApps();
   if (name === 'hosting') loadSites();
@@ -689,6 +765,15 @@ function showView(name) {
 }
 document.querySelectorAll('.tab').forEach((t) => t.onclick = () => showView(t.dataset.tab));
 $('helpBtn').onclick = () => showView('bantuan');
+// Kembali/Maju browser: hash berubah -> tampilkan view-nya tanpa
+// mendorong entri baru. Hash kosong/tidak dikenal = Dashboard
+// (atau view pertama yang diizinkan, ditegakkan showView).
+window.addEventListener('hashchange', () => {
+  if (!currentRole) return; // belum masuk: rute diterapkan checkAuth
+  const v = viewFromHash();
+  if (v && v === currentView) return;
+  showView(v || 'dashboard', { fromHash: true });
+});
 
 // ---------- Jebakan fokus overlay (temuan 41) ----------
 // Sheet/drawer/galeri adalah dialog modal buatan sendiri: Tab tidak
@@ -1360,10 +1445,14 @@ function openGuide(topic, opener) {
   else dlg.setAttribute('open', '');
   $('guideClose').focus();
 }
+function returnGuideFocus() {
+  if (guideOpener && document.contains(guideOpener)) guideOpener.focus();
+  guideOpener = null;
+}
 function closeGuide() {
   const dlg = $('guideDialog');
-  if (dlg && dlg.open) dlg.close();
-  else if (dlg) dlg.removeAttribute('open');
+  if (dlg && typeof dlg.close === 'function' && dlg.open) dlg.close(); // event close mengembalikan fokus
+  else if (dlg) { dlg.removeAttribute('open'); returnGuideFocus(); } // fallback tanpa <dialog>: tidak ada event close
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest ? e.target.closest('[data-guide]') : null;
@@ -1375,10 +1464,7 @@ $('guideDialog').addEventListener('click', (e) => {
   const r = dlg.getBoundingClientRect();
   if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeGuide();
 });
-$('guideDialog').addEventListener('close', () => {
-  if (guideOpener && document.contains(guideOpener)) guideOpener.focus();
-  guideOpener = null;
-});
+$('guideDialog').addEventListener('close', returnGuideFocus);
 $('guideHelpBtn').onclick = () => {
   closeGuide();
   // Bersihkan filter Bantuan dulu: bagian tujuan bisa sedang
@@ -1440,7 +1526,14 @@ function networkInterfaceLabel(name) {
   if (/^(tun|tap|wg|vpn)/.test(n)) return 'VPN';
   return 'Jaringan';
 }
-async function loadStatus() {
+// Poller hemat (v0.42.0): tab tersembunyi tidak mem-poll, dan poll
+// yang masih terbang tidak ditumpuk poll berikutnya (koneksi tunnel
+// lambat membuat permintaan 5 detik saling menumpuk). Muat awal/
+// manual memakai force=true supaya tetap jalan walau tab belum fokus.
+let statusInFlight = false;
+async function loadStatus(force) {
+  if (statusInFlight || (!force && document.hidden)) return;
+  statusInFlight = true;
   try {
     const s = await api('/api/status');
     const dev = s.device || {};
@@ -1494,7 +1587,7 @@ async function loadStatus() {
     // Polling gagal (sesi habis dsb): titik status di kartu Host memerah.
     const dot = document.querySelector('.live-dot');
     if (dot) dot.classList.add('off');
-  }
+  } finally { statusInFlight = false; }
 }
 
 // ---------- Riwayat / grafik (sparkline SVG, vanilla) ----------
@@ -1546,7 +1639,10 @@ function drawSpark(svgId, metaId, points, key) {
   if (startEl) startEl.textContent = fmtClock(t0);
   if (endEl) endEl.textContent = fmtClock(t1);
 }
-async function loadHistory() {
+let historyInFlight = false;
+async function loadHistory(force) {
+  if (historyInFlight || (!force && document.hidden)) return;
+  historyInFlight = true;
   try {
     const d = await api('/api/history');
     const cutoff = Date.now() - 60 * 60 * 1000;
@@ -1555,6 +1651,7 @@ async function loadHistory() {
     drawSpark('histRam', 'histRamMeta', pts, 'ramPercent');
     drawSpark('histBatt', 'histBattMeta', pts, 'batteryPercent');
   } catch (e) { /* sesi habis dsb — abaikan */ }
+  finally { historyInFlight = false; }
 }
 
 
@@ -1825,7 +1922,8 @@ function filePreviewKind(p) {
   if (ext === 'pdf') return 'pdf';
   return null;
 }
-function openFilePreview(p, size) {
+function openFilePreview(p, size, root) {
+  const previewRoot = root || filesRoot;
   const kind = filePreviewKind(p);
   if (!kind) return;
   const cap = kind === 'pdf' ? FILE_PREVIEW_PDF_MAX : FILE_PREVIEW_IMAGE_MAX;
@@ -1833,10 +1931,10 @@ function openFilePreview(p, size) {
     toast(kind === 'pdf' ? 'PDF terlalu besar untuk pratinjau (maksimal 25 MB) — unduh saja' : 'Gambar terlalu besar untuk pratinjau (maksimal 10 MB) — unduh saja', 'error');
     return;
   }
-  const src = withFilesRoot('/api/files/preview?path=' + encodeURIComponent(p));
+  const src = withFilesRoot('/api/files/preview?path=' + encodeURIComponent(p), previewRoot);
   $('filePreviewName').textContent = p;
   $('filePreviewMeta').textContent = size != null ? fmtBytes(Number(size)) : '';
-  $('filePreviewDownload').href = withFilesRoot('/api/files/download?path=' + encodeURIComponent(p));
+  $('filePreviewDownload').href = withFilesRoot('/api/files/download?path=' + encodeURIComponent(p), previewRoot);
   const img = $('filePreviewImage');
   const pdf = $('filePreviewPdf');
   img.classList.toggle('hidden', kind !== 'image');
@@ -1865,7 +1963,8 @@ function closeFilePreview() {
 }
 $('filePreviewClose').onclick = closeFilePreview;
 
-function fileRowHtml(e) {
+function fileRowHtml(e, root) {
+  const rowRoot = root || filesRoot;
   const label = e.name || e.path;
   const kind = e.type === 'file' ? filePreviewKind(e.path) : null;
   const ext = String(e.path || '').split('.').pop().toLowerCase();
@@ -1882,8 +1981,8 @@ function fileRowHtml(e) {
       <span class="fileactions">
         ${e.type === 'file' ? `${kind ? `<button class="btn small" data-act="preview" data-path="${esc(e.path)}" data-size="${e.size == null ? '' : e.size}">${faIcon('eye', 'ic ic-inline')} Pratinjau</button>` : ''}
         ${canEdit && hasPerm('filesWrite') ? `<button class="btn small" data-act="edit" data-path="${esc(e.path)}">${faIcon('pen', 'ic ic-inline')} Edit</button>` : ''}
-        <a class="btn small" href="${withFilesRoot('/api/files/download?path=' + encodeURIComponent(e.path))}">${faIcon('download', 'ic ic-inline')} Unduh</a>
-        ${isOwner() ? `<button class="btn small" data-act="share" data-path="${esc(e.path)}">${faIcon('link', 'ic ic-inline')} Bagikan</button>` : ''}` : `<a class="btn small" href="${withFilesRoot('/api/files/zip?path=' + encodeURIComponent(e.path))}">${faIcon('file-zipper', 'ic ic-inline')} ZIP</a>`}
+        <a class="btn small" href="${withFilesRoot('/api/files/download?path=' + encodeURIComponent(e.path), rowRoot)}">${faIcon('download', 'ic ic-inline')} Unduh</a>
+        ${isOwner() ? `<button class="btn small" data-act="share" data-path="${esc(e.path)}">${faIcon('link', 'ic ic-inline')} Bagikan</button>` : ''}` : `<a class="btn small" href="${withFilesRoot('/api/files/zip?path=' + encodeURIComponent(e.path), rowRoot)}">${faIcon('file-zipper', 'ic ic-inline')} ZIP</a>`}
         ${isArchive && hasPerm('filesWrite') ? `<button class="btn small" data-act="extract" data-path="${esc(e.path)}">${faIcon('file-zipper', 'ic ic-inline')} Ekstrak</button>` : ''}
         ${hasPerm('filesWrite') ? `<button class="btn small" data-act="compress" data-path="${esc(e.path)}">${faIcon('file-zipper', 'ic ic-inline')} Kompres</button>
         <button class="btn small danger" data-act="del" data-path="${esc(e.path)}">${faIcon('trash', 'ic ic-inline')} Hapus</button>` : ''}
@@ -1891,62 +1990,77 @@ function fileRowHtml(e) {
       </div>
     </div>`;
 }
-function bindFileRows() {
+function bindFileRows(root) {
+  // Root ditangkap saat daftar dirender: aksi pada baris ini selalu
+  // menyentuh root asal barisnya, bukan root yang kebetulan aktif
+  // saat permintaan selesai/berjalan.
+  const rowRoot = root || filesRoot;
   $('fileList').querySelectorAll('.name').forEach((el) => el.onclick = () => {
     clearSearch();
     if (el.dataset.type === 'dir') loadFiles(el.dataset.path);
-    else if (filePreviewKind(el.dataset.path)) openFilePreview(el.dataset.path, el.dataset.size === '' ? null : Number(el.dataset.size));
-    else openEditor(el.dataset.path);
+    else if (filePreviewKind(el.dataset.path)) openFilePreview(el.dataset.path, el.dataset.size === '' ? null : Number(el.dataset.size), rowRoot);
+    else openEditor(el.dataset.path, { root: rowRoot });
   });
   $('fileList').querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
-    if (b.dataset.act === 'preview') openFilePreview(b.dataset.path, b.dataset.size === '' ? null : Number(b.dataset.size));
-    if (b.dataset.act === 'edit') openEditor(b.dataset.path);
-    if (b.dataset.act === 'share') openSharePanel(b.dataset.path);
+    if (b.dataset.act === 'preview') openFilePreview(b.dataset.path, b.dataset.size === '' ? null : Number(b.dataset.size), rowRoot);
+    if (b.dataset.act === 'edit') openEditor(b.dataset.path, { root: rowRoot });
+    if (b.dataset.act === 'share') openSharePanel(b.dataset.path, rowRoot);
     if (b.dataset.act === 'extract') {
       // Batal harus benar-benar membatalkan: pilihan tujuan dan
       // konfirmasi lanjut adalah dua langkah terpisah.
       const toFolder = confirm('Ekstrak ' + b.dataset.path + ' ke folder baru di sampingnya?\n\nOK = folder baru, Batal = folder ini.');
       if (!confirm('Lanjutkan ekstraksi ke ' + (toFolder ? 'folder baru' : 'folder ini') + '? Berkas senama dapat tertimpa.')) return;
-      try {
-        const d = await api(withFilesRoot('/api/files/extract'), { method: 'POST', body: JSON.stringify({ path: b.dataset.path, dest: toFolder ? 'folder' : 'here' }) });
-        toast('Terekstrak ' + d.extracted + ' berkas ke /' + d.dest + (d.skipped ? ' (' + d.skipped + ' dilewati)' : ''), 'success');
-        loadFiles(currentPath);
-      } catch (e) { toast(e.message, 'error'); }
+      await runBusy(b, async () => {
+        try {
+          const d = await api(withFilesRoot('/api/files/extract', rowRoot), { method: 'POST', body: JSON.stringify({ path: b.dataset.path, dest: toFolder ? 'folder' : 'here' }) });
+          toast('Terekstrak ' + d.extracted + ' berkas ke /' + d.dest + (d.skipped ? ' (' + d.skipped + ' dilewati)' : ''), 'success');
+          if (rowRoot === filesRoot) loadFiles(currentPath);
+        } catch (e) { toast(e.message, 'error'); }
+      });
     }
     if (b.dataset.act === 'compress') {
-      try {
-        const d = await api(withFilesRoot('/api/files/compress'), { method: 'POST', body: JSON.stringify({ path: b.dataset.path }) });
-        toast('ZIP dibuat: /' + d.path + (d.skipped ? ' (' + d.skipped + ' dilewati)' : ''), 'success');
-        loadFiles(currentPath);
-      } catch (e) { toast(e.message, 'error'); }
+      await runBusy(b, async () => {
+        try {
+          const d = await api(withFilesRoot('/api/files/compress', rowRoot), { method: 'POST', body: JSON.stringify({ path: b.dataset.path }) });
+          toast('ZIP dibuat: /' + d.path + (d.skipped ? ' (' + d.skipped + ' dilewati)' : ''), 'success');
+          if (rowRoot === filesRoot) loadFiles(currentPath);
+        } catch (e) { toast(e.message, 'error'); }
+      });
     }
     if (b.dataset.act === 'del' && confirm('Pindahkan ' + b.dataset.path + ' ke tong sampah? Masih dapat dipulihkan dari Tong Sampah.')) {
-      try {
-        await api(withFilesRoot('/api/files/delete'), { method: 'POST', body: JSON.stringify({ path: b.dataset.path }) });
-        toast('Dipindahkan ke tong sampah', 'success');
-        loadFiles(currentPath); loadTrash();
-      } catch (e) { toast(e.message, 'error'); }
+      await runBusy(b, async () => {
+        try {
+          await api(withFilesRoot('/api/files/delete', rowRoot), { method: 'POST', body: JSON.stringify({ path: b.dataset.path }) });
+          toast('Dipindahkan ke tong sampah', 'success');
+          if (rowRoot === filesRoot) { loadFiles(currentPath); loadTrash(); }
+        } catch (e) { toast(e.message, 'error'); }
+      });
     }
   });
 }
 let filesSeq = 0;
 async function loadFiles(p) {
   const seq = ++filesSeq;
+  const rootAtStart = filesRoot;
   clearSearch();
   try {
-    const data = await api(withFilesRoot('/api/files?path=' + encodeURIComponent(p)));
+    const data = await api(withFilesRoot('/api/files?path=' + encodeURIComponent(p), rootAtStart));
     if (seq !== filesSeq) return; // navigasi lebih baru sudah menang
     currentPath = data.path;
-    $('filePath').textContent = (filesRoot === 'storage' ? '/sdcard/' : '~/') + data.path;
-    $('fileList').innerHTML = data.entries.map(fileRowHtml).join('') || emptyState('folder', 'Folder ini kosong. Unggah berkas atau buat folder baru untuk mulai.');
-    bindFileRows();
-    loadGit(currentPath);
+    $('filePath').textContent = (rootAtStart === 'storage' ? '/sdcard/' : '~/') + data.path;
+    $('fileList').innerHTML = data.entries.map((e) => fileRowHtml(e, rootAtStart)).join('') || emptyState('folder', 'Folder ini kosong. Unggah berkas atau buat folder baru untuk mulai.');
+    bindFileRows(rootAtStart);
+    loadGit(currentPath, rootAtStart);
   } catch (e) { if (seq === filesSeq) toast(e.message, 'error'); }
 }
 // Switcher root Berkas (v0.40.0): Home Termux / Penyimpanan
 // (storage/shared = /sdcard), jail terpisah per root di server.
 async function setFilesRoot(rootId) {
   if (rootId === filesRoot) return;
+  // Editor terikat root asalnya: pindah root menutupnya (perubahan
+  // belum tersimpan wajib dikonfirmasi dulu, batal = tetap di root ini).
+  if (editorState.open && editorState.dirty &&
+      !confirm('Ada perubahan yang belum disimpan di editor. Pindah root dan buang perubahan itu?')) return;
   try {
     const d = await api('/api/files/roots');
     const target = (d.roots || []).find((r) => r.id === rootId);
@@ -1959,6 +2073,14 @@ async function setFilesRoot(rootId) {
   } catch (e) { toast(e.message, 'error'); return; }
   filesRoot = rootId;
   currentPath = '';
+  editorOpenSeq++; // pembukaan editor root lama yang masih terbang tidak boleh mendarat
+  if (editorState.open) {
+    if (editorState.fullscreen) await setEditorFullscreen(false);
+    resetEditorPreview();
+    editorState.open = false; editorState.dirty = false;
+    $('editorCard').classList.add('hidden');
+  }
+  $('sharePanel').classList.add('hidden');
   $('filesRootHome').classList.toggle('active', rootId === 'home');
   $('filesRootStorage').classList.toggle('active', rootId === 'storage');
   $('filesRootHome').setAttribute('aria-pressed', String(rootId === 'home'));
@@ -2043,10 +2165,11 @@ function renderGit(d) {
     <p class="muted">Akar repositori: /${esc(d.root || '')}</p>
     ${last}${list}${more}`;
 }
-async function loadGit(p) {
+async function loadGit(p, root) {
   const seq = ++gitSeq;
+  const rootAtStart = root || filesRoot;
   try {
-    const d = await api(withFilesRoot('/api/git/status?path=' + encodeURIComponent(p || '')));
+    const d = await api(withFilesRoot('/api/git/status?path=' + encodeURIComponent(p || ''), rootAtStart));
     if (seq !== gitSeq) return; // folder sudah berpindah
     renderGit(d);
   } catch { if (seq === gitSeq) $('gitCard').classList.add('hidden'); }
@@ -2094,9 +2217,10 @@ async function runSearch() {
   const seq = ++searchSeq;
   const mode = searchMode;
   const pathAtStart = currentPath;
+  const rootAtStart = filesRoot;
   try {
     if (mode === 'content') {
-      const data = await api(withFilesRoot('/api/files/search-content?q=' + encodeURIComponent(q) + '&path=' + encodeURIComponent(pathAtStart)));
+      const data = await api(withFilesRoot('/api/files/search-content?q=' + encodeURIComponent(q) + '&path=' + encodeURIComponent(pathAtStart), rootAtStart));
       if (seq !== searchSeq) return;
       $('searchInfo').textContent = `${data.matches.length} kecocokan untuk "${q}" di /${data.path} — ${data.scanned} berkas dipindai, ${data.skipped} dilewati${data.truncated ? ' (hasil dibatasi)' : ''}`;
       $('searchInfo').classList.remove('hidden');
@@ -2108,23 +2232,27 @@ async function runSearch() {
         </div>`).join('') || emptyState('magnifying-glass', 'Tidak ada isi berkas yang cocok dengan pencarian itu. Coba kata kunci lain.');
       $('fileList').querySelectorAll('[data-grep-path]').forEach((el) => el.onclick = () => {
         clearSearch();
-        openEditorAtLine(el.dataset.grepPath, Number(el.dataset.grepLine));
+        openEditorAtLine(el.dataset.grepPath, Number(el.dataset.grepLine), rootAtStart);
       });
       return;
     }
-    const data = await api(withFilesRoot('/api/files/search?q=' + encodeURIComponent(q) + '&path=' + encodeURIComponent(pathAtStart)));
+    const data = await api(withFilesRoot('/api/files/search?q=' + encodeURIComponent(q) + '&path=' + encodeURIComponent(pathAtStart), rootAtStart));
     if (seq !== searchSeq) return;
     $('searchInfo').textContent = `${data.results.length} hasil untuk "${q}" di /${data.path}${data.truncated ? ' (dibatasi 200 hasil pertama)' : ''}`;
     $('searchInfo').classList.remove('hidden');
     $('searchClear').classList.remove('hidden');
-    $('fileList').innerHTML = data.results.map(fileRowHtml).join('') || emptyState('magnifying-glass', 'Tidak ada berkas yang cocok dengan pencarian itu. Coba kata kunci lain.');
-    bindFileRows();
+    $('fileList').innerHTML = data.results.map((e) => fileRowHtml(e, rootAtStart)).join('') || emptyState('magnifying-glass', 'Tidak ada berkas yang cocok dengan pencarian itu. Coba kata kunci lain.');
+    bindFileRows(rootAtStart);
   } catch (e) { if (seq === searchSeq) toast(e.message, 'error'); }
 }
 // ---------- Tong sampah (v0.19.0) ----------
+let trashSeq = 0;
 async function loadTrash() {
+  const seq = ++trashSeq;
+  const rootAtStart = filesRoot;
   try {
-    const data = await api(withFilesRoot('/api/files/trash'));
+    const data = await api(withFilesRoot('/api/files/trash', rootAtStart));
+    if (seq !== trashSeq) return; // muatan/root lebih baru sudah menang
     const items = data.items || [];
     $('trashList').innerHTML = items.map((i) => `
       <div class="filerow">
@@ -2139,30 +2267,35 @@ async function loadTrash() {
       </div>`).join('') || emptyState('trash', 'Tong sampah kosong. Berkas yang dihapus dari Berkas akan muncul di sini.');
     $('trashInfo').textContent = items.length ? items.length + ' isi · ' + fmtBytes(data.totalSize) : '';
     $('trashEmptyBtn').classList.toggle('hidden', !items.length || !hasPerm('filesWrite'));
-    $('trashList').querySelectorAll('[data-trash-restore]').forEach((b) => b.onclick = async () => {
+    $('trashList').querySelectorAll('[data-trash-restore]').forEach((b) => b.onclick = () => runBusy(b, async () => {
       try {
-        const d = await api(withFilesRoot('/api/files/trash/restore'), { method: 'POST', body: JSON.stringify({ id: b.dataset.trashRestore }) });
+        const d = await api(withFilesRoot('/api/files/trash/restore', rootAtStart), { method: 'POST', body: JSON.stringify({ id: b.dataset.trashRestore }) });
         toast('Dipulihkan ke /' + d.path, 'success');
-        loadTrash(); loadFiles(currentPath);
+        loadTrash(); if (rootAtStart === filesRoot) loadFiles(currentPath);
       } catch (e) { toast(e.message, 'error'); }
-    });
+    }));
     $('trashList').querySelectorAll('[data-trash-del]').forEach((b) => b.onclick = async () => {
       if (!confirm('Hapus permanen ' + b.dataset.trashName + '? Ini tidak dapat dibatalkan.')) return;
-      try {
-        await api(withFilesRoot('/api/files/trash/delete'), { method: 'POST', body: JSON.stringify({ id: b.dataset.trashDel }) });
-        toast('Dihapus permanen', 'success');
-        loadTrash();
-      } catch (e) { toast(e.message, 'error'); }
+      await runBusy(b, async () => {
+        try {
+          await api(withFilesRoot('/api/files/trash/delete', rootAtStart), { method: 'POST', body: JSON.stringify({ id: b.dataset.trashDel }) });
+          toast('Dihapus permanen', 'success');
+          loadTrash();
+        } catch (e) { toast(e.message, 'error'); }
+      });
     });
   } catch { /* abaikan — daftar dicoba lagi saat Berkas dibuka */ }
 }
 $('trashEmptyBtn').onclick = async () => {
   if (!confirm('Kosongkan tong sampah? Semua isinya dihapus permanen dan tidak dapat dibatalkan.')) return;
-  try {
-    const d = await api(withFilesRoot('/api/files/trash/empty'), { method: 'POST', body: '{}' });
-    toast('Tong sampah dikosongkan (' + d.removed + ' isi)', 'success');
-    loadTrash();
-  } catch (e) { toast(e.message, 'error'); }
+  const rootAtStart = filesRoot;
+  await runBusy($('trashEmptyBtn'), async () => {
+    try {
+      const d = await api(withFilesRoot('/api/files/trash/empty', rootAtStart), { method: 'POST', body: '{}' });
+      toast('Tong sampah dikosongkan (' + d.removed + ' isi)', 'success');
+      loadTrash();
+    } catch (e) { toast(e.message, 'error'); }
+  });
 };
 // ---------- Kode QR link berbagi (v0.30.0) ----------
 // Matriks modul datang dari server (encoder lokal lib/qrcode.js);
@@ -2186,18 +2319,23 @@ async function openQrDialog(token) {
     $('qrDialogBox').innerHTML = qrSvgHtml(qr);
     $('qrDialogUrl').textContent = qr.url;
     const dlg = $('qrDialog');
-    if (typeof dlg.showModal === 'function') dlg.showModal();
-    else dlg.classList.remove('hidden');
+    if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); }
+    else dlg.setAttribute('open', ''); // fallback browser tanpa <dialog> modal
+    $('qrClose').focus();
   } catch (e) { toast(e.message, 'error'); }
 }
-$('qrClose').onclick = () => { const dlg = $('qrDialog'); if (dlg.close) dlg.close(); };
+$('qrClose').onclick = () => {
+  const dlg = $('qrDialog');
+  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
+  else dlg.removeAttribute('open');
+};
 
 // ---------- Link Berbagi per berkas (v0.10.0) ----------
 let shareTargetPath = '';
 let shareTargetRoot = 'home';
-function openSharePanel(p) {
+function openSharePanel(p, root) {
   shareTargetPath = p;
-  shareTargetRoot = filesRoot;
+  shareTargetRoot = root || filesRoot;
   $('shareTarget').textContent = p;
   $('shareResult').classList.add('hidden');
   $('shareQrBox').classList.add('hidden');
@@ -2281,19 +2419,21 @@ async function loadShares() {
 $('searchBtn').onclick = runSearch;
 $('searchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearch(); });
 $('searchClear').onclick = () => loadFiles(currentPath);
-$('zipCurrentBtn').onclick = () => { location.href = withFilesRoot('/api/files/zip?path=' + encodeURIComponent(currentPath)); };
+$('zipCurrentBtn').onclick = () => { const rootAtStart = filesRoot; location.href = withFilesRoot('/api/files/zip?path=' + encodeURIComponent(currentPath), rootAtStart); };
 // ---------- Editor kode (v0.16.0) ----------
 // Upgrade editor teks lama: nomor baris, sorotan sintaks tulisan tangan
 // (zero dependency, semua isi berkas di-escape sebelum masuk innerHTML),
 // cari/ganti, bungkus baris, ukuran font, layar penuh, status kotor,
 // berkas baru eksklusif, dan deteksi konflik simpan lewat mtimeMs.
 const editorState = {
-  open: false, path: '', lang: 'text', langLabel: 'Teks biasa',
+  open: false, path: '', root: 'home', lang: 'text', langLabel: 'Teks biasa',
   savedContent: '', mtimeMs: null, size: 0, dirty: false,
   wrap: false, fontSize: 13, fullscreen: false, plainLarge: false, preview: false, saving: false,
-  findMatches: [], findIndex: -1, findCase: false,
+  findMatches: [], findIndex: -1, findCase: false, findPending: false,
 };
 let editorRenderTimer = null;
+let editorPrevLineEl = null; // baris .current terakhir (toggle hemat, v0.42.0)
+let editorCurrentLineIdx = -1;
 
 function detectEditorLanguage(p) {
   const base = String(p || '').split('/').pop().toLowerCase();
@@ -2489,8 +2629,14 @@ function updateEditorStatus() {
     `Bungkus baris ${editorState.wrap ? 'aktif' : 'mati'}` +
     (editorState.plainLarge ? ' · sorotan dimatikan (berkas besar)' : '') +
     (editorState.preview ? ' · Pratinjau' : '');
-  const lineEls = $('editorLines').children;
-  for (let i = 0; i < lineEls.length; i++) lineEls[i].classList.toggle('current', i === line - 1);
+  // Hanya baris sebelumnya + baris kini yang disentuh (v0.42.0) —
+  // berkas ribuan baris tidak lagi memindai semua .editor-line tiap
+  // ketukan/geser kursor.
+  editorCurrentLineIdx = line - 1;
+  const curLineEl = $('editorLines').children[editorCurrentLineIdx] || null;
+  if (editorPrevLineEl && editorPrevLineEl !== curLineEl) editorPrevLineEl.classList.remove('current');
+  if (curLineEl) curLineEl.classList.add('current');
+  editorPrevLineEl = curLineEl;
   const badge = $('editorDirty');
   badge.textContent = editorState.dirty ? 'Belum disimpan' : 'Tersimpan';
   badge.className = 'badge ' + (editorState.dirty ? 'warn' : 'ok');
@@ -2514,6 +2660,10 @@ function renderEditorHighlight() {
     Math.ceil(digits * editorState.fontSize * 0.45 + 9) + 'px');
   $('editorLines').innerHTML = lineHtml.map((html, i) =>
     `<div class="editor-line"><span class="editor-gutter">${i + 1}</span><span class="editor-code">${html}</span></div>`).join('');
+  // Baris dibangun ulang: ref lama yatim, sorotan baris kini
+  // diterapkan lagi dari indeks tersimpan.
+  editorPrevLineEl = $('editorLines').children[editorCurrentLineIdx] || null;
+  if (editorPrevLineEl) editorPrevLineEl.classList.add('current');
   syncEditorLayout();
   surface.scrollTop = keepTop; surface.scrollLeft = keepLeft;
   requestAnimationFrame(syncEditorLayout);
@@ -2549,6 +2699,10 @@ function isEditorPreviewable() { return isEditorHtml() || isEditorMarkdown(); }
 // jangkar #..., dan path relatif. Skema lain (javascript:, data:,
 // vbscript:, file:, dsb) dan URL protocol-relative // ditolak.
 function mdSafeUrl(url, isImage) {
+  // Karakter kontrol C0/DEL di mana pun ditolak mentah-mentah: browser
+  // membuang tab/newline di dalam URL, jadi "java\tscript:" atau
+  // "\x01javascript:" tidak boleh lolos lewat trim/pemeriksaan skema.
+  if (/[\u0000-\u001f\u007f]/.test(String(url || ''))) return null;
   const u = String(url || '').trim();
   // Protocol-relative semua varian garis miring/backslash (//, /\, \/,
   // \\) ditolak: browser memperlakukan backslash seperti garis miring
@@ -2560,7 +2714,9 @@ function mdSafeUrl(url, isImage) {
   if (/^[a-z][a-z0-9+.-]*:/i.test(u)) return null;
   return u; // relatif: path, ./, ../, /path, ?query
 }
-function renderMarkdownInline(text) {
+const MD_MAX_DEPTH = 50;
+function renderMarkdownInline(text, depth = 0) {
+  if (depth > MD_MAX_DEPTH) return esc(text); // bersarang ekstrem: teks polos, bukan stack overflow
   const re = /(`+)([\s\S]*?)\1|!\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"]*")?\)|\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"]*")?\)|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|~~([\s\S]+?)~~|\*([^*\n]+?)\*|_([^_\n]+?)_/g;
   let out = '';
   let last = 0;
@@ -2573,10 +2729,10 @@ function renderMarkdownInline(text) {
       out += src ? `<img src="${esc(src)}" alt="${esc(m[3])}" loading="lazy" referrerpolicy="no-referrer">` : esc('[gambar: ' + m[3] + ']');
     } else if (m[5] != null) {
       const href = mdSafeUrl(m[6], false);
-      out += href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${renderMarkdownInline(m[5])}</a>` : renderMarkdownInline(m[5]);
-    } else if (m[7] != null || m[8] != null) out += '<strong>' + renderMarkdownInline(m[7] != null ? m[7] : m[8]) + '</strong>';
-    else if (m[9] != null) out += '<del>' + renderMarkdownInline(m[9]) + '</del>';
-    else out += '<em>' + renderMarkdownInline(m[10] != null ? m[10] : m[11]) + '</em>';
+      out += href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${renderMarkdownInline(m[5], depth + 1)}</a>` : renderMarkdownInline(m[5], depth + 1);
+    } else if (m[7] != null || m[8] != null) out += '<strong>' + renderMarkdownInline(m[7] != null ? m[7] : m[8], depth + 1) + '</strong>';
+    else if (m[9] != null) out += '<del>' + renderMarkdownInline(m[9], depth + 1) + '</del>';
+    else out += '<em>' + renderMarkdownInline(m[10] != null ? m[10] : m[11], depth + 1) + '</em>';
     last = m.index + m[0].length;
   }
   out += esc(text.slice(last));
@@ -2591,17 +2747,21 @@ function mdSplitTableRow(line) {
 // Daftar bersarang dasar: item dikumpulkan dulu, lalu dirender rekursif
 // berdasarkan indentasi. Item yang lebih dalam dari induknya menjadi
 // subdaftar di dalam <li> sebelumnya.
-function renderMarkdownList(items, start, baseIndent) {
+function renderMarkdownList(items, start, baseIndent, depth = 0) {
+  if (depth > MD_MAX_DEPTH) {
+    // Daftar bersarang ekstrem diratakan jadi teks, bukan rekursi tanpa batas.
+    return { html: '<ul>' + items.slice(start).map((it) => '<li>' + esc(it.text) + '</li>').join('') + '</ul>', next: items.length };
+  }
   const ordered = items[start].ordered;
   let html = ordered ? (items[start].num !== 1 ? `<ol start="${items[start].num}">` : '<ol>') : '<ul>';
   let i = start;
   while (i < items.length && items[i].indent >= baseIndent) {
     if (items[i].indent > baseIndent) break;
     if (items[i].ordered !== ordered) break;
-    let inner = renderMarkdownInline(items[i].text);
+    let inner = renderMarkdownInline(items[i].text, depth + 1);
     i++;
     while (i < items.length && items[i].indent > baseIndent) {
-      const sub = renderMarkdownList(items, i, items[i].indent);
+      const sub = renderMarkdownList(items, i, items[i].indent, depth + 1);
       inner += sub.html;
       i = sub.next;
     }
@@ -2610,7 +2770,8 @@ function renderMarkdownList(items, start, baseIndent) {
   html += ordered ? '</ol>' : '</ul>';
   return { html, next: i };
 }
-function renderMarkdown(src) {
+function renderMarkdown(src, depth = 0) {
+  if (depth > MD_MAX_DEPTH) return '<p>' + esc(src) + '</p>'; // kutipan bersarang ekstrem: teks polos
   const lines = String(src || '').replace(/\r\n?/g, '\n').split('\n');
   const out = [];
   let i = 0;
@@ -2633,7 +2794,7 @@ function renderMarkdown(src) {
     const heading = line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/);
     if (heading) {
       const level = heading[1].length;
-      out.push(`<h${level}>${renderMarkdownInline(heading[2])}</h${level}>`);
+      out.push(`<h${level}>${renderMarkdownInline(heading[2], depth + 1)}</h${level}>`);
       i++;
       continue;
     }
@@ -2641,16 +2802,16 @@ function renderMarkdown(src) {
     if (/^>/.test(line)) {
       const buf = [];
       while (i < lines.length && /^>/.test(lines[i])) { buf.push(lines[i].replace(/^>\s?/, '')); i++; }
-      out.push('<blockquote>' + renderMarkdown(buf.join('\n')) + '</blockquote>');
+      out.push('<blockquote>' + renderMarkdown(buf.join('\n'), depth + 1) + '</blockquote>');
       continue;
     }
     if (line.includes('|') && i + 1 < lines.length && /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[i + 1]) && lines[i + 1].includes('-')) {
       const head = mdSplitTableRow(line);
       i += 2;
-      let table = '<table><thead><tr>' + head.map((c) => '<th>' + renderMarkdownInline(c) + '</th>').join('') + '</tr></thead><tbody>';
+      let table = '<table><thead><tr>' + head.map((c) => '<th>' + renderMarkdownInline(c, depth + 1) + '</th>').join('') + '</tr></thead><tbody>';
       while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
         const cells = mdSplitTableRow(lines[i]);
-        table += '<tr>' + head.map((_, c) => '<td>' + renderMarkdownInline(cells[c] || '') + '</td>').join('') + '</tr>';
+        table += '<tr>' + head.map((_, c) => '<td>' + renderMarkdownInline(cells[c] || '', depth + 1) + '</td>').join('') + '</tr>';
         i++;
       }
       out.push(table + '</tbody></table>');
@@ -2670,7 +2831,7 @@ function renderMarkdown(src) {
       }
       let idx = 0;
       while (idx < items.length) {
-        const part = renderMarkdownList(items, idx, items[idx].indent);
+        const part = renderMarkdownList(items, idx, items[idx].indent, depth + 1);
         out.push(part.html);
         idx = part.next;
       }
@@ -2679,15 +2840,22 @@ function renderMarkdown(src) {
     const buf = [line.trim()];
     i++;
     while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i], i)) { buf.push(lines[i].trim()); i++; }
-    out.push('<p>' + renderMarkdownInline(buf.join(' ')) + '</p>');
+    out.push('<p>' + renderMarkdownInline(buf.join(' '), depth + 1) + '</p>');
   }
   return out.join('\n');
 }
 function renderEditorPreview() {
-  if (isEditorMarkdown()) {
-    $('editorMarkdownPreview').innerHTML = renderMarkdown($('editorText').value);
-  } else {
-    $('editorPreviewFrame').srcdoc = $('editorText').value;
+  try {
+    if (isEditorMarkdown()) {
+      $('editorMarkdownPreview').innerHTML = renderMarkdown($('editorText').value);
+    } else {
+      $('editorPreviewFrame').srcdoc = $('editorText').value;
+    }
+  } catch (e) {
+    // Gagal render dinyatakan apa adanya di area pratinjau — bukan
+    // pratinjau kosong/basi yang terlihat seperti berkas kosong.
+    $('editorMarkdownPreview').classList.remove('hidden');
+    $('editorMarkdownPreview').innerHTML = '<p class="error">Pratinjau gagal dirender: ' + esc(e && e.message ? e.message : 'kesalahan tidak diketahui') + '. Isi berkas tidak berubah — kembali ke Kode untuk mengeditnya.</p>';
   }
 }
 function syncEditorPreviewUI() {
@@ -2747,17 +2915,18 @@ async function openEditor(p, opts = {}) {
   // Penjaga urutan (temuan 38): dua berkas dibuka beruntun, yang
   // selesai belakangan tapi diminta lebih dulu tidak boleh menang.
   const seq = ++editorOpenSeq;
+  const rootAtStart = opts.root || filesRoot;
   try {
-    const d = await api(withFilesRoot('/api/files/read?path=' + encodeURIComponent(p)));
+    const d = await api(withFilesRoot('/api/files/read?path=' + encodeURIComponent(p), rootAtStart));
     if (seq !== editorOpenSeq) return false;
     editorPath = d.path;
     const [lang, langLabel] = detectEditorLanguage(d.path);
     const lineCount = d.content.split('\n').length;
     Object.assign(editorState, {
-      open: true, path: d.path, lang, langLabel,
+      open: true, path: d.path, root: rootAtStart, lang, langLabel,
       savedContent: d.content, mtimeMs: d.mtimeMs, size: d.size, dirty: false,
       plainLarge: d.content.length > 200 * 1024 || lineCount > 6000,
-      findMatches: [], findIndex: -1, preview: false,
+      findMatches: [], findIndex: -1, findPending: false, preview: false,
     });
     $('editorName').textContent = d.path;
     $('editorLang').textContent = langLabel;
@@ -2777,8 +2946,8 @@ async function openEditor(p, opts = {}) {
 }
 
 // Buka editor lalu lompat ke baris tertentu (hasil pencarian isi v0.19.0).
-async function openEditorAtLine(p, line) {
-  const ok = await openEditor(p);
+async function openEditorAtLine(p, line, root) {
+  const ok = await openEditor(p, { root });
   if (!ok) return false;
   const ta = $('editorText');
   const lines = ta.value.split('\n');
@@ -2803,14 +2972,15 @@ async function saveEditor() {
   // dengan tangkapan ini, bukan menganggap semuanya tersimpan.
   const content = $('editorText').value;
   const path = editorState.path;
+  const rootAtStart = editorState.root || filesRoot;
   editorState.saving = true;
   btn.disabled = true;
   try {
-    const d = await api(withFilesRoot('/api/files/write'), {
+    const d = await api(withFilesRoot('/api/files/write', rootAtStart), {
       method: 'POST',
       body: JSON.stringify({ path, content, expectedMtimeMs: editorState.mtimeMs }),
     });
-    if (editorState.path === path) {
+    if (editorState.path === path && editorState.root === rootAtStart) {
       editorState.savedContent = content;
       editorState.mtimeMs = d.mtimeMs; editorState.size = d.size;
       editorState.dirty = $('editorText').value !== content;
@@ -2818,7 +2988,7 @@ async function saveEditor() {
     editorNotice('');
     updateEditorStatus();
     toast('Berkas tersimpan', 'success');
-    loadFiles(currentPath);
+    if (rootAtStart === filesRoot) loadFiles(currentPath);
   } catch (e) {
     if (e.status === 409) {
       // Teks editor TIDAK dibuang — pengguna memutuskan sendiri langkahnya.
@@ -2890,11 +3060,13 @@ $('newFileBtn').onclick = async () => {
   const name = prompt('Nama berkas baru di folder ini:');
   if (!name || !name.trim()) return;
   const target = (currentPath ? currentPath + '/' : '') + name.trim();
+  const rootAtStart = filesRoot;
+  const pathAtStart = currentPath;
   try {
-    const d = await api(withFilesRoot('/api/files/create'), { method: 'POST', body: JSON.stringify({ path: target }) });
+    const d = await api(withFilesRoot('/api/files/create', rootAtStart), { method: 'POST', body: JSON.stringify({ path: target }) });
     toast('Berkas baru dibuat', 'success');
-    await loadFiles(currentPath);
-    await openEditor(d.path, { skipDirtyConfirm: true });
+    if (rootAtStart === filesRoot) await loadFiles(pathAtStart);
+    await openEditor(d.path, { skipDirtyConfirm: true, root: rootAtStart });
   } catch (e) { toast(e.message, 'error'); }
 };
 
@@ -2934,13 +3106,21 @@ function computeEditorFind(selectFirst) {
     let idx = hay.indexOf(needle);
     while (idx !== -1) { editorState.findMatches.push(idx); idx = hay.indexOf(needle, idx + Math.max(1, needle.length)); }
   }
-  if (!editorState.findMatches.length) editorState.findIndex = -1;
+  if (!editorState.findMatches.length) { editorState.findIndex = -1; editorState.findPending = false; }
   else if (selectFirst) {
     const cur = $('editorText').selectionStart || 0;
     const next = editorState.findMatches.findIndex((m) => m >= cur);
     selectEditorMatch(next === -1 ? 0 : next);
     return;
-  } else if (editorState.findIndex >= editorState.findMatches.length) editorState.findIndex = editorState.findMatches.length - 1;
+  } else {
+    // Mengetik hanya menghitung + menandai kecocokan terdekat sebagai
+    // pending: fokus tetap di kolom cari, seleksi editor tidak disentuh.
+    // Enter/Berikutnya/Sebelumnya yang memilihnya (stepEditorMatch).
+    const cur = $('editorText').selectionStart || 0;
+    const next = editorState.findMatches.findIndex((m) => m >= cur);
+    editorState.findIndex = next === -1 ? 0 : next;
+    editorState.findPending = true;
+  }
   updateEditorFindCount();
 }
 function updateEditorFindCount() {
@@ -2949,9 +3129,16 @@ function updateEditorFindCount() {
     ? `${editorState.findIndex + 1} dari ${m}`
     : 'Tidak ditemukan';
 }
+function stepEditorMatch(dir) {
+  // Kecocokan pending (baru diketik) dipilih apa adanya dulu; langkah
+  // berikutnya baru maju/mundur dari kecocokan yang sudah terpilih.
+  if (editorState.findPending && editorState.findIndex >= 0) selectEditorMatch(editorState.findIndex);
+  else selectEditorMatch(editorState.findIndex + dir);
+}
 function selectEditorMatch(i) {
   const matches = editorState.findMatches;
   if (!matches.length) { updateEditorFindCount(); return; }
+  editorState.findPending = false;
   editorState.findIndex = ((i % matches.length) + matches.length) % matches.length;
   const start = matches[editorState.findIndex];
   const ta = $('editorText');
@@ -2983,24 +3170,24 @@ function setEditorFindOpen(on) {
 }
 $('editorFindToggle').onclick = () => { if (!editorState.preview) setEditorFindOpen($('editorFindBar').classList.contains('hidden')); };
 $('editorFindClose').onclick = () => { setEditorFindOpen(false); $('editorText').focus(); };
-$('editorFindInput').addEventListener('input', () => computeEditorFind(true));
+$('editorFindInput').addEventListener('input', () => computeEditorFind(false));
 $('editorFindInput').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') { e.preventDefault(); selectEditorMatch(editorState.findIndex + (e.shiftKey ? -1 : 1)); }
+  if (e.key === 'Enter') { e.preventDefault(); stepEditorMatch(e.shiftKey ? -1 : 1); }
 });
-$('editorFindNext').onclick = () => selectEditorMatch(editorState.findIndex + 1);
-$('editorFindPrev').onclick = () => selectEditorMatch(editorState.findIndex - 1);
+$('editorFindNext').onclick = () => stepEditorMatch(1);
+$('editorFindPrev').onclick = () => stepEditorMatch(-1);
 $('editorCaseToggle').onclick = () => {
   editorState.findCase = !editorState.findCase;
   $('editorCaseToggle').classList.toggle('active', editorState.findCase);
   $('editorCaseToggle').setAttribute('aria-pressed', String(editorState.findCase));
-  computeEditorFind(true);
+  computeEditorFind(false);
 };
 $('editorReplaceOne').onclick = () => {
   const q = $('editorFindInput').value;
   if (!q || editorState.findIndex < 0) return;
   const start = editorState.findMatches[editorState.findIndex];
   editorReplaceRange(start, start + q.length, $('editorReplaceInput').value);
-  computeEditorFind(true);
+  computeEditorFind(false);
 };
 $('editorReplaceAll').onclick = () => {
   const q = $('editorFindInput').value;
@@ -3108,17 +3295,17 @@ $('editorText').addEventListener('keydown', (e) => {
   }
 });
 $('fileUp').onclick = () => { const parts = currentPath.split('/').filter(Boolean); parts.pop(); loadFiles(parts.join('/')); };
-$('mkdirBtn').onclick = async () => { const n = prompt('Nama folder baru (tanpa garis miring):'); if (!n) return; try { await api(withFilesRoot('/api/files/mkdir'), { method: 'POST', body: JSON.stringify({ path: (currentPath ? currentPath + '/' : '') + n }) }); toast('Folder dibuat', 'success'); loadFiles(currentPath); } catch (e) { toast(e.message, 'error'); } };
+$('mkdirBtn').onclick = async () => { const n = prompt('Nama folder baru (tanpa garis miring):'); if (!n) return; const rootAtStart = filesRoot; const pathAtStart = currentPath; try { await api(withFilesRoot('/api/files/mkdir', rootAtStart), { method: 'POST', body: JSON.stringify({ path: (pathAtStart ? pathAtStart + '/' : '') + n }) }); toast('Folder dibuat', 'success'); if (rootAtStart === filesRoot) loadFiles(pathAtStart); } catch (e) { toast(e.message, 'error'); } };
 // ---------- Unggah multi-berkas + progress (XHR per berkas, berurutan) ----------
 // Endpoint server tetap raw-body (?name=) — XHR dipakai supaya dapat
 // event progress per berkas. Berkas diunggah SATU PER SATU (antre) agar
 // progres jelas dan koneksi HP tidak jebol.
-function uploadOne(file, row, uploadPath) {
+function uploadOne(file, row, uploadPath, uploadRoot) {
   return new Promise((resolve) => {
     const bar = row.querySelector('.meter-fill');
     const label = row.querySelector('.upload-status');
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', withFilesRoot('/api/files/upload?path=' + encodeURIComponent(uploadPath) + '&name=' + encodeURIComponent(file.name)));
+    xhr.open('POST', withFilesRoot('/api/files/upload?path=' + encodeURIComponent(uploadPath) + '&name=' + encodeURIComponent(file.name), uploadRoot));
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) { const pct = Math.round((e.loaded / e.total) * 100); bar.style.width = pct + '%'; label.textContent = pct + '%'; }
     };
@@ -3149,6 +3336,7 @@ $('uploadInput').onchange = async (ev) => {
   // Folder tujuan ditangkap sekali: berpindah folder di tengah antrean
   // tidak boleh memindahkan sisa berkas ke folder yang baru dibuka.
   const uploadPath = currentPath;
+  const uploadRoot = filesRoot; // antrean terikat root saat mulai, pindah root tidak membelokkannya
   // Unggah menimpa berkas senama: minta konfirmasi dulu, seperti
   // jalur buat/rename/SQLite yang menolak menimpa diam-diam.
   const existing = new Set([...document.querySelectorAll('#fileList .name')].map((el) => (el.dataset.path || '').split('/').pop()));
@@ -3163,10 +3351,10 @@ $('uploadInput').onchange = async (ev) => {
     row.className = 'upload-row';
     row.innerHTML = `<div class="row" style="margin-bottom:0"><span>${faIcon('upload', 'ic ic-inline')} ${esc(f.name)}</span><span class="muted">${fmtBytes(f.size)}</span><span class="upload-status muted">Antre…</span></div><div class="meter"><div class="meter-fill" style="width:0%"></div></div>`;
     list.appendChild(row);
-    await uploadOne(f, row, uploadPath);
+    await uploadOne(f, row, uploadPath, uploadRoot);
   }
   } finally { uploadInFlight = false; }
-  if (currentPath === uploadPath) loadFiles(uploadPath);
+  if (uploadRoot === filesRoot && currentPath === uploadPath) loadFiles(uploadPath);
 };
 
 // ---------- Galeri foto + video + audio (di dalam tab Berkas) ----------
@@ -3189,11 +3377,35 @@ function galleryViewUrl(it) {
 // (taint dsb.) video hasil seek tetap ditampilkan; bila codec tidak
 // didukung/gagal, ubin menampilkan ikon + label jujur, tetap bisa diketuk.
 let galleryThumbObserver = null;
-function captureVideoThumb(tile, video) {
+// Antrean thumbnail video (v0.42.0): maksimal 3 video dimuat+di-seek
+// bersamaan — membuka galeri berisi puluhan video tidak lagi
+// menembakkan puluhan stream Range sekaligus ke HP server.
+const THUMB_MAX_CONCURRENT = 3;
+let thumbActive = 0;
+const thumbQueue = [];
+function pumpThumbQueue() {
+  while (thumbActive < THUMB_MAX_CONCURRENT && thumbQueue.length) {
+    const tile = thumbQueue.shift();
+    if (!document.contains(tile)) continue; // galeri sudah diganti/direset
+    const video = tile.querySelector('video');
+    if (!video) continue;
+    thumbActive++;
+    captureVideoThumb(tile, video, () => { thumbActive--; pumpThumbQueue(); });
+  }
+}
+function enqueueVideoThumb(tile) {
+  if (tile.dataset.thumbState) return;
+  tile.dataset.thumbState = 'loading';
+  thumbQueue.push(tile);
+  pumpThumbQueue();
+}
+function captureVideoThumb(tile, video, onDone) {
+  let released = false;
+  const release = () => { if (!released) { released = true; if (onDone) onDone(); } };
   const state = tile.querySelector('.gal-video-state');
   let settled = false;
   const fail = () => {
-    if (settled) return; settled = true;
+    if (settled) return; settled = true; release();
     tile.dataset.thumbState = 'error';
     if (state) {
       state.innerHTML = faIcon('triangle-exclamation', 'ic') + '<span>Thumbnail tidak tersedia</span>';
@@ -3202,7 +3414,7 @@ function captureVideoThumb(tile, video) {
     video.removeAttribute('src'); video.load();
   };
   const timer = setTimeout(fail, 10000);
-  const done = () => { settled = true; clearTimeout(timer); tile.dataset.thumbState = 'done'; if (state) state.classList.add('hidden'); };
+  const done = () => { settled = true; clearTimeout(timer); tile.dataset.thumbState = 'done'; if (state) state.classList.add('hidden'); release(); };
   video.addEventListener('error', fail, { once: true });
   video.addEventListener('loadedmetadata', () => {
     const d = video.duration;
@@ -3213,7 +3425,8 @@ function captureVideoThumb(tile, video) {
     if (settled) return;
     if (!video.videoWidth || !video.videoHeight) { fail(); return; }
     try {
-      const scale = Math.min(1, 320 / video.videoWidth);
+      // Plafon kedua sisi (v0.42.0): video potret tinggi tidak menghasilkan canvas raksasa.
+      const scale = Math.min(1, 320 / video.videoWidth, 320 / video.videoHeight);
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
       canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
@@ -3221,6 +3434,7 @@ function captureVideoThumb(tile, video) {
       const img = document.createElement('img');
       img.className = 'gal-thumb';
       img.loading = 'lazy';
+      img.decoding = 'async';
       img.alt = '';
       img.src = canvas.toDataURL('image/jpeg', 0.72);
       tile.insertBefore(img, video);
@@ -3237,12 +3451,7 @@ function captureVideoThumb(tile, video) {
 function hydrateVideoThumbs(scope) {
   const tiles = [...scope.querySelectorAll('.gal-item[data-gkind="video"]:not([data-thumb-state])')];
   if (!tiles.length) return;
-  const start = (tile) => {
-    if (tile.dataset.thumbState) return;
-    tile.dataset.thumbState = 'loading';
-    const video = tile.querySelector('video');
-    if (video) captureVideoThumb(tile, video);
-  };
+  const start = (tile) => enqueueVideoThumb(tile);
   if (!('IntersectionObserver' in window)) { tiles.forEach(start); return; }
   if (!galleryThumbObserver) {
     galleryThumbObserver = new IntersectionObserver((entries) => {
@@ -3271,7 +3480,12 @@ function mpShowControls() {
   $('galleryPlayer').classList.remove('controls-hidden');
   clearTimeout(mpHideTimer);
   if (mpKind === 'video' && mpMedia && !mpMedia.paused && !mpMedia.ended) {
-    mpHideTimer = setTimeout(() => $('galleryPlayer').classList.add('controls-hidden'), 2600);
+    mpHideTimer = setTimeout(() => {
+      // Fokus keyboard masih di dalam kontrol: jangan sembunyikan
+      // kontrol yang sedang dipakai — jadwalkan pemeriksaan ulang.
+      if ($('galleryPlayer').contains(document.activeElement)) { mpShowControls(); return; }
+      $('galleryPlayer').classList.add('controls-hidden');
+    }, 2600);
   }
 }
 function mpSyncPlayBtn() {
@@ -3296,6 +3510,7 @@ function mpSyncSeek() {
   } catch (e) { /* buffered belum siap */ }
   seek.style.setProperty('--mp-played', played + '%');
   seek.style.setProperty('--mp-buffered', Math.max(buffered, played) + '%');
+  seek.setAttribute('aria-valuetext', mpFmtTime(mpMedia.currentTime) + ' dari ' + mpFmtTime(dur));
 }
 function mpSyncVolume() {
   if (!mpMedia) return;
@@ -3310,7 +3525,9 @@ function mpTogglePlay() {
   if (!mpMedia) return;
   if (mpMedia.paused || mpMedia.ended) {
     const pr = mpMedia.play();
-    if (pr && pr.catch) pr.catch(() => mpShowError());
+    // AbortError = putar dibatalkan pause/ganti media yang sah,
+    // bukan kegagalan codec — jangan tampilkan error palsu.
+    if (pr && pr.catch) pr.catch((e) => { if (!e || e.name !== 'AbortError') mpShowError(); });
   } else mpMedia.pause();
   mpShowControls();
 }
@@ -3393,6 +3610,7 @@ $('mpSeek').addEventListener('input', () => {
   if (mpMedia && isFinite(mpMedia.duration) && mpMedia.duration > 0) {
     $('mpCurrent').textContent = mpFmtTime(($('mpSeek').value / 1000) * mpMedia.duration);
     $('mpSeek').style.setProperty('--mp-played', ($('mpSeek').value / 10) + '%');
+    $('mpSeek').setAttribute('aria-valuetext', mpFmtTime(($('mpSeek').value / 1000) * mpMedia.duration) + ' dari ' + mpFmtTime(mpMedia.duration));
   }
   mpShowControls();
 });
@@ -3411,10 +3629,18 @@ $('mpVolume').addEventListener('input', () => {
   mpSyncVolume();
 });
 $('mpSpeed').dataset.idx = '2';
+function mpSyncSpeedLabel() {
+  const idx = Number($('mpSpeed').dataset.idx || 2);
+  const label = String(MP_SPEEDS[idx]).replace('.', ',') + '×';
+  $('mpSpeed').textContent = label;
+  $('mpSpeed').setAttribute('aria-label', 'Kecepatan putar: ' + label + ' — ketuk untuk ganti');
+  $('mpSpeed').title = 'Kecepatan putar: ' + label + ' — ketuk untuk ganti';
+}
+mpSyncSpeedLabel();
 $('mpSpeed').onclick = () => {
   const idx = (Number($('mpSpeed').dataset.idx || 2) + 1) % MP_SPEEDS.length;
   $('mpSpeed').dataset.idx = String(idx);
-  $('mpSpeed').textContent = String(MP_SPEEDS[idx]).replace('.', ',') + '×';
+  mpSyncSpeedLabel();
   if (mpMedia) mpMedia.playbackRate = MP_SPEEDS[idx];
 };
 $('mpPrev').onclick = () => openGalleryItem(galleryIndex - 1);
@@ -3430,6 +3656,7 @@ $('mpFullscreen').onclick = async () => {
 $('mpClose').onclick = () => closeGallery();
 $('galleryPlayer').addEventListener('pointermove', mpShowControls);
 $('galleryPlayer').addEventListener('pointerdown', mpShowControls);
+$('galleryPlayer').addEventListener('focusin', mpShowControls);
 
 function renderGalleryFolders(activeId) {
   // Chip kategori = folder hasil pindai server, satu baris bisa digeser.
@@ -3469,7 +3696,7 @@ async function loadGallery(reset, scanFolders) {
       ? `<button class="gal-item gal-audio" data-gpath="${esc(it.path)}" data-gfolder="${esc(it.folder || '')}" data-gname="${esc(it.name)}" data-gkind="audio" aria-label="Audio ${esc(it.name)}"><span class="gal-audio-icon" aria-hidden="true">${faIcon('play', 'ic')}</span><span class="gal-audio-name">${esc(it.name)}</span><span class="gal-kind">Audio · ${esc(fmtBytes(it.size || 0))}</span></button>`
       : it.kind === 'video'
       ? `<button class="gal-item" data-gpath="${esc(it.path)}" data-gfolder="${esc(it.folder || '')}" data-gname="${esc(it.name)}" data-gkind="video" aria-label="Video ${esc(it.name)}"><video preload="none" muted playsinline data-src="${galleryViewUrl(it)}"></video><span class="gal-video-state" aria-hidden="true">${faIcon('image', 'ic')}<span>Memuat thumbnail…</span></span><span class="gal-play" aria-hidden="true">${faIcon('play', 'ic')}</span><span class="gal-kind">Video · ${esc(fmtBytes(it.size || 0))}</span></button>`
-      : `<button class="gal-item" data-gpath="${esc(it.path)}" data-gfolder="${esc(it.folder || '')}" data-gname="${esc(it.name)}" data-gkind="image" aria-label="${esc(it.name)}"><img loading="lazy" src="${galleryViewUrl(it)}" alt="${esc(it.name)}"></button>`).join(''));
+      : `<button class="gal-item" data-gpath="${esc(it.path)}" data-gfolder="${esc(it.folder || '')}" data-gname="${esc(it.name)}" data-gkind="image" aria-label="${esc(it.name)}"><img loading="lazy" decoding="async" src="${galleryViewUrl(it)}" alt="${esc(it.name)}"></button>`).join(''));
     galleryItems = galleryItems.concat(d.items);
     hydrateVideoThumbs($('galleryGrid'));
     $('galleryGrid').querySelectorAll('.gal-item').forEach((el, idx) => el.onclick = () => openGalleryItem(idx, el));
@@ -3568,9 +3795,14 @@ async function refreshConsoleLog() {
     const d = await api('/api/processes/logs?name=' + encodeURIComponent(nameAtStart));
     if (seq !== consoleLogSeq || consoleName !== nameAtStart) return;
     const pre = $('logText');
-    const nearBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
-    pre.textContent = (d.logs || []).join('\n') || 'Log kosong. Server belum berjalan atau sudah berhenti.';
-    if (nearBottom) pre.scrollTop = pre.scrollHeight;
+    const text = (d.logs || []).join('\n') || 'Log kosong. Server belum berjalan atau sudah berhenti.';
+    // Lewati penulisan ulang bila isi sama (v0.42.0): polling 2 detik
+    // tidak memaksa layout ulang <pre> besar tanpa perubahan.
+    if (pre.textContent !== text) {
+      const nearBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
+      pre.textContent = text;
+      if (nearBottom) pre.scrollTop = pre.scrollHeight;
+    }
     drawConsoleSparks();
   } catch { /* abaikan — polling berikutnya mencoba lagi */ }
 }
@@ -3780,7 +4012,7 @@ async function loadProcesses() {
     </div>
     ${pr.health ? `<div class="act-sub"><button class="btn small" data-act="health" data-name="${esc(pr.name)}" ${pr.status === 'running' ? '' : 'disabled'}>${faIcon('gauge-high', 'ic ic-inline')} Cek sekarang</button></div>` : ''}` : ''}
     </div>`).join('') || '<div class="card">' + emptyState('server', isOwner() ? 'Belum ada server terdaftar. Buat server lewat formulir di atas.' : 'Belum ada server terdaftar.') + '</div>';
-  $('procList').querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
+  $('procList').querySelectorAll('[data-act]').forEach((b) => b.onclick = () => runBusy(b, async () => {
     const name = b.dataset.name;
     try {
       if (b.dataset.act === 'logs') { await openProcessLog(name); }
@@ -3801,7 +4033,7 @@ async function loadProcesses() {
       else await api('/api/processes/' + b.dataset.act, { method: 'POST', body: JSON.stringify({ name }) });
     } catch (e) { toast(e.message, 'error'); }
     loadProcesses();
-  });
+  }));
   loadIncidents();
   if (isOwner()) loadSchedules();
 }
@@ -3835,32 +4067,34 @@ async function renderBackups() {
     $('backupList').querySelectorAll('[data-bkp-restore]').forEach((b) => b.onclick = async () => {
       const file = b.dataset.bkpRestore;
       if (!confirm(`Pulihkan backup "${file}" ke server "${backupName}"?\n\nServer akan dihentikan, isi folder saat ini dicadangkan dulu, lalu diganti dengan isi backup. Server tidak dinyalakan lagi otomatis.`)) return;
-      try {
+      await runBusy(b, async () => { try {
         const r = await api('/api/processes/' + encodeURIComponent(backupName) + '/backups/restore', { method: 'POST', body: JSON.stringify({ file }) });
         toast(`Backup dipulihkan (${r.files} berkas). Nyalakan server bila sudah siap.`, 'success');
         loadProcesses();
       } catch (e) { toast(e.message, 'error'); }
       renderBackups();
+      });
     });
     $('backupList').querySelectorAll('[data-bkp-del]').forEach((b) => b.onclick = async () => {
       const file = b.dataset.bkpDel;
       if (!confirm(`Hapus backup "${file}"? Backup tidak dapat dikembalikan.`)) return;
-      try {
+      await runBusy(b, async () => { try {
         await api('/api/processes/' + encodeURIComponent(backupName) + '/backups/' + encodeURIComponent(file), { method: 'DELETE' });
         toast('Backup dihapus', 'success');
       } catch (e) { toast(e.message, 'error'); }
       renderBackups();
+      });
     });
   } catch (e) { $('backupList').innerHTML = '<p class="muted">Gagal memuat backup: ' + esc(e.message) + '</p>'; }
 }
-$('backupCreate').onclick = async () => {
+$('backupCreate').onclick = () => runBusy($('backupCreate'), async () => {
   if (!backupName) return;
   try {
     const r = await api('/api/processes/' + encodeURIComponent(backupName) + '/backup', { method: 'POST', body: '{}' });
     toast(`Backup tersimpan: ${r.file} (${fmtBytes(r.size)})${r.pruned && r.pruned.length ? ' · ' + r.pruned.length + ' backup lama terhapus' : ''}`, 'success');
   } catch (e) { toast(e.message, 'error'); }
   renderBackups();
-};
+});
 $('backupClose').onclick = () => { $('backupCard').classList.add('hidden'); backupName = null; };
 
 // ---------- Formulir Buat Server: template "egg" (v0.13.0) ----------
@@ -4683,9 +4917,12 @@ function renderTunnel(s) {
     ? (s.mode === 'token' ? 'Mode token (hostname sendiri)' : 'Quick Tunnel (URL acak)')
     : 'Tidak berjalan';
   const tunPre = $('tunLogs');
-  const tunNearBottom = tunPre.scrollTop + tunPre.clientHeight >= tunPre.scrollHeight - 40;
-  tunPre.textContent = (s.logs && s.logs.length) ? s.logs.join('\n') : 'Belum ada log.';
-  if (tunNearBottom) tunPre.scrollTop = tunPre.scrollHeight;
+  const tunText = (s.logs && s.logs.length) ? s.logs.join('\n') : 'Belum ada log.';
+  if (tunPre.textContent !== tunText) {
+    const tunNearBottom = tunPre.scrollTop + tunPre.clientHeight >= tunPre.scrollHeight - 40;
+    tunPre.textContent = tunText;
+    if (tunNearBottom) tunPre.scrollTop = tunPre.scrollHeight;
+  }
 }
 async function loadTunnel() {
   try {
@@ -4755,9 +4992,12 @@ function renderPinggy(s) {
     }
   }
   const pre = $('pinggyLogs');
-  const nearBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
-  pre.textContent = (s.logs && s.logs.length) ? s.logs.join('\n') : 'Belum ada log.';
-  if (nearBottom) pre.scrollTop = pre.scrollHeight;
+  const pinggyText = (s.logs && s.logs.length) ? s.logs.join('\n') : 'Belum ada log.';
+  if (pre.textContent !== pinggyText) {
+    const nearBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
+    pre.textContent = pinggyText;
+    if (nearBottom) pre.scrollTop = pre.scrollHeight;
+  }
 }
 async function loadPinggy() {
   try { renderPinggy(await api('/api/pinggy')); } catch (e) { /* sesi habis dsb */ }
@@ -5099,14 +5339,20 @@ $('tunCopy').onclick = async () => {
 // starting/online. Hanya status proses — rute Cloudflare tidak diambil
 // berkala supaya API Cloudflare tidak dipukul terus-menerus. Pinggy
 // ikut dipolling dengan aturan sama (alamat + hitung mundur ±60 menit).
+let tunnelPollInFlight = false;
 setInterval(async () => {
+  if (document.hidden || tunnelPollInFlight) return;
   const tabActive = !$('tab-tunnel').classList.contains('hidden');
   const busy = tunnelState && (tunnelState.status === 'starting' || tunnelState.status === 'online');
   const pinggyBusy = pinggyState && (pinggyState.status === 'starting' || pinggyState.status === 'online' || pinggyState.status === 'stopping');
-  if (tabActive || busy) {
-    try { renderTunnel(await api('/api/tunnel')); } catch { /* sesi habis dsb */ }
-  }
-  if (tabActive || pinggyBusy) loadPinggy();
+  if (!tabActive && !busy && !pinggyBusy) return;
+  tunnelPollInFlight = true;
+  try {
+    if (tabActive || busy) {
+      try { renderTunnel(await api('/api/tunnel')); } catch { /* sesi habis dsb */ }
+    }
+    if (tabActive || pinggyBusy) await loadPinggy();
+  } finally { tunnelPollInFlight = false; }
 }, 5000);
 
 // ---------- Aplikasi ----------
@@ -5740,7 +5986,7 @@ async function loadSites() {
     <div class="site-actions-sub">
       <button class="btn small" data-sitehealth="${esc(s.id)}" ${s.status === 'running' ? '' : 'disabled'}>${faIcon('gauge-high', 'ic ic-inline')} Cek sekarang</button>
     </div></div>`).join('') || '<div class="card">' + emptyState('globe', 'Belum ada situs. Siapkan folder berisi index.html di Berkas, lalu buat situs di atas.') + '</div>';
-    $('siteList').querySelectorAll('[data-siteact]').forEach((b) => b.onclick = async () => {
+    $('siteList').querySelectorAll('[data-siteact]').forEach((b) => b.onclick = () => runBusy(b, async () => {
       const id = b.dataset.id;
       try {
         if (b.dataset.siteact === 'del') {
@@ -5755,8 +6001,8 @@ async function loadSites() {
         }
       } catch (e) { toast(e.message, 'error'); }
       loadSites();
-    });
-    $('siteList').querySelectorAll('[data-sitehealth]').forEach((b) => b.onclick = () => checkHealthNow('site:' + b.dataset.sitehealth, loadSites));
+    }));
+    $('siteList').querySelectorAll('[data-sitehealth]').forEach((b) => b.onclick = () => runBusy(b, () => checkHealthNow('site:' + b.dataset.sitehealth, loadSites)));
     $('siteList').querySelectorAll('[data-sitecopy]').forEach((b) => b.onclick = async () => {
       await copyWithToast(b.dataset.sitecopy, 'Alamat situs tersalin');
     });
@@ -5822,11 +6068,14 @@ async function loadLogs() {
     if (seq !== logsSeq) return; // sumber/muatan lebih baru sudah menang
     const hasLines = !!(d.lines && d.lines.length);
     const pre = $('logViewPre');
-    const nearBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
-    pre.textContent = hasLines ? d.lines.join('\n') : '';
+    const text = hasLines ? d.lines.join('\n') : '';
+    if (pre.textContent !== text) {
+      const nearBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
+      pre.textContent = text;
+      if (nearBottom) pre.scrollTop = pre.scrollHeight;
+    }
     pre.classList.toggle('hidden', !hasLines);
     $('logEmpty').classList.toggle('hidden', hasLines);
-    if (nearBottom) pre.scrollTop = pre.scrollHeight;
     if (d.note) { $('logNote').textContent = d.note; $('logNote').classList.remove('hidden'); }
     else $('logNote').classList.add('hidden');
     // Hanya log server yang bisa dibersihkan.
@@ -6200,7 +6449,7 @@ $('clearHistoryBtn').onclick = async () => {
     const d = await api('/api/history', { method: 'DELETE' });
     $('dataMsg').textContent = `Riwayat dihapus (${d.cleared ?? 0} titik).`;
     $('dataMsg').className = '';
-    loadHistory();
+    loadHistory(true);
   } catch (e) { $('dataMsg').textContent = e.message; $('dataMsg').className = 'error'; }
 };
 $('clearNotesBtn').onclick = async () => {
@@ -6228,9 +6477,8 @@ async function loadBackups() {
 // Unduh Backup Lengkap lewat fetch supaya laporan berkas yang
 // dilewati (header X-KeiNode-Backup-Skipped) bisa ditampilkan,
 // bukan hilang begitu saja di unduhan biasa (temuan 29).
-$('backupDownloadBtn').onclick = async () => {
+$('backupDownloadBtn').onclick = () => runBusy($('backupDownloadBtn'), async () => {
   const btn = $('backupDownloadBtn');
-  btn.disabled = true;
   $('backupDownloadMsg').textContent = 'Menyiapkan backup…';
   try {
     const res = await fetch('/api/backup/download', { credentials: 'same-origin' });
@@ -6261,8 +6509,8 @@ $('backupDownloadBtn').onclick = async () => {
   } catch (e) {
     $('backupDownloadMsg').textContent = e.message;
     toast(e.message, 'error');
-  } finally { btn.disabled = false; }
-};
+  }
+});
 $('backupScheduleSel').onchange = async () => {
   try {
     const d = await api('/api/backup/schedule', { method: 'POST', body: JSON.stringify({ schedule: $('backupScheduleSel').value }) });

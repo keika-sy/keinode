@@ -41,7 +41,7 @@
   --tok-heading:#a4137c; --tok-code:#0b6e2f; --tok-variable:#7a4a00;
   --editor-selection:rgba(255,201,0,.55); --editor-current:rgba(255,201,0,.14); --editor-gutter-bg:#efe3c2;
   /* Skala spasi (kelipatan 4) */
-  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-6:24px;
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px;
   /* Skala radius — identitas KeiNode siku tajam; pill hanya untuk dock. */
   --radius:0; --radius-pill:999px;
   /* Skala bayangan keras (offset, tanpa blur) */
@@ -55,7 +55,7 @@
   --fs-btn:14px; --fs-btn-small:13px; --fs-h1:28px; --fs-h3:18px; --fs-h4:15px;
   --fs-view-title:22px; --fs-view-desc:13px; --fs-help-summary:16px;
   --fs-drawer-title:15px; --fs-drawer-desc:12px; --fs-dock:10px;
-  --fs-big:26px; --fs-logo:30px;
+  --fs-lg:18px; --fs-big:26px; --fs-logo:30px;
   /* Easing gerak (kurva kuat, bukan bawaan browser yang lemah) */
   --ease-out:cubic-bezier(0.23,1,0.32,1);
   --ease-in-out:cubic-bezier(0.77,0,0.175,1);
@@ -549,6 +549,7 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
 
 /* Bantuan: kartu akordeon <details> — summary = judul bagian yang bisa
    diketuk (target >= 44px), panah berputar saat terbuka. */
+summary{min-height:44px}
 .help-card{padding:0}
 .help-card summary{
   list-style:none;cursor:pointer;display:flex;align-items:center;gap:var(--sp-2);
@@ -1097,17 +1098,18 @@ body{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
 /* Segmented: pembungkus shrink-wrap persis selebar tombolnya, satu
    border + satu radius (overflow hidden memotong sudut tombol), kolom
    sama lebar, pill aktif mengisi penuh kolomnya — tanpa border dobel. */
-.segmented{display:flex;flex:0 0 auto;width:max-content;max-width:100%;align-items:stretch;border:2px solid var(--ink);border-radius:14px;overflow:hidden;box-shadow:var(--sh-sm);background:var(--card)}
+.segmented{display:flex;flex:0 1 auto;min-width:0;width:max-content;max-width:100%;align-items:stretch;border:2px solid var(--ink);border-radius:14px;overflow:hidden;box-shadow:var(--sh-sm);background:var(--card)}
 .segmented .btn{flex:1 1 0;min-width:0;border:0;border-radius:0;box-shadow:none;min-height:44px;margin:0;transform:none}
 .segmented .btn:active{transform:none;box-shadow:none}
 .segmented .btn+.btn{box-shadow:inset 2px 0 0 var(--ink)}
 .segmented .btn.active{background:var(--active);color:#16130e}
-.files-search .segmented{flex:0 0 132px}
+.files-search .segmented{flex:0 1 132px;min-width:0}
 .files-search .segmented .btn{padding-left:var(--sp-1);padding-right:var(--sp-1)}
 .files-search>.segmented,.files-search>.flex-input,.files-search>.btn{height:48px;box-sizing:border-box}
 .files-search .flex-input{margin-top:0}
 .files-viewrow{display:flex;align-items:center;gap:var(--sp-2)}
-.files-viewrow .segmented .btn{min-width:104px;justify-content:center}
+.files-viewrow .segmented{flex:1 1 auto;min-width:0}
+.files-viewrow .segmented .btn{min-width:0;justify-content:center;padding-left:var(--sp-1);padding-right:var(--sp-1);overflow-wrap:anywhere}
 .files-viewrow .guide-btn{margin-left:auto}
 [data-theme="glass"] .segmented{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.18);box-shadow:none}
 [data-theme="glass"] .segmented .btn+.btn{box-shadow:inset 2px 0 0 rgba(255,255,255,.18)}
@@ -1148,6 +1150,7 @@ body{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
 .mp-error{position:absolute;left:12px;right:12px;bottom:12px;background:rgba(10,8,5,.88);color:#fff;border:1px solid rgba(255,255,255,.5);padding:10px 12px;font-size:var(--fs-sm);text-align:center}
 .mp-controls{padding:8px 10px 10px;border-top:2px solid var(--ink);transition:opacity var(--dur-base) ease}
 .mp.controls-hidden .mp-controls,.mp.controls-hidden .mp-top{opacity:0;pointer-events:none}
+.mp.controls-hidden:focus-within .mp-controls,.mp.controls-hidden:focus-within .mp-top{opacity:1;pointer-events:auto}
 .mp-top{transition:opacity var(--dur-base) ease}
 .mp-seek-row{display:flex;align-items:center;gap:10px}
 .mp-time{font-variant-numeric:tabular-nums;font-size:var(--fs-sm);font-weight:700;min-width:44px;text-align:center}

@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.41.3';
+  var VERSION = '0.42.0';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -44,7 +44,7 @@
       env: {}, envKeys: [], diskMB: 12, diskPartial: false, status: status,
       port: port, pid: status === 'running' ? 12345 : null, adopted: false,
       uptimeSeconds: status === 'running' ? 93784 : null,
-      stats: status === 'running' ? { cpuPercent: 2.4, memMB: 48 } : null,
+      stats: status === 'running' ? { cpuPercent: 2.4, memMB: 48, uptimeSec: 93784 } : null,
       statsHistory: [], restartCount: 0, lastExit: null, pendingRestart: false, health: null,
     };
   }
@@ -128,7 +128,14 @@
   }
   var pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'stopped', mode: 'tcp', localPort: null, address: null, url: null, startedAt: null, expiresAt: null, ttlMinutes: 60, panelPort: 8080, sshPort: 8022, logs: [] };
   var wallpaperState = { has: false, loginVisible: false };
+  // Backup tersimpan per server (bentuk sama lib/serverbackups.js).
+  var serverBackups = {
+    'api-demo': [{ file: 'keinode-server-api-demo-20261221-120000.zip', size: 18432, createdAt: iso(now - 864e5) }],
+    'bot-contoh': [],
+  };
+  var cfSelection = { accountId: null, tunnelId: null };
   var changelog = [
+    { version: '0.42.0', title: 'Perbaikan swarm: keamanan, frontend, performa, demo', notes: ['Backend: bucket lockout yang sama untuk ganti password/TOTP + plafon percobaan per klien + semaphore scrypt, klasifikasi SQL diperketat, folder berisi berkas titik tertutup untuk pengguna terbatas, port cadangan diblokir dari Pinggy, header identitas proxy dibuang, backup parsial ditolak, status non-pemilik tanpa SSID/interface. Frontend: cari editor tidak mencuri fokus, Markdown aman dari karakter kontrol + rekursi dibatasi, aksi terikat root awal, pemutar jujur soal AbortError, toast/busy/routing hash. Performa: cache getprop/wifi/baterai, riwayat+health+settings hemat tulis/baca, app.js/style.css gzip+ETag, wallpaper stream, poller berhenti saat tab tersembunyi, xterm defer, antrean thumbnail video, slider Kaca rAF. Demo: tabel SQLite, backup server, tunnel Cloudflare, foto data-URI, video/audio jujur, rute tak dikenal 404.'] },
     { version: '0.41.3', title: 'Update langsung kerasa + editor geser samping', notes: ['Aset berversi supaya update langsung tampil tanpa hapus cache; editor baris panjang digeser ke samping, Bungkus baris tetap bisa dinyalakan.'] },
     { version: '0.41.2', title: 'Editor layar penuh Kaca + gutter ramping', notes: ['Editor layar penuh Tema Kaca membawa wallpaper sendiri, panel kaca, permukaan tembus; nomor baris lebih ramping.'] },
     { version: '0.41.1', title: 'Gutter editor ramping', notes: ['Lebar nomor baris editor mengikuti jumlah digit, padding rapat, font lebih kecil.'] },
@@ -242,6 +249,9 @@
     '/api/databases/job': function () { return { kind: null, state: 'idle', error: null, logTail: [] }; },
     '/api/databases/list': function () { return { databases: [] }; },
     '/api/databases/sqlite': function () { return { files: [{ path: 'proyekku/toko.db', name: 'toko.db', size: 8192, mtime: iso(now - 36e5) }], scanned: 6, truncated: false }; },
+    '/api/databases/sqlite/tables': function (q) {
+      return { path: q.get('path') || 'proyekku/toko.db', tables: ['produk', 'penjualan', 'pengguna'] };
+    },
     '/api/proxy': function () {
       return {
         running: true, port: 8090, lan: false, enabled: true, boundHost: '127.0.0.1', boundPort: 8090, lastError: null,
@@ -251,7 +261,14 @@
     '/api/tunnel': function () {
       return { installed: true, version: '2026.11.0', status: 'stopped', mode: 'quick', url: null, startedAt: null, hasConnectorToken: false, hasApiToken: false, accountId: null, tunnelId: null, logs: [] };
     },
-    '/api/tunnel/routes': function () { return { configured: false, hasApiToken: false, accountId: null, tunnelId: null, routes: [] }; },
+    '/api/tunnel/routes': function () { return { configured: !!cfSelection.tunnelId, hasApiToken: false, accountId: cfSelection.accountId, tunnelId: cfSelection.tunnelId, routes: [] }; },
+    '/api/tunnel/cf/tunnels': function () {
+      return {
+        accounts: [{ accountId: 'demo-account', accountName: 'Akun Demo',
+          tunnels: [{ id: 'demo-tunnel', name: 'keinode-demo', status: 'healthy' }] }],
+        selected: { accountId: cfSelection.accountId, tunnelId: cfSelection.tunnelId },
+      };
+    },
     '/api/pinggy': function () { return pinggyState; },
     '/api/wallpaper': function () { return wallpaperState; },
     '/api/ssh': function () {
@@ -417,6 +434,35 @@
       var id = decodeURIComponent(path.slice('/api/notes/'.length));
       notes = notes.filter(function (n) { return n.id !== id; });
       return { ok: true };
+    }
+    var bkpCreate = path.match(/^\/api\/processes\/([^/]+)\/backup$/);
+    if (bkpCreate && method === 'POST') {
+      var bname = decodeURIComponent(bkpCreate[1]);
+      if (!serverBackups[bname]) return { error: 'Server tidak ditemukan' };
+      var stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+      var entry = { file: 'keinode-server-' + bname + '-' + stamp + '.zip', size: 18432, createdAt: iso(Date.now()) };
+      serverBackups[bname].unshift(entry);
+      var pruned = serverBackups[bname].splice(5).map(function (b) { return b.file; });
+      return { ok: true, file: entry.file, size: entry.size, skipped: 0, pruned: pruned };
+    }
+    var bkpRestore = path.match(/^\/api\/processes\/([^/]+)\/backups\/restore$/);
+    if (bkpRestore && method === 'POST') {
+      return { ok: true, restartRequired: true, snapshot: 'pre-restore-demo', files: 3 };
+    }
+    var bkpDel = path.match(/^\/api\/processes\/([^/]+)\/backups\/(.+)$/);
+    if (bkpDel && method === 'DELETE') {
+      var dname2 = decodeURIComponent(bkpDel[1]);
+      var dfile = decodeURIComponent(bkpDel[2]);
+      if (serverBackups[dname2]) {
+        serverBackups[dname2] = serverBackups[dname2].filter(function (b) { return b.file !== dfile; });
+      }
+      return { ok: true };
+    }
+    if (path === '/api/tunnel/cf/select' && body) {
+      cfSelection = { accountId: body.accountId || null, tunnelId: body.tunnelId || null };
+      return { installed: true, version: '2026.11.0', status: 'stopped', mode: 'token', url: null,
+        startedAt: null, hasConnectorToken: false, hasApiToken: true,
+        accountId: cfSelection.accountId, tunnelId: cfSelection.tunnelId, logs: [] };
     }
     if (path.indexOf('/api/processes/') === 0 && body && body.name) {
       var act = path.slice('/api/processes/'.length);
@@ -644,7 +690,9 @@
       return { ok: true, hostname: 'blogku.localhost', port: 8100, status: 'up', label: 'Sehat', httpCode: 200, ms: 9, error: null,
         dnsNote: 'Tes ini hanya memeriksa layanan tujuan di HP ini; resolusi DNS hostname terjadi di browser dan tidak ikut dites.' };
     }
-    return { ok: true };
+    // Rute yang tidak disimulasikan dinyatakan jujur (v0.42.0), bukan
+    // pura-pura berhasil { ok: true }.
+    return { error: 'Fitur ini tidak disimulasikan di demo KeiNode (' + method + ' ' + path + '). Di KeiNode asli rute ini bekerja sungguhan.' };
   }
 
   var realFetch = window.fetch.bind(window);
@@ -683,8 +731,15 @@
     var data;
     if (method === 'GET' && /^\/api\/shares\/[^/]+\/qr$/.test(u.pathname)) {
       data = { url: 'https://keika-sy.github.io/keinode/', version: demoQr.version, size: demoQr.size, rows: demoQr.rows };
+    } else if (method === 'GET' && /^\/api\/processes\/[^/]+\/backups$/.test(u.pathname)) {
+      var sbName = decodeURIComponent(u.pathname.split('/')[3]);
+      data = serverBackups[sbName]
+        ? { backups: serverBackups[sbName] }
+        : { error: 'Server tidak ditemukan' };
     } else if (method === 'GET' && routes[u.pathname]) data = routes[u.pathname](u.searchParams);
-    else if (method === 'GET') data = { ok: true };
+    else if (method === 'GET') {
+      data = { error: 'Fitur ini tidak disimulasikan di demo KeiNode (GET ' + u.pathname + '). Di KeiNode asli rute ini bekerja sungguhan.' };
+    }
     else data = mutate(u.pathname, method, body);
     var statusCode = data && data.error ? 404 : 200;
     return Promise.resolve(new Response(JSON.stringify(data), {
@@ -836,6 +891,45 @@
     this._write(out + '\r\n');
   };
   window.WebSocket = FakeWebSocket;
+
+  // ---------- Galeri demo (v0.42.0) ----------
+  // Foto contoh benar-benar tampil sebagai data-URI SVG (bukan 404
+  // GitHub Pages); video/audio contoh tidak punya berkas sungguhan,
+  // jadi pemutar menyatakan itu apa adanya alih-alih menyalahkan codec.
+  var demoPhotoUri = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">'
+    + '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">'
+    + '<stop offset="0" stop-color="#2b6ea6"/><stop offset="1" stop-color="#0b2438"/></linearGradient></defs>'
+    + '<rect width="640" height="480" fill="url(#g)"/>'
+    + '<circle cx="500" cy="110" r="46" fill="#FFC900"/>'
+    + '<path d="M0 480 L220 240 L360 380 L470 270 L640 480 Z" fill="#123f24"/>'
+    + '<text x="32" y="440" font-family="sans-serif" font-size="30" font-weight="700" fill="#ffffff">Foto contoh — demo KeiNode</text>'
+    + '</svg>');
+  function demoGalleryFix(root) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll('img[src*="/api/gallery/view"]').forEach(function (img) {
+      img.src = demoPhotoUri;
+    });
+    ['galleryVideo', 'galleryAudio'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el && (el.getAttribute('src') || '').indexOf('/api/gallery/view') === 0) {
+        el.removeAttribute('src');
+        try { el.load(); } catch (e) { /* abaikan */ }
+        var err = document.getElementById('mpError');
+        if (err) {
+          err.textContent = (id === 'galleryAudio' ? 'Audio' : 'Video')
+            + ' contoh di demo tidak punya berkas sungguhan untuk diputar. Di KeiNode asli, media di-stream langsung dari HP.';
+          err.classList.remove('hidden');
+        }
+        var big = document.getElementById('mpBigPlay');
+        if (big) big.classList.add('hidden');
+      }
+    });
+  }
+  if (typeof MutationObserver !== 'undefined') {
+    new MutationObserver(function () { demoGalleryFix(document); })
+      .observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
+  }
 
   // ---------- Label DEMO ----------
   document.addEventListener('DOMContentLoaded', function () {

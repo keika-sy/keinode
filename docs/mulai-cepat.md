@@ -62,8 +62,11 @@ Skrip boot menunggu jaringan sebentar, mengambil wake-lock bila `termux-wake-loc
 | HP ini | `http://127.0.0.1:8080` | Bawaan; hanya loopback |
 | Jaringan lokal | Mode LAN di Pengaturan, lalu buka alamat IP HP port 8080 | Opt-in; semua perangkat di WiFi yang sama dapat mencoba masuk |
 | Internet | Cloudflare Tunnel (Quick Tunnel atau mode token + rute) | Manual penuh; mati bersama server; password kuat wajib |
+| Internet sementara | Tunnel Pinggy gratis (`pkg install openssh`): TCP untuk SSH Termux, HTTP untuk panel | ±60 menit lalu putus, alamat berubah tiap sambungan, tanpa penyambungan otomatis; port database diblokir; password kuat wajib |
 | Nama lokal | Reverse proxy, mis. `http://blogku.localhost:8090` | Untuk layanan di HP ini; `.localhost` tanpa DNS |
 | SSH | Manajer SSH di Pengaturan | Password SSH dibuat dulu dengan `passwd` di Termux (nama pengguna = `whoami`, mis. `u0_a146`); kunci publik opsional yang lebih aman, dikelola panel |
+
+Agar root **Penyimpanan** di Berkas dan Galeri bisa membaca `/sdcard`, jalankan `termux-setup-storage` sekali di Termux dan izinkan akses penyimpanannya; tanpa itu panel menyatakannya jujur dan root Home Termux tetap bekerja seperti biasa.
 
 Konfigurasi lewat variabel lingkungan:
 

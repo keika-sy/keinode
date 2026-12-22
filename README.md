@@ -11,7 +11,7 @@
 Panel self-hosted yang berjalan di Termux, dibuka dari browser.
 Tanpa root, tanpa sewa server, tanpa dependensi.
 
-[![versi](https://img.shields.io/badge/versi-0.41.3-FFC900?style=flat-square)](CHANGELOG.md)
+[![versi](https://img.shields.io/badge/versi-0.42.0-FFC900?style=flat-square)](CHANGELOG.md)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A513-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![lisensi](https://img.shields.io/badge/lisensi-MIT-blue?style=flat-square)](LICENSE)
 
@@ -47,7 +47,7 @@ KeiNode adalah jawabannya.
 
 - **Tema** — Klasik Terang, Klasik Gelap, atau Kaca (kartu kaca transparan di atas preset gradasi/wallpaper sendiri, jam + sapaan + gauge CPU/RAM/Penyimpanan/Baterai + widget Jaringan/Uptime/Suhu/Beban di Dashboard, terminal tembus pandang, halaman masuk berlogo/jam/status dengan wallpaper opt-in).
 - **Dashboard** — CPU, RAM, penyimpanan, baterai, dan jaringan secara langsung, plus speed test ping/unduh/unggah ke Cloudflare dengan riwayat grafik dan jadwal otomatis (sekitar 15 MB kuota per jalan, bawaan mati).
-- **Berkas & Editor** — pengelola berkas terkurung, editor kode, pratinjau HTML/Markdown.
+- **Berkas & Editor** — pengelola berkas terkurung dua root (Home Termux / Penyimpanan `/sdcard`), editor kode, pratinjau HTML/Markdown, galeri foto/video/audio per folder hasil pindai.
 - **Terminal** — xterm.js di atas PTY, multi-tab, cubit untuk zoom font.
 - **Panel Server** — jalankan program apa pun: konsol, backup, autostart, watchdog.
 - **Hosting** — situs statis per folder, port otomatis. Hosting PHP sengaja tidak dibuat.
@@ -125,7 +125,7 @@ dari pengelola berkas. Model lengkapnya: [docs/keamanan.md](docs/keamanan.md)
 
 ---
 
-<sub>KeiNode v0.41.3 · 743 pemeriksaan smoke test lolos · rilis publik. Filebrowser sudah terbukti di perangkat nyata;
+<sub>KeiNode v0.42.0 · 780 pemeriksaan smoke test lolos · rilis publik. Filebrowser sudah terbukti di perangkat nyata;
 Syncthing dan Nextcloud belum dibuktikan ujung-ke-ujung.</sub>
 
 ## Pengembangan
@@ -134,7 +134,7 @@ Syncthing dan Nextcloud belum dibuktikan ujung-ke-ujung.</sub>
 npm test
 ```
 
-743 pemeriksaan smoke test, semuanya harus lolos.
+780 pemeriksaan smoke test, semuanya harus lolos.
 
 ## Kontribusi
 

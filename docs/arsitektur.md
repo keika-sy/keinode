@@ -11,7 +11,7 @@ flowchart LR
     S --> F["Pengelola Berkas<br/>terkurung realpath"]
     S --> T["Terminal<br/>PTY via WebSocket"]
     S --> D["Database<br/>MariaDB · PostgreSQL · SQLite"]
-    S --> TN["Cloudflare Tunnel<br/>manual saja"]
+    S --> TN["Tunnel manual<br/>Cloudflare · Pinggy ±60 mnt"]
     S --> PX["Reverse proxy lokal<br/>hostname → port"]
     S --> WD["WebDAV<br/>folder terkurung, hanya-baca bawaan"]
 ```
@@ -37,7 +37,7 @@ keinode/
     archive.js         ekstrak ZIP/TAR.GZ aman
     trash.js           tong sampah Berkas (retensi 30 hari)
     shares.js          link berbagi publik per berkas
-    gallery.js         galeri foto/video/audio per folder hasil pindai penyimpanan bersama
+    gallery.js         galeri foto/video/audio per folder hasil pindai penyimpanan bersama (storage/shared)
     git.js             Git mini (status/fetch/pull --ff-only)
     terminal.js        WebSocket dari nol + jembatan shell (PTY/pipe)
     processes.js       Panel Server: proses, konsol, watchdog, insiden
@@ -51,6 +51,8 @@ keinode/
     databases.js       manajer MariaDB/PostgreSQL/SQLite + konsol query
     webdav.js          server WebDAV terkelola (jail, Basic auth, lockout)
     tunnel.js          pengelola cloudflared (manual)
+    pinggy.js          tunnel Pinggy gratis ±60 menit lewat ssh (TCP/HTTP)
+    wallpaper.js       wallpaper Tema Kaca (magic bytes, maks 5 MB, di data/)
     cfroutes.js        rute hostname Cloudflare (ingress + DNS)
     proxy.js           reverse proxy hostname lokal
     ssh.js             manajer SSH server + authorized_keys

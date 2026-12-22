@@ -21,9 +21,10 @@ const net = require('net');
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const { rmrfAsync, tempPathFor , resolveBinary } = require('./lib/compat');
 const { createAuth } = require('./lib/auth');
-const { getStatus, getBattery } = require('./lib/status');
+const { getStatus, getBattery, redactStatus } = require('./lib/status');
 const { createFiles } = require('./lib/files');
 const { createProcesses } = require('./lib/processes');
 const { attachTerminal } = require('./lib/terminal');
@@ -240,7 +241,10 @@ const tunnel = createTunnel(PORT, { configDir: CONFIG_DIR });
 // Tunnel Pinggy (v0.35.0): gratis tanpa akun lewat ssh, ±60 menit,
 // alamat berubah tiap sambungan. Sama seperti Cloudflare: opt-in,
 // tidak pernah menyala sendiri, berhenti bersama KeiNode.
-const pinggy = createPinggy({ panelPort: PORT, getSshPort: () => settings.get().sshPort });
+const pinggy = createPinggy({
+  panelPort: PORT, getSshPort: () => settings.get().sshPort,
+  getProxyPort: () => proxy.status().port, getWebdavPort,
+});
 // Rute Cloudflare + reverse proxy hostname lokal (v0.24.0). Token
 // tunnel/API tersimpan config/tunnel.json 0600 dan tidak pernah
 // dikembalikan API; proxy hanya bind loopback kecuali pemilik
@@ -507,13 +511,32 @@ function originAllowed(req) {
 // entri pertama bisa dipalsukan klien dengan mengirim XFF sendiri).
 // Peer NON-loopback mengabaikan kedua header sepenuhnya (dari LAN,
 // header itu bisa dipalsukan siapa pun).
+function isLoopbackPeer(req) {
+  const ip = req.socket.remoteAddress || '';
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
+// Permintaan ini tiba lewat tunnel HTTP Pinggy ke panel? Peer-nya
+// loopback (ssh lokal) dan Host-nya bukan nama lokal — browser di
+// HP ini sendiri memakai localhost/127.0.0.1, pengunjung Pinggy
+// memakai host publik Pinggy. Pinggy TIDAK meneruskan IP klien
+// yang dapat dipercaya (header XFF/CF dari pengunjung bisa
+// dipalsukan), jadi semua pengunjung Pinggy BERBAGI satu bucket
+// rate-limit ('pinggy-shared', termasuk plafon per-clientKey) —
+// konsekuensi jujur tunnel gratis tanpa identitas klien; bucket
+// login lokal pemilik tetap terpisah.
+function isPinggyPanelRequest(req) {
+  if (!isLoopbackPeer(req) || !pinggy.isHttpPanelOnline()) return false;
+  const host = String(req.headers.host || '').trim().toLowerCase();
+  const hostname = host.startsWith('[') ? host.slice(0, host.indexOf(']') + 1) : host.split(':')[0];
+  return hostname !== '' && hostname !== 'localhost' && hostname !== '127.0.0.1' && hostname !== '[::1]';
+}
 function clientKey(req) {
   const ip = req.socket.remoteAddress || '';
-  const loopback = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
-  // Header CF/XFF hanya dipercaya saat tunnel BENAR-BENAR aktif
-  // (temuan 18): peer loopback lain (aplikasi tetangga di HP yang
-  // sama) tidak boleh memalsukan IP klien untuk mengacak bucket
-  // rate-limit login saat tunnel mati.
+  const loopback = isLoopbackPeer(req);
+  // Header CF/XFF hanya dipercaya saat tunnel Cloudflare BENAR-BENAR
+  // online (temuan 18): peer loopback lain (aplikasi tetangga di HP
+  // yang sama) tidak boleh memalsukan IP klien untuk mengacak bucket
+  // rate-limit login saat tunnel mati/masih menyambung.
   if (loopback && tunnel.isActive()) {
     const cfIp = String(req.headers['cf-connecting-ip'] || '').trim();
     if (cfIp && net.isIP(cfIp)) return cfIp;
@@ -524,15 +547,18 @@ function clientKey(req) {
       if (last && net.isIP(last)) return last;
     }
   }
+  if (isPinggyPanelRequest(req)) return 'pinggy-shared';
   return ip;
 }
-// Permintaan ini datang lewat HTTPS publik (tunnel Cloudflare aktif)?
+// Permintaan ini datang lewat HTTPS publik? Dua jalur: tunnel
+// Cloudflare online (proto https dari edge), atau tunnel HTTP
+// Pinggy yang meneruskan panel ini (publiknya https://…pinggy…).
 // Hanya saat itu cookie sesi memakai __Host- + Secure (temuan 15);
-// LAN HTTP polos tetap cookie biasa supaya login tidak rusak.
+// LAN/localhost HTTP polos tetap cookie biasa supaya login tidak rusak.
 function isSecureRequest(req) {
-  const ip = req.socket.remoteAddress || '';
-  const loopback = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
-  if (!loopback || !tunnel.isActive()) return false;
+  if (!isLoopbackPeer(req)) return false;
+  if (isPinggyPanelRequest(req)) return true;
+  if (!tunnel.isActive()) return false;
   const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
   if (proto === 'https') return true;
   try {
@@ -540,7 +566,6 @@ function isSecureRequest(req) {
     return visitor && visitor.scheme === 'https';
   } catch { return false; }
 }
-
 function sendJson(res, code, obj, headers = {}) {
   if (res.headersSent || res.writableEnded) { try { res.end(); } catch { /* abaikan */ } return; }
   const body = JSON.stringify(obj);
@@ -655,10 +680,66 @@ const SHARE_MIME = {
 // tampilan baru tanpa pemilik menghapus data situs. Aset berversi yang
 // cocok boleh di-cache lama (immutable); tanpa versi = no-cache.
 const VERSIONED_ASSETS = ['style.css', 'vendor/xterm.min.css', 'vendor/xterm.min.js', 'vendor/addon-fit.min.js', 'fa-icons.js', 'app.js'];
+// gzip + ETag untuk dua aset terbesar yang dimuat tiap buka panel
+// (v0.42.0): app.js + style.css. Isi mentah + hasil gzip di-cache di
+// memori berkunci mtime+ukuran (git pull mengubah salah satunya ->
+// cache basi tidak pernah disajikan), ETag lemah dari mtime+ukuran
+// per varian encoding, If-None-Match yang cocok -> 304 tanpa body.
+// Aset lain tetap jalur readFile biasa di bawah.
+const GZIP_ASSETS = new Set(['app.js', 'style.css']);
+const gzipAssetCache = new Map(); // rel -> { mtimeMs, size, raw, gz }
+function acceptsGzip(req) {
+  const ae = String(req.headers['accept-encoding'] || '');
+  return ae.split(',').some((part) => {
+    const bits = part.trim().split(';').map((x) => x.trim());
+    if (bits[0] !== 'gzip' && bits[0] !== '*') return false;
+    const q = bits.find((b) => b.startsWith('q='));
+    return !q || Number(q.slice(2)) > 0;
+  });
+}
+function serveGzipAsset(req, res, abs, rel, cacheControl) {
+  fs.stat(abs, (err, st) => {
+    if (err || !st.isFile()) return sendJson(res, 404, { error: 'Tidak ditemukan' });
+    const send = (entry) => {
+      const gzip = acceptsGzip(req);
+      const etag = 'W/"' + entry.size + '-' + Math.round(entry.mtimeMs) + (gzip ? '-gz' : '') + '"';
+      const headers = {
+        'Content-Type': MIME[path.extname(abs)] || 'application/octet-stream',
+        'Cache-Control': cacheControl,
+        ETag: etag,
+        Vary: 'Accept-Encoding',
+      };
+      const inm = String(req.headers['if-none-match'] || '');
+      if (inm.split(',').map((x) => x.trim()).includes(etag) || inm.trim() === '*') {
+        res.writeHead(304, headers);
+        return res.end();
+      }
+      const body = gzip ? entry.gz : entry.raw;
+      if (gzip) headers['Content-Encoding'] = 'gzip';
+      headers['Content-Length'] = body.length;
+      res.writeHead(200, headers);
+      return res.end(body);
+    };
+    const hit = gzipAssetCache.get(rel);
+    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return send(hit);
+    fs.readFile(abs, (rerr, data) => {
+      if (rerr) return sendJson(res, 404, { error: 'Tidak ditemukan' });
+      let gz;
+      try { gz = zlib.gzipSync(data, { level: 6 }); } catch { gz = data; }
+      const entry = { mtimeMs: st.mtimeMs, size: st.size, raw: data, gz };
+      gzipAssetCache.set(rel, entry);
+      return send(entry);
+    });
+  });
+}
 function serveStatic(req, res, urlPath, searchParams) {
   const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\//, '');
   const abs = path.resolve(PUBLIC_DIR, rel);
   if (abs !== PUBLIC_DIR && !abs.startsWith(PUBLIC_DIR + path.sep)) return sendJson(res, 403, { error: 'Akses ditolak' });
+  const cacheControl = searchParams && searchParams.get('v') === PKG.version
+    ? 'public, max-age=31536000, immutable'
+    : 'no-cache';
+  if (GZIP_ASSETS.has(rel)) return serveGzipAsset(req, res, abs, rel, cacheControl);
   fs.readFile(abs, (err, data) => {
     if (err) return sendJson(res, 404, { error: 'Tidak ditemukan' });
     const headers = { 'Content-Type': MIME[path.extname(abs)] || 'application/octet-stream' };
@@ -671,9 +752,8 @@ function serveStatic(req, res, urlPath, searchParams) {
       res.writeHead(200, headers);
       return res.end(html);
     }
-    headers['Cache-Control'] = searchParams && searchParams.get('v') === PKG.version
-      ? 'public, max-age=31536000, immutable'
-      : 'no-cache';
+    headers['Cache-Control'] = cacheControl;
+    headers['Content-Length'] = data.length;
     res.writeHead(200, headers);
     res.end(data);
   });
@@ -950,10 +1030,9 @@ const server = http.createServer(async (req, res) => {
     // tidak membocorkan apakah wallpaper tersimpan.
     if (p === '/api/public/wallpaper' && req.method === 'GET') {
       if (settings.get().loginWallpaper !== true) return sendJson(res, 404, { error: 'Tidak tersedia' });
-      const w = wallpaper.read();
+      const w = wallpaper.open();
       if (!w) return sendJson(res, 404, { error: 'Tidak tersedia' });
-      res.writeHead(200, { 'Content-Type': w.mime, 'Content-Length': w.buf.length, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
-      return res.end(w.buf);
+      return streamFile(req, res, w.file, { 'Content-Type': w.mime, 'Content-Length': w.size, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
     }
     if (p === '/api/setup' && req.method === 'POST') {
       const b = await readJson(req);
@@ -1050,7 +1129,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, {
           ok: true, name: 'KeiNode', version: PKG.version,
           uptimeSeconds: Math.floor(process.uptime()),
-          system: await getStatus(files.root),
+          system: redactStatus(await getStatus(files.root)),
         });
       }
       if (p === '/api/v1/processes' && req.method === 'GET') {
@@ -1093,7 +1172,11 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 403, { error: 'Akun ini tidak memiliki izin untuk tindakan tersebut' });
       }
 
-      if (p === '/api/status' && req.method === 'GET') return sendJson(res, 200, await getStatus(files.root));
+      if (p === '/api/status' && req.method === 'GET') {
+        const status = await getStatus(files.root);
+        // Non-pemilik: tanpa SSID/BSSID WiFi dan daftar interface.
+        return sendJson(res, 200, sessionUser.role === 'owner' ? status : redactStatus(status));
+      }
 
       // Info aplikasi (tab Pengaturan > Tentang).
       if (p === '/api/system/info' && req.method === 'GET') {
@@ -1263,19 +1346,19 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/auth/totp/setup' && req.method === 'POST') {
         const b = await readJson(req);
         const s = auth.getSession(req);
-        try { return sendJson(res, 200, await auth.beginTotpSetup(s.token, b.password)); }
+        try { return sendJson(res, 200, await auth.beginTotpSetup(s.token, b.password, clientKey(req))); }
         catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
       }
       if (p === '/api/auth/totp/enable' && req.method === 'POST') {
         const b = await readJson(req);
         const s = auth.getSession(req);
-        try { return sendJson(res, 200, await auth.enableTotp(s.token, b.password, b.code)); }
+        try { return sendJson(res, 200, await auth.enableTotp(s.token, b.password, b.code, clientKey(req))); }
         catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
       }
       if (p === '/api/auth/totp/disable' && req.method === 'POST') {
         const b = await readJson(req);
         const s = auth.getSession(req);
-        try { return sendJson(res, 200, await auth.disableTotp(s.token, b.password, b.code)); }
+        try { return sendJson(res, 200, await auth.disableTotp(s.token, b.password, b.code, clientKey(req))); }
         catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
       }
 
@@ -1383,7 +1466,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/change-password' && req.method === 'POST') {
         const b = await readJson(req);
         const s = auth.getSession(req);
-        return sendJson(res, 200, await auth.changePassword(s.token, b.currentPassword, b.newPassword));
+        return sendJson(res, 200, await auth.changePassword(s.token, b.currentPassword, b.newPassword, clientKey(req)));
       }
       if (p === '/api/apps' && req.method === 'GET') return sendJson(res, 200, await apps.getAppsStatus());
       // Installer app (v0.11.0, lib/installer.js): job async per app.
@@ -1629,10 +1712,9 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ...wallpaper.info(), loginVisible: settings.get().loginWallpaper === true });
       }
       if (p === '/api/wallpaper/image' && req.method === 'GET') {
-        const w = wallpaper.read();
+        const w = wallpaper.open();
         if (!w) return sendJson(res, 404, { error: 'Wallpaper belum dipasang' });
-        res.writeHead(200, { 'Content-Type': w.mime, 'Content-Length': w.buf.length, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
-        return res.end(w.buf);
+        return streamFile(req, res, w.file, { 'Content-Type': w.mime, 'Content-Length': w.size, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
       }
       if (p === '/api/wallpaper' && req.method === 'POST') {
         const buf = await readBody(req, MAX_WALLPAPER_BYTES);
@@ -1738,7 +1820,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/system/restart' && req.method === 'POST') {
         sendJson(res, 200, { ok: true });
         setTimeout(async () => {
-          try { terminalSvc.closeAll(); health.stop(); } catch { /* best-effort */ }
+          try { terminalSvc.closeAll(); health.stop(); history.stop(); } catch { /* best-effort */ }
           try { await stopAllManaged(); } catch (e) { console.error('[restart] stop proses gagal:', e.message); }
           try { tunnel.stop(); pinggy.stop(); await proxy.stop({ internal: true }); await webdav.stop({ internal: true }); } catch { /* best-effort */ }
           try {
@@ -1925,9 +2007,10 @@ const server = http.createServer(async (req, res) => {
           const healthInfo = d.port && !d.name.startsWith('hosting-') ? health.get(`server:${d.name}`) : null;
           if (sessionUser.role === 'owner') return { ...d, health: healthInfo };
           // Pengguna terbatas (serversView): tanpa perintah, folder
-          // kerja, perintah pasang, dan nama variabel lingkungan —
+          // kerja, perintah pasang, dan variabel lingkungan (env
+          // dibuang utuh, termasuk nama kuncinya) —
           // cukup nama/status/port/statistik untuk memantau + kendali.
-          const { command, cwd, installCommand, envKeys, ...rest } = d;
+          const { command, cwd, installCommand, env, envKeys, ...rest } = d;
           return { ...rest, health: healthInfo };
         }));
       }
@@ -2176,7 +2259,7 @@ async function stopAllManaged() {
   if (!runningDefs.length) return;
   console.log(`[shutdown] menghentikan ${runningDefs.length} proses managed…`);
   await Promise.race([
-    Promise.all(runningDefs.map((d) => processes.stop(d.name).catch(() => {}))),
+    Promise.all(runningDefs.map((d) => processes.stop(d.name, { internal: true }).catch(() => {}))),
     sleepMs(6000),
   ]);
 }

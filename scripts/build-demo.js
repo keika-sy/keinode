@@ -18,12 +18,12 @@ fs.writeFileSync(path.join(out, '.nojekyll'), '');
 
 const indexPath = path.join(out, 'index.html');
 let html = fs.readFileSync(indexPath, 'utf8');
-if (!html.includes('<script src="app.js"></script>')) {
+if (!html.includes('<script src="app.js" defer></script>')) {
   throw new Error('index.html tidak memuat app.js — suntikan mock dibatalkan');
 }
 html = html.replace(
-  '<script src="app.js"></script>',
-  '<script src="mock.js"></script>\n<script src="app.js"></script>',
+  '<script src="app.js" defer></script>',
+  '<script src="mock.js" defer></script>\n<script src="app.js" defer></script>',
 );
 // Cache-busting demo (v0.41.3): aset berversi seperti server sungguhan,
 // supaya GitHub Pages tidak menyajikan app.js/style.css basi.
