@@ -2290,7 +2290,7 @@ $('zipCurrentBtn').onclick = () => { location.href = withFilesRoot('/api/files/z
 const editorState = {
   open: false, path: '', lang: 'text', langLabel: 'Teks biasa',
   savedContent: '', mtimeMs: null, size: 0, dirty: false,
-  wrap: true, fontSize: 13, fullscreen: false, plainLarge: false, preview: false, saving: false,
+  wrap: false, fontSize: 13, fullscreen: false, plainLarge: false, preview: false, saving: false,
   findMatches: [], findIndex: -1, findCase: false,
 };
 let editorRenderTimer = null;

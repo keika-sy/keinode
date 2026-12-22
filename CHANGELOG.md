@@ -6,6 +6,12 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.41.3
+
+- **Cache-busting aset tampilan**: `index.html` selalu `no-cache` dan merujuk `app.js`/`style.css`/`fa-icons.js`/vendor dengan `?v=<versi>`; aset berversi yang cocok di-cache `immutable`, tanpa versi `no-cache`. Sesudah `git pull`, browser langsung mengambil tampilan baru — tidak perlu lagi menghapus data situs. Demo GitHub Pages memakai penanda versi yang sama.
+- **Editor geser samping**: baris panjang tidak lagi dibungkus secara bawaan; kode digeser ke kiri/kanan dengan jari (`touch-action: pan-x pan-y`, overscroll tertahan, gutter nomor baris tetap menempel). Tombol Bungkus baris tetap tersedia.
+- Smoke test: 743 pemeriksaan (742 sebelumnya + 1 guard v0.41.3).
+
 ## v0.41.2
 
 - **Editor layar penuh Tema Kaca tidak lagi pekat**: Fullscreen API menaruh kartu editor di top layer sehingga wallpaper body tidak terlukis di belakangnya; kini kartu layar penuh membawa wallpaper/preset yang sama sebagai latarnya, toolbar/bilah alat/bilah status jadi panel kaca mengikuti slider opasitas/blur, dan permukaan kode tembus dengan lantai alpha terminal (65%) + brightness supaya tetap terbaca.

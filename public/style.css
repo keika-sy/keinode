@@ -589,6 +589,9 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
 .editor-notice{background:var(--yellow);color:#16130e;border:2px solid var(--ink);box-shadow:var(--sh-sm);padding:var(--sp-2) var(--sp-3);font-weight:700;font-size:var(--fs-md);line-height:1.45;margin:0 0 var(--sp-3)}
 .editor-surface{
   position:relative;overflow:auto;height:60dvh;min-height:340px;max-height:720px;
+  /* Geser samping (v0.41.3): kode panjang digeser jari ke kiri/kanan,
+     gutter tetap menempel (sticky), halaman tidak ikut tertarik. */
+  touch-action:pan-x pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
   background:var(--input-bg);border:2px solid var(--ink);box-shadow:var(--sh-sm);
   font-family:ui-monospace,Menlo,Consolas,'Liberation Mono',monospace;
   font-size:var(--editor-font-size);line-height:var(--editor-line-height);tab-size:2;
@@ -611,6 +614,7 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
   position:absolute;top:0;left:var(--editor-gutter-w);z-index:2;
   width:calc(100% - var(--editor-gutter-w));height:100%;min-height:0;margin:0;
   padding:var(--sp-3) var(--sp-2);border:0;background:transparent;resize:none;overflow:hidden;
+  touch-action:pan-x pan-y;
   font-family:inherit;font-size:inherit;line-height:inherit;tab-size:2;
   color:transparent;caret-color:var(--ink);
 }

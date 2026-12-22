@@ -25,6 +25,12 @@ html = html.replace(
   '<script src="app.js"></script>',
   '<script src="mock.js"></script>\n<script src="app.js"></script>',
 );
+// Cache-busting demo (v0.41.3): aset berversi seperti server sungguhan,
+// supaya GitHub Pages tidak menyajikan app.js/style.css basi.
+const version = require('../package.json').version;
+for (const asset of ['style.css', 'vendor/xterm.min.css', 'vendor/xterm.min.js', 'vendor/addon-fit.min.js', 'fa-icons.js', 'mock.js', 'app.js']) {
+  html = html.split('"' + asset + '"').join('"' + asset + '?v=' + version + '"');
+}
 fs.writeFileSync(indexPath, html);
 
 console.log('Demo statis terbangun di ' + out);

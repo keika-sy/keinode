@@ -650,13 +650,31 @@ const SHARE_MIME = {
   '.webp': 'image/webp', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg',
   '.csv': 'text/csv; charset=utf-8', '.apk': 'application/vnd.android.package-archive',
 };
-function serveStatic(req, res, urlPath) {
+// Cache-busting (v0.41.3): index.html selalu no-cache dan merujuk aset
+// dengan ?v=<versi>, jadi sesudah git pull browser langsung mengambil
+// tampilan baru tanpa pemilik menghapus data situs. Aset berversi yang
+// cocok boleh di-cache lama (immutable); tanpa versi = no-cache.
+const VERSIONED_ASSETS = ['style.css', 'vendor/xterm.min.css', 'vendor/xterm.min.js', 'vendor/addon-fit.min.js', 'fa-icons.js', 'app.js'];
+function serveStatic(req, res, urlPath, searchParams) {
   const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\//, '');
   const abs = path.resolve(PUBLIC_DIR, rel);
   if (abs !== PUBLIC_DIR && !abs.startsWith(PUBLIC_DIR + path.sep)) return sendJson(res, 403, { error: 'Akses ditolak' });
   fs.readFile(abs, (err, data) => {
     if (err) return sendJson(res, 404, { error: 'Tidak ditemukan' });
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(abs)] || 'application/octet-stream' });
+    const headers = { 'Content-Type': MIME[path.extname(abs)] || 'application/octet-stream' };
+    if (rel === 'index.html') {
+      let html = data.toString('utf8');
+      for (const asset of VERSIONED_ASSETS) {
+        html = html.split('"' + asset + '"').join('"' + asset + '?v=' + PKG.version + '"');
+      }
+      headers['Cache-Control'] = 'no-cache';
+      res.writeHead(200, headers);
+      return res.end(html);
+    }
+    headers['Cache-Control'] = searchParams && searchParams.get('v') === PKG.version
+      ? 'public, max-age=31536000, immutable'
+      : 'no-cache';
+    res.writeHead(200, headers);
     res.end(data);
   });
 }
@@ -2135,7 +2153,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 404, { error: 'Halaman tidak ditemukan' });
     }
 
-    return serveStatic(req, res, p);
+    return serveStatic(req, res, p, url.searchParams);
   } catch (e) {
     // Error boleh membawa statusCode sendiri (mis. 409 konflik editor,
     // 413 body terlalu besar).

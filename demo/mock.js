@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.41.2';
+  var VERSION = '0.41.3';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -129,6 +129,7 @@
   var pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'stopped', mode: 'tcp', localPort: null, address: null, url: null, startedAt: null, expiresAt: null, ttlMinutes: 60, panelPort: 8080, sshPort: 8022, logs: [] };
   var wallpaperState = { has: false, loginVisible: false };
   var changelog = [
+    { version: '0.41.3', title: 'Update langsung kerasa + editor geser samping', notes: ['Aset berversi supaya update langsung tampil tanpa hapus cache; editor baris panjang digeser ke samping, Bungkus baris tetap bisa dinyalakan.'] },
     { version: '0.41.2', title: 'Editor layar penuh Kaca + gutter ramping', notes: ['Editor layar penuh Tema Kaca membawa wallpaper sendiri, panel kaca, permukaan tembus; nomor baris lebih ramping.'] },
     { version: '0.41.1', title: 'Gutter editor ramping', notes: ['Lebar nomor baris editor mengikuti jumlah digit, padding rapat, font lebih kecil.'] },
     { version: '0.41.0', title: 'Tampilan editor naik kelas', notes: ['Editor kode: baris aktif tersorot, gutter nomor lebih jelas, bilah status monospace, bilah cari/ganti berpanel, dan di Tema Kaca permukaan editor tembus mengikuti slider dengan lantai keterbacaan.'] },
