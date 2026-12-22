@@ -3324,9 +3324,7 @@ function openGalleryItem(index, opener) {
     mpMedia.playbackRate = MP_SPEEDS[Number($('mpSpeed').dataset.idx || 2)];
     $('mpSeek').value = 0;
     mpSyncSeek(); mpSyncVolume(); mpSyncPlayBtn();
-    $('galleryNote').textContent = isAudio
-      ? 'Audio di-stream dari HP ini (maksimal 200 MB untuk diputar; di atas itu unduh saja).'
-      : 'Video di-stream dari HP ini (maksimal 1 GB untuk diputar; di atas itu unduh saja). Codec yang tidak didukung browser tidak akan berputar.';
+    $('galleryNote').classList.add('hidden');
     mpShowControls();
   } else {
     mpMedia = null; mpKind = null;
@@ -3334,6 +3332,7 @@ function openGalleryItem(index, opener) {
     mpStopMedia($('galleryAudio'));
     $('galleryFull').src = galleryViewUrl(it);
     $('galleryFull').alt = it.name;
+    $('galleryNote').classList.remove('hidden');
     $('galleryNote').textContent = 'Foto besar dapat lambat dimuat karena pratinjau memakai berkas asli.';
   }
   $('galleryOverlay').classList.remove('hidden');

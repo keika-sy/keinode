@@ -6,6 +6,11 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.39.1
+
+- **Pemutar rapih di Tema Kaca**: bar atas dan kontrol pemutar tidak lagi hitam pekat — tembus kaca mengikuti slider opasitas/blur kartu dengan border terang dan radius, overlay ikut blur, tombol kaca, tombol putar besar aksen langit tembus. Baris seek bersih tanpa kotak pembungkus (track tipis membulat di Kaca). Catatan "Video di-stream…" di bawah pemutar dihapus (batas putar/codec tetap di panduan galeri + Bantuan); tema Klasik tetap neobrutalism.
+- Smoke test: 736 pemeriksaan (735 sebelumnya + 1 guard v0.39.1: pemutar kaca tembus + seek tanpa kotak + catatan hilang + versi).
+
 ## v0.39.0
 
 - **Pemutar media custom galeri**: video dan audio tidak lagi memakai kontrol bawaan browser (atribut `controls` dimatikan). Pemutar KeiNode punya tombol putar besar, baris seek dengan bagian yang sudah ter-buffer, waktu berjalan/total, judul + unduh + tutup, sebelumnya/berikutnya di daftar galeri, volume + bisu (slider volume di layar lebar), kecepatan 0,5×–2×, layar penuh untuk video, dan artwork ikon musik untuk audio. Ketuk video untuk putar/jeda; kontrol menyembunyi sendiri saat video berputar dan muncul lagi saat diketuk/digerakkan. Keyboard: Spasi putar/jeda, panah kiri/kanan ±5 detik, panah atas/bawah volume, M bisu, F layar penuh. Gaya mengikuti tema Klasik (neobrutalism) dan Kaca (transparan blur), target sentuh 44px, `prefers-reduced-motion` dihormati. Streaming HTTP Range, plafon putar 1 GB video / 200 MB audio, dan pesan error codec jujur tetap sama.

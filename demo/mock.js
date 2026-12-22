@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.39.0';
+  var VERSION = '0.39.1';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -129,6 +129,7 @@
   var pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'stopped', mode: 'tcp', localPort: null, address: null, url: null, startedAt: null, expiresAt: null, ttlMinutes: 60, panelPort: 8080, sshPort: 8022, logs: [] };
   var wallpaperState = { has: false, loginVisible: false };
   var changelog = [
+    { version: '0.39.1', title: 'Pemutar rapih di Tema Kaca', notes: ['Bar pemutar tembus kaca mengikuti opasitas/blur kartu, seek bersih tanpa kotak, catatan streaming di bawah pemutar dihapus.'] },
     { version: '0.39.0', title: 'Pemutar media custom galeri', notes: ['Video dan audio diputar dengan pemutar custom KeiNode: seek ter-buffer, sebelumnya/berikutnya, volume, kecepatan, layar penuh.'] },
     { version: '0.38.2', title: 'Thumbnail video galeri tampil', notes: ['Thumbnail video kini dibuat dengan seek eksplisit + tangkap frame ke canvas (dimuat malas saat ubin mendekati layar); codec yang tidak didukung menampilkan label Thumbnail tidak tersedia.'] },
     { version: '0.38.1', title: 'Caption galeri di Berkas dihapus', notes: ['Teks keterangan di bawah Daftar/Galeri dihapus; prasyarat termux-setup-storage tetap di panduan galeri dan Bantuan.'] },
