@@ -39,7 +39,7 @@
   --tok-number:#b34700; --tok-tag:#0b5cad; --tok-attr:#7a4a00;
   --tok-prop:#0b5cad; --tok-selector:#a4137c; --tok-key:#0b5cad;
   --tok-heading:#a4137c; --tok-code:#0b6e2f; --tok-variable:#7a4a00;
-  --editor-selection:rgba(255,201,0,.5);
+  --editor-selection:rgba(255,201,0,.55); --editor-current:rgba(255,201,0,.14); --editor-gutter-bg:#efe3c2;
   /* Skala spasi (kelipatan 4) */
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-6:24px;
   /* Skala radius — identitas KeiNode siku tajam; pill hanya untuk dock. */
@@ -76,7 +76,7 @@
   --tok-number:#ffb86b; --tok-tag:#90d8ff; --tok-attr:#ffd166;
   --tok-prop:#90d8ff; --tok-selector:#ff9de2; --tok-key:#90d8ff;
   --tok-heading:#ff9de2; --tok-code:#7ee2a0; --tok-variable:#ffd166;
-  --editor-selection:rgba(255,144,232,.4);
+  --editor-selection:rgba(255,144,232,.45); --editor-current:rgba(255,144,232,.12); --editor-gutter-bg:#1c1710;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:rgba(255,201,0,.35)}
 /* overflow-x:clip = pengaman terakhir terhadap konten tak sengaja melebar
@@ -673,6 +673,21 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
 .editor-card.editor-fullscreen .editor-statusbar,.editor-card:fullscreen .editor-statusbar{flex-wrap:nowrap;overflow:hidden;white-space:nowrap}
 .editor-card.editor-fullscreen #editorStatusMeta,.editor-card:fullscreen #editorStatusMeta{overflow:hidden;text-overflow:ellipsis}
 body.editor-fullscreen-open{overflow:hidden}
+
+/* --- v0.41.0: upgrade tampilan editor --- */
+.editor-toolbar{align-items:center;gap:var(--sp-2)}
+#editorName{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:var(--fs-md)}
+.editor-tools{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center}
+.editor-findbar{background:var(--input-bg);border:2px solid var(--ink);box-shadow:var(--sh-sm);padding:var(--sp-2)}
+.editor-gutter{background:var(--editor-gutter-bg);border-right:1px solid var(--dashed);font-size:.85em;padding-top:.15em}
+.editor-line.current .editor-code{background:var(--editor-current)}
+.editor-line.current .editor-gutter{color:var(--ink);font-weight:700;background:var(--editor-current)}
+.editor-statusbar{border-top:2px solid var(--dashed);padding-top:var(--sp-2);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+[data-theme="glass"] .editor-surface{background:rgba(10,13,18,var(--glass-term-alpha,.65));-webkit-backdrop-filter:blur(var(--glass-card-blur,18px)) saturate(var(--glass-card-saturate,1.5)) brightness(.7);backdrop-filter:blur(var(--glass-card-blur,18px)) saturate(var(--glass-card-saturate,1.5)) brightness(.7)}
+[data-theme="glass"] .editor-findbar{background:rgba(20,24,31,var(--glass-input-alpha,.75));border:1px solid rgba(255,255,255,.16);border-radius:14px;box-shadow:none}
+[data-theme="glass"] .editor-statusbar{border-top:1px solid rgba(255,255,255,.14)}
+[data-theme="glass"] .editor-gutter{border-right:1px solid rgba(255,255,255,.12)}
+.editor-card:fullscreen .editor-surface,.editor-card.editor-fullscreen .editor-surface{border-radius:0}
 /* Token sorotan sintaks (tokenizer tulisan tangan di app.js) */
 .tok-comment{color:var(--tok-comment);font-style:italic}
 .tok-string{color:var(--tok-string)}
@@ -896,7 +911,7 @@ body.auth-screen .topbar .logo{display:none}
   --tok-number:#fbbf24; --tok-tag:#7cc4ff; --tok-attr:#fcd34d;
   --tok-prop:#7cc4ff; --tok-selector:#c4b5fd; --tok-key:#7cc4ff;
   --tok-heading:#c4b5fd; --tok-code:#8fe3ae; --tok-variable:#fcd34d;
-  --editor-selection:rgba(124,196,255,.35);
+  --editor-selection:rgba(124,196,255,.4); --editor-current:rgba(124,196,255,.13); --editor-gutter-bg:rgba(10,13,18,.35);
 }
 [data-theme="glass"]{background:#0f1115}
 [data-theme="glass"] body{background:transparent}

@@ -2489,6 +2489,8 @@ function updateEditorStatus() {
     `Bungkus baris ${editorState.wrap ? 'aktif' : 'mati'}` +
     (editorState.plainLarge ? ' · sorotan dimatikan (berkas besar)' : '') +
     (editorState.preview ? ' · Pratinjau' : '');
+  const lineEls = $('editorLines').children;
+  for (let i = 0; i < lineEls.length; i++) lineEls[i].classList.toggle('current', i === line - 1);
   const badge = $('editorDirty');
   badge.textContent = editorState.dirty ? 'Belum disimpan' : 'Tersimpan';
   badge.className = 'badge ' + (editorState.dirty ? 'warn' : 'ok');

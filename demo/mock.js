@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.40.0';
+  var VERSION = '0.41.0';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -129,6 +129,7 @@
   var pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'stopped', mode: 'tcp', localPort: null, address: null, url: null, startedAt: null, expiresAt: null, ttlMinutes: 60, panelPort: 8080, sshPort: 8022, logs: [] };
   var wallpaperState = { has: false, loginVisible: false };
   var changelog = [
+    { version: '0.41.0', title: 'Tampilan editor naik kelas', notes: ['Editor kode: baris aktif tersorot, gutter nomor lebih jelas, bilah status monospace, bilah cari/ganti berpanel, dan di Tema Kaca permukaan editor tembus mengikuti slider dengan lantai keterbacaan.'] },
     { version: '0.40.0', title: 'Galeri per folder hasil pindai', notes: ['Kategori galeri kini folder hasil pindai penyimpanan bersama (tingkat atas + subfolder DCIM/Pictures/Movies/Music/Download) dengan jumlah media per folder; hanya folder terpilih yang dimuat 60 per halaman.', 'Pengelola Berkas punya switcher root Home Termux / Penyimpanan (/sdcard) dengan jail terpisah per root.'] },
     { version: '0.39.1', title: 'Pemutar rapih di Tema Kaca', notes: ['Bar pemutar tembus kaca mengikuti opasitas/blur kartu, seek bersih tanpa kotak, catatan streaming di bawah pemutar dihapus.'] },
     { version: '0.39.0', title: 'Pemutar media custom galeri', notes: ['Video dan audio diputar dengan pemutar custom KeiNode: seek ter-buffer, sebelumnya/berikutnya, volume, kecepatan, layar penuh.'] },

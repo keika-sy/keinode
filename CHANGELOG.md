@@ -6,6 +6,11 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.41.0
+
+- **Tampilan editor naik kelas**: toolbar/bilah alat berkelompok rata, nama berkas monospace, bilah cari/ganti berpanel, bilah status monospace, gutter nomor berlatar sendiri, baris aktif tersorot (kode + nomor), seleksi lebih jelas di Klasik Terang/Gelap. Di Tema Kaca permukaan editor tembus mengikuti slider opasitas/blur dengan lantai kepekatan terminal (65%) + brightness supaya terbaca. Perilaku editor tidak berubah.
+- Smoke test: 740 pemeriksaan (739 sebelumnya + 1 guard v0.41.0).
+
 ## v0.40.0
 
 - **Galeri per folder hasil pindai**: kategori bukan lagi Kamera/Pictures/Screenshots/Music tetap. Server memindai folder tingkat atas `storage/shared` + subfolder `DCIM`/`Pictures`/`Movies`/`Music`/`Download` (batas 160 folder kandidat, 30.000 entri, tanpa mengikuti symlink keluar shared, khusus pemilik seperti sebelumnya); folder berisi media langsung di dalamnya tampil sebagai chip scrollable dengan jumlah total + rincian foto/video/audio. Isi kategori hanya media langsung folder itu (tidak rekursif, jadi album tidak dobel), dimuat 60 per halaman; ganti folder/halaman berikutnya tidak memindai ulang semua folder. Bawaan folder pertama (DCIM/Camera bila ada). Parameter lama `?root=<index>` tetap diterima sebagai alias.
