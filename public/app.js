@@ -241,7 +241,7 @@ const GLASS_PRESETS = [
   { id: 'hutan', name: 'Hutan', css: 'linear-gradient(164deg,#07231b 0%,#0e3d2c 52%,#123f24 100%)' },
   { id: 'grafit', name: 'Grafit', css: 'linear-gradient(180deg,#23262e 0%,#101216 100%)' },
 ];
-let glassCfg = { preset: 'pegunungan', dim: 45, cardOpacity: 55, blur: false, useWallpaper: false };
+let glassCfg = { preset: 'pegunungan', dim: 45, cardOpacity: 55, cardBlur: 18, blur: false, useWallpaper: false };
 try {
   const savedGlass = JSON.parse(localStorage.getItem('keinode-glass') || 'null');
   if (savedGlass && typeof savedGlass === 'object') glassCfg = { ...glassCfg, ...savedGlass };
@@ -252,6 +252,10 @@ glassCfg.cardOpacity = Number.isFinite(Number(glassCfg.cardOpacity)) && glassCfg
   ? Math.min(95, Math.max(5, Math.round(Number(glassCfg.cardOpacity)))) : 55;
 glassCfg.dim = Number.isFinite(Number(glassCfg.dim)) && glassCfg.dim !== '' && glassCfg.dim != null
   ? Math.min(85, Math.max(0, Math.round(Number(glassCfg.dim)))) : 45;
+// Blur kartu terpisah dari blur wallpaper (toggle lama): nilai lama tanpa
+// cardBlur -> bawaan 18px; 0px = wallpaper tajam menembus kartu.
+glassCfg.cardBlur = Number.isFinite(Number(glassCfg.cardBlur)) && glassCfg.cardBlur !== '' && glassCfg.cardBlur != null
+  ? Math.min(30, Math.max(0, Math.round(Number(glassCfg.cardBlur)))) : 18;
 let wallpaperInfo = { has: false };
 function saveGlassCfg() {
   try { localStorage.setItem('keinode-glass', JSON.stringify(glassCfg)); } catch { /* mode privat */ }
@@ -274,6 +278,9 @@ function applyGlassVars() {
   root.style.setProperty('--glass-nav-alpha', String(Math.min(0.95, cardAlpha + 0.1)));
   root.style.setProperty('--glass-input-alpha', String(Math.min(0.92, cardAlpha + 0.2)));
   root.style.setProperty('--glass-code-alpha', String(Math.min(0.92, Math.max(0.45, cardAlpha + 0.2))));
+  const cardBlur = Math.min(30, Math.max(0, Number(glassCfg.cardBlur) || 0));
+  root.style.setProperty('--glass-card-blur', cardBlur + 'px');
+  root.style.setProperty('--glass-card-saturate', cardBlur > 0 ? '1.5' : '1');
   document.body.classList.toggle('glass-blur', !!glassCfg.blur);
   document.body.classList.toggle('glass-wallpaper', !!(glassCfg.useWallpaper && wallpaperInfo.has));
   if (glassCfg.useWallpaper && wallpaperInfo.has) {
@@ -298,6 +305,8 @@ function syncThemeUi() {
   const dimVal = $('glassDimVal'); if (dimVal) dimVal.textContent = glassCfg.dim + '%';
   const op = $('glassCardOpacity'); if (op) op.value = glassCfg.cardOpacity;
   const opVal = $('glassCardVal'); if (opVal) opVal.textContent = glassCfg.cardOpacity + '%';
+  const cb = $('glassCardBlur'); if (cb) cb.value = glassCfg.cardBlur;
+  const cbVal = $('glassCardBlurVal'); if (cbVal) cbVal.textContent = glassCfg.cardBlur + 'px';
   const blur = $('glassBlur'); if (blur) blur.checked = !!glassCfg.blur;
   const del = $('wallpaperDelete'); if (del) del.classList.toggle('hidden', !wallpaperInfo.has);
   const state = $('wallpaperState');
@@ -405,6 +414,7 @@ if ($('wallpaperDelete')) $('wallpaperDelete').onclick = async () => {
 };
 if ($('glassDim')) $('glassDim').oninput = (e) => { glassCfg.dim = Number(e.target.value); saveGlassCfg(); applyGlassVars(); syncThemeUi(); };
 if ($('glassCardOpacity')) $('glassCardOpacity').oninput = (e) => { glassCfg.cardOpacity = Number(e.target.value); saveGlassCfg(); applyGlassVars(); syncThemeUi(); };
+if ($('glassCardBlur')) $('glassCardBlur').oninput = (e) => { glassCfg.cardBlur = Number(e.target.value); saveGlassCfg(); applyGlassVars(); syncThemeUi(); };
 if ($('glassBlur')) $('glassBlur').onchange = (e) => { glassCfg.blur = !!e.target.checked; saveGlassCfg(); applyGlassVars(); syncThemeUi(); };
 // Jam + sapaan Dashboard Kaca (hanya tampil di tema Kaca via CSS).
 function greetingForHour(h) {
@@ -618,7 +628,7 @@ const GUIDE_TOPICS = {
     ['Teks susah dibaca di atas wallpaper?', 'ul', [
       'Naikkan Kegelapan latar supaya gambar lebih redup di belakang kartu.',
       'Opasitas kartu mengatur transparansi kartu, dock, dan dialog sekaligus: 5% paling tembus pandang, 95% paling pekat. Naikkan bila teks susah dibaca.',
-      'Nyalakan Blur latar untuk melembutkan gambar yang ramai.',
+      'Kekuatan blur kartu mengatur buramnya kaca kartu: 0px membuat wallpaper terlihat tajam menembus kartu (paling terasa saat Opasitas kartu kecil), 30px paling buram. Blur wallpaper melembutkan gambar latarnya sendiri.',
       'Ketiganya hanya berlaku pada Tema Kaca dan tersimpan di perangkat ini.',
     ]],
   ] },

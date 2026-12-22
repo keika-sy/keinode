@@ -6,6 +6,15 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.36.2
+
+Blur kartu Tema Kaca bisa diatur (bukti HP pemilik: Opasitas kartu 5% + Blur latar mati, kartu tetap terlihat seperti cucian warna pekat):
+
+- **Akar masalah**: kartu/dock selalu memakai `backdrop-filter: blur(18px) saturate(1.5)`; toggle blur lama hanya melembutkan lapisan wallpaper (`body::before`), bukan kartunya. Pada alpha 5% yang terlihat adalah wallpaper terblur berat + saturasi, terbaca sebagai permukaan pekat.
+- **Slider Kekuatan blur kartu 0-30px** (bawaan 18px, tersimpan `cardBlur` di `keinode-glass`, nilai lama tanpa kunci ini = 18px): `backdrop-filter` kartu/dialog/sheet/drawer/toast/dock kini `blur(var(--glass-card-blur)) saturate(var(--glass-card-saturate))`; saturasi 1.5 hanya saat blur > 0, pada 0px saturasi 1 (mati) sehingga wallpaper tampil tajam apa adanya menembus kartu. Nilai tersimpan diterapkan sebelum paint pertama.
+- Toggle lama tetap, labelnya diluruskan menjadi **Blur wallpaper**. Panduan topik `tema` + Bantuan menjelaskan beda keduanya.
+- Smoke test: 715 pemeriksaan (713 sebelumnya + v0.36.2: slider/clamp/bawaan/label px; var CSS + saturasi mati di 0 + versi; penjaga versi dinaikkan ke 0.36.2, penanda historis v0.36.0 disesuaikan ke bentuk var).
+
 ## v0.36.1
 
 Transparansi Tema Kaca yang benar-benar terasa (bukti HP pemilik: wallpaper sendiri tampil bagus, tetapi slider opasitas "kayak gak bisa di atur"):
