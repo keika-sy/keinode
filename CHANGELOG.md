@@ -6,6 +6,11 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.39.0
+
+- **Pemutar media custom galeri**: video dan audio tidak lagi memakai kontrol bawaan browser (atribut `controls` dimatikan). Pemutar KeiNode punya tombol putar besar, baris seek dengan bagian yang sudah ter-buffer, waktu berjalan/total, judul + unduh + tutup, sebelumnya/berikutnya di daftar galeri, volume + bisu (slider volume di layar lebar), kecepatan 0,5×–2×, layar penuh untuk video, dan artwork ikon musik untuk audio. Ketuk video untuk putar/jeda; kontrol menyembunyi sendiri saat video berputar dan muncul lagi saat diketuk/digerakkan. Keyboard: Spasi putar/jeda, panah kiri/kanan ±5 detik, panah atas/bawah volume, M bisu, F layar penuh. Gaya mengikuti tema Klasik (neobrutalism) dan Kaca (transparan blur), target sentuh 44px, `prefers-reduced-motion` dihormati. Streaming HTTP Range, plafon putar 1 GB video / 200 MB audio, dan pesan error codec jujur tetap sama.
+- Smoke test: 735 pemeriksaan (734 sebelumnya + 1 guard v0.39.0: pemutar custom tanpa kontrol native + versi).
+
 ## v0.38.2
 
 - **Thumbnail video galeri benar-benar tampil**: ubin video sebelumnya hanya memakai fragmen `#t=0.1` pada `<video preload="metadata">`, yang di Chrome Android sering tidak melukis frame sehingga thumbnail kosong (bukti HP pemilik). Kini video dimuat malas (IntersectionObserver, `preload="none"` + `data-src`) saat ubin mendekati layar, di-seek eksplisit ke 0,1 detik sesudah `loadedmetadata` (dijaga durasi), lalu frame ditangkap ke canvas menjadi `<img>` thumbnail; tanda putar + label ukuran tetap. Canvas ditolak → frame hasil seek tetap tampil; codec tidak didukung/gagal (termasuk timeout 10 detik) → ikon + label "Thumbnail tidak tersedia", ubin tetap bisa diketuk. Halaman galeri berikutnya kini ditambahkan dengan `insertAdjacentHTML` supaya thumbnail yang sudah jadi tidak ter-parse ulang.

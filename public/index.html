@@ -450,9 +450,40 @@
     </div>
     <div id="galleryOverlay" class="gal-overlay hidden" role="dialog" aria-modal="true" aria-label="Foto, video, atau audio ukuran penuh">
       <img id="galleryFull" alt="Foto ukuran penuh">
-      <video id="galleryVideo" class="hidden" controls playsinline preload="metadata" aria-label="Pemutar video galeri"></video>
-      <audio id="galleryAudio" class="hidden" controls preload="metadata" aria-label="Pemutar audio galeri"></audio>
-      <div class="row">
+      <!-- Pemutar media custom KeiNode (v0.39.0): kontrol bawaan browser
+           dimatikan, semua kontrol di bawah ini milik panel. -->
+      <div id="galleryPlayer" class="mp hidden">
+        <div class="mp-top">
+          <strong id="mpTitle" class="mp-title"></strong>
+          <a id="mpDownload" class="mp-btn" href="#" aria-label="Unduh" title="Unduh"><i data-fa="download" class="ic"></i></a>
+          <button type="button" id="mpClose" class="mp-btn" aria-label="Tutup pemutar" title="Tutup"><i data-fa="xmark" class="ic"></i></button>
+        </div>
+        <div class="mp-stage" id="mpStage">
+          <video id="galleryVideo" class="hidden" playsinline preload="metadata" aria-label="Pemutar video galeri"></video>
+          <audio id="galleryAudio" class="hidden" preload="metadata" aria-label="Pemutar audio galeri"></audio>
+          <div id="mpArtwork" class="mp-artwork hidden" aria-hidden="true"><i data-fa="music" class="ic"></i></div>
+          <button type="button" id="mpBigPlay" class="mp-big-play" aria-label="Putar"><i data-fa="play" class="ic"></i></button>
+          <div id="mpError" class="mp-error hidden" role="alert"></div>
+        </div>
+        <div class="mp-controls" id="mpControls">
+          <div class="mp-seek-row">
+            <span id="mpCurrent" class="mp-time">0:00</span>
+            <input type="range" id="mpSeek" class="mp-seek" min="0" max="1000" value="0" step="1" aria-label="Posisi putar">
+            <span id="mpDuration" class="mp-time">0:00</span>
+          </div>
+          <div class="mp-btn-row">
+            <button type="button" id="mpPrev" class="mp-btn" aria-label="Sebelumnya" title="Sebelumnya"><i data-fa="backward-step" class="ic"></i></button>
+            <button type="button" id="mpPlay" class="mp-btn mp-play" aria-label="Putar" title="Putar/Jeda (Spasi)"><i data-fa="play" class="ic"></i></button>
+            <button type="button" id="mpNext" class="mp-btn" aria-label="Berikutnya" title="Berikutnya"><i data-fa="forward-step" class="ic"></i></button>
+            <button type="button" id="mpMute" class="mp-btn" aria-label="Bisukan" title="Bisukan (M)"><i data-fa="volume-high" class="ic"></i></button>
+            <input type="range" id="mpVolume" class="mp-volume" min="0" max="100" value="100" step="1" aria-label="Volume">
+            <button type="button" id="mpSpeed" class="mp-btn mp-speed" aria-label="Kecepatan putar" title="Kecepatan putar">1×</button>
+            <span class="mp-spacer"></span>
+            <button type="button" id="mpFullscreen" class="mp-btn" aria-label="Layar penuh" title="Layar penuh (F)"><i data-fa="expand" class="ic"></i></button>
+          </div>
+        </div>
+      </div>
+      <div class="row" id="galleryFooter">
         <strong id="galleryName" style="color:#fff"></strong>
         <a id="galleryDownload" class="btn small yellow" href="#"><i data-fa="download" class="ic ic-inline"></i> Unduh</a>
         <button id="galleryClose" class="btn small">Tutup</button>

@@ -908,6 +908,7 @@ const GUIDE_TOPICS = {
     ['Foto, video, dan audio dari empat folder', 'p', 'Galeri membaca DCIM/Camera, Pictures, Screenshots, dan Music. Pilih sumber foldernya, ketuk foto untuk ukuran penuh atau video (MP4/WebM/MOV) dan audio (MP3/M4A/OGG/WAV/FLAC) untuk diputar langsung di panel, lalu tombol Unduh bila perlu. Thumbnail video adalah frame pertamanya; audio tampil sebagai ubin musik.'],
     ['Galeri kosong?', 'p', 'Galeri membaca folder bersama Android lewat ~/storage, yang baru ada sesudah termux-setup-storage dijalankan sekali di Termux dan izin penyimpanannya disetujui. Belum pernah? Jalankan termux-setup-storage, setujui dialog izin Android, lalu muat ulang galeri. Folder sumber yang memang kosong juga tampil kosong — coba folder lain (Kamera/Pictures/Screenshots).'],
     ['Kenapa foto besar lambat?', 'p', 'Pratinjau memakai berkas asli, bukan thumbnail kecil. Foto belasan MB memang butuh waktu dimuat lewat WiFi.'],
+    ['Pemutarnya punya KeiNode, bukan browser', 'p', 'Video dan audio dibuka dengan pemutar custom KeiNode: tombol putar besar, baris seek dengan bagian yang sudah ter-buffer, waktu berjalan/total, sebelumnya/berikutnya di daftar galeri, volume dan bisu, kecepatan 0,5×–2×, dan layar penuh untuk video. Ketuk video untuk putar/jeda; kontrol menyembunyi sendiri saat video berputar dan muncul lagi saat diketuk. Di keyboard: Spasi putar/jeda, panah kiri/kanan geser 5 detik, panah atas/bawah volume, M bisu, F layar penuh.'],
     ['Video/audio tidak berputar?', 'p', 'Video dan audio di-stream dari HP ini dan dapat di-seek, maksimal 1 GB untuk video dan 200 MB untuk audio dari panel (di atas itu unduh saja). Codec yang tidak didukung browser tetap tidak berputar dan thumbnail-nya tampil sebagai Thumbnail tidak tersedia — unduh lalu putar di aplikasi HP.'],
   ] },
   'git-berkas': { title: 'Git di Berkas', help: 'Pengelola Berkas', sections: [
@@ -3131,6 +3132,8 @@ let galleryLoading = false;
 let galleryOpener = null;
 let galleryOffset = 0;
 let galleryTotal = 0;
+let galleryItems = []; // item yang sudah dimuat (untuk prev/next pemutar)
+let galleryIndex = -1;
 const GALLERY_PAGE = 60;
 function galleryViewUrl(it) {
   return '/api/gallery/view?root=' + it.root + '&path=' + encodeURIComponent(it.path);
@@ -3204,13 +3207,194 @@ function hydrateVideoThumbs(scope) {
   }
   tiles.forEach((t) => galleryThumbObserver.observe(t));
 }
+
+// ---------- Pemutar media custom (v0.39.0) ----------
+// Kontrol bawaan browser dimatikan (tanpa atribut controls); semua
+// kontrol di bawah ini milik KeiNode. Streaming tetap Range dari server.
+const MP_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+let mpMedia = null; // elemen <video>/<audio> aktif
+let mpKind = null;
+let mpHideTimer = null;
+let mpSeeking = false;
+function mpFmtTime(sec) {
+  if (!isFinite(sec) || sec < 0) return '0:00';
+  sec = Math.floor(sec);
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), d = sec % 60;
+  const mm = h ? String(m).padStart(2, '0') : String(m);
+  return (h ? h + ':' : '') + mm + ':' + String(d).padStart(2, '0');
+}
+function mpShowControls() {
+  $('galleryPlayer').classList.remove('controls-hidden');
+  clearTimeout(mpHideTimer);
+  if (mpKind === 'video' && mpMedia && !mpMedia.paused && !mpMedia.ended) {
+    mpHideTimer = setTimeout(() => $('galleryPlayer').classList.add('controls-hidden'), 2600);
+  }
+}
+function mpSyncPlayBtn() {
+  const playing = mpMedia && !mpMedia.paused && !mpMedia.ended;
+  $('mpPlay').innerHTML = faIcon(playing ? 'pause' : 'play', 'ic');
+  $('mpPlay').setAttribute('aria-label', playing ? 'Jeda' : 'Putar');
+  $('mpBigPlay').classList.toggle('hidden', !!playing);
+}
+function mpSyncSeek() {
+  if (!mpMedia) return;
+  const dur = mpMedia.duration;
+  $('mpCurrent').textContent = mpFmtTime(mpMedia.currentTime);
+  $('mpDuration').textContent = mpFmtTime(dur);
+  const seek = $('mpSeek');
+  if (!mpSeeking && isFinite(dur) && dur > 0) seek.value = Math.round((mpMedia.currentTime / dur) * 1000);
+  const played = isFinite(dur) && dur > 0 ? (mpMedia.currentTime / dur) * 100 : 0;
+  let buffered = 0;
+  try {
+    if (mpMedia.buffered && mpMedia.buffered.length && isFinite(dur) && dur > 0) {
+      buffered = (mpMedia.buffered.end(mpMedia.buffered.length - 1) / dur) * 100;
+    }
+  } catch (e) { /* buffered belum siap */ }
+  seek.style.setProperty('--mp-played', played + '%');
+  seek.style.setProperty('--mp-buffered', Math.max(buffered, played) + '%');
+}
+function mpSyncVolume() {
+  if (!mpMedia) return;
+  const muted = mpMedia.muted || mpMedia.volume === 0;
+  $('mpMute').innerHTML = faIcon(muted ? 'volume-xmark' : 'volume-high', 'ic');
+  $('mpMute').setAttribute('aria-label', muted ? 'Bunyikan' : 'Bisukan');
+  const vol = $('mpVolume');
+  vol.value = Math.round((muted ? 0 : mpMedia.volume) * 100);
+  vol.style.setProperty('--mp-vol', vol.value + '%');
+}
+function mpTogglePlay() {
+  if (!mpMedia) return;
+  if (mpMedia.paused || mpMedia.ended) {
+    const pr = mpMedia.play();
+    if (pr && pr.catch) pr.catch(() => mpShowError());
+  } else mpMedia.pause();
+  mpShowControls();
+}
+function mpShowError() {
+  const err = $('mpError');
+  err.textContent = (mpKind === 'audio' ? 'Audio' : 'Video') + ' tidak dapat diputar di browser ini — codec mungkin tidak didukung, atau berkas melebihi batas putar panel. Unduh lalu putar di aplikasi HP.';
+  err.classList.remove('hidden');
+  $('mpBigPlay').classList.add('hidden');
+}
+function mpStopMedia(el) {
+  if (!el) return;
+  el.pause();
+  el.removeAttribute('src');
+  el.load();
+}
+function mpBindMedia(el) {
+  if (el.dataset.mpBound) return;
+  el.dataset.mpBound = '1';
+  el.controls = false;
+  ['play', 'pause', 'ended'].forEach((ev) => el.addEventListener(ev, () => { if (mpMedia === el) { mpSyncPlayBtn(); mpShowControls(); } }));
+  ['timeupdate', 'durationchange', 'loadedmetadata', 'progress', 'seeked'].forEach((ev) => el.addEventListener(ev, () => { if (mpMedia === el) mpSyncSeek(); }));
+  el.addEventListener('volumechange', () => { if (mpMedia === el) mpSyncVolume(); });
+  el.addEventListener('error', () => { if (mpMedia === el && el.getAttribute('src')) mpShowError(); });
+}
+function openGalleryItem(index, opener) {
+  const it = galleryItems[index];
+  if (!it) return;
+  galleryIndex = index;
+  if (opener) galleryOpener = opener;
+  const isVideo = it.kind === 'video';
+  const isAudio = it.kind === 'audio';
+  const isMedia = isVideo || isAudio;
+  $('galleryFull').classList.toggle('hidden', isMedia);
+  $('galleryPlayer').classList.toggle('hidden', !isMedia);
+  $('galleryFooter').classList.toggle('hidden', isMedia);
+  $('galleryName').textContent = it.name;
+  $('galleryDownload').href = galleryViewUrl(it) + '&dl=1';
+  if (isMedia) {
+    mpKind = it.kind;
+    mpMedia = isVideo ? $('galleryVideo') : $('galleryAudio');
+    mpStopMedia(isVideo ? $('galleryAudio') : $('galleryVideo'));
+    $('galleryFull').src = '';
+    $('galleryVideo').classList.toggle('hidden', !isVideo);
+    $('galleryAudio').classList.add('hidden');
+    $('mpArtwork').classList.toggle('hidden', !isAudio);
+    $('mpTitle').textContent = it.name;
+    $('mpDownload').href = galleryViewUrl(it) + '&dl=1';
+    $('mpError').classList.add('hidden');
+    $('mpFullscreen').classList.toggle('hidden', !isVideo);
+    $('mpPrev').disabled = index <= 0;
+    $('mpNext').disabled = index >= galleryItems.length - 1;
+    mpBindMedia(mpMedia);
+    mpMedia.controls = false;
+    mpMedia.src = galleryViewUrl(it);
+    mpMedia.playbackRate = MP_SPEEDS[Number($('mpSpeed').dataset.idx || 2)];
+    $('mpSeek').value = 0;
+    mpSyncSeek(); mpSyncVolume(); mpSyncPlayBtn();
+    $('galleryNote').textContent = isAudio
+      ? 'Audio di-stream dari HP ini (maksimal 200 MB untuk diputar; di atas itu unduh saja).'
+      : 'Video di-stream dari HP ini (maksimal 1 GB untuk diputar; di atas itu unduh saja). Codec yang tidak didukung browser tidak akan berputar.';
+    mpShowControls();
+  } else {
+    mpMedia = null; mpKind = null;
+    mpStopMedia($('galleryVideo'));
+    mpStopMedia($('galleryAudio'));
+    $('galleryFull').src = galleryViewUrl(it);
+    $('galleryFull').alt = it.name;
+    $('galleryNote').textContent = 'Foto besar dapat lambat dimuat karena pratinjau memakai berkas asli.';
+  }
+  $('galleryOverlay').classList.remove('hidden');
+  trapFocus($('galleryOverlay'), opener || galleryOpener);
+  (isMedia ? $('mpPlay') : $('galleryClose')).focus();
+}
+$('mpPlay').onclick = mpTogglePlay;
+$('mpBigPlay').onclick = mpTogglePlay;
+$('mpStage').addEventListener('click', (e) => {
+  if (e.target === $('galleryVideo') || e.target === $('mpArtwork')) mpTogglePlay();
+});
+$('mpSeek').addEventListener('input', () => {
+  mpSeeking = true;
+  if (mpMedia && isFinite(mpMedia.duration) && mpMedia.duration > 0) {
+    $('mpCurrent').textContent = mpFmtTime(($('mpSeek').value / 1000) * mpMedia.duration);
+    $('mpSeek').style.setProperty('--mp-played', ($('mpSeek').value / 10) + '%');
+  }
+  mpShowControls();
+});
+$('mpSeek').addEventListener('change', () => {
+  if (mpMedia && isFinite(mpMedia.duration) && mpMedia.duration > 0) {
+    mpMedia.currentTime = ($('mpSeek').value / 1000) * mpMedia.duration;
+  }
+  mpSeeking = false;
+  mpShowControls();
+});
+$('mpMute').onclick = () => { if (mpMedia) { mpMedia.muted = !mpMedia.muted; mpSyncVolume(); } };
+$('mpVolume').addEventListener('input', () => {
+  if (!mpMedia) return;
+  mpMedia.volume = $('mpVolume').value / 100;
+  mpMedia.muted = mpMedia.volume === 0;
+  mpSyncVolume();
+});
+$('mpSpeed').dataset.idx = '2';
+$('mpSpeed').onclick = () => {
+  const idx = (Number($('mpSpeed').dataset.idx || 2) + 1) % MP_SPEEDS.length;
+  $('mpSpeed').dataset.idx = String(idx);
+  $('mpSpeed').textContent = String(MP_SPEEDS[idx]).replace('.', ',') + '×';
+  if (mpMedia) mpMedia.playbackRate = MP_SPEEDS[idx];
+};
+$('mpPrev').onclick = () => openGalleryItem(galleryIndex - 1);
+$('mpNext').onclick = () => openGalleryItem(galleryIndex + 1);
+$('mpFullscreen').onclick = async () => {
+  const player = $('galleryPlayer');
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else if (player.requestFullscreen) await player.requestFullscreen();
+    else if ($('galleryVideo').webkitEnterFullscreen) $('galleryVideo').webkitEnterFullscreen();
+  } catch (e) { /* fullscreen ditolak browser: pemutar tetap tampil */ }
+};
+$('mpClose').onclick = () => closeGallery();
+$('galleryPlayer').addEventListener('pointermove', mpShowControls);
+$('galleryPlayer').addEventListener('pointerdown', mpShowControls);
+
 async function loadGallery(reset) {
   // Ketuk Muat Lagi dua kali tidak boleh mengambil halaman yang sama
   // dua kali (duplikat) atau melompat offset (foto terlewat).
   if (galleryLoading) return;
   galleryLoading = true;
   $('galleryMore').disabled = true;
-  if (reset) { galleryOffset = 0; $('galleryGrid').innerHTML = ''; }
+  if (reset) { galleryOffset = 0; galleryItems = []; $('galleryGrid').innerHTML = ''; }
   try {
     const qs = `?limit=${GALLERY_PAGE}&offset=${galleryOffset}` + (galleryRootSel != null ? '&root=' + galleryRootSel : '');
     const d = await api('/api/gallery' + qs);
@@ -3228,40 +3412,9 @@ async function loadGallery(reset) {
       : it.kind === 'video'
       ? `<button class="gal-item" data-gpath="${esc(it.path)}" data-groot="${it.root}" data-gname="${esc(it.name)}" data-gkind="video" aria-label="Video ${esc(it.name)}"><video preload="none" muted playsinline data-src="${galleryViewUrl(it)}"></video><span class="gal-video-state" aria-hidden="true">${faIcon('image', 'ic')}<span>Memuat thumbnail…</span></span><span class="gal-play" aria-hidden="true">${faIcon('play', 'ic')}</span><span class="gal-kind">Video · ${esc(fmtBytes(it.size || 0))}</span></button>`
       : `<button class="gal-item" data-gpath="${esc(it.path)}" data-groot="${it.root}" data-gname="${esc(it.name)}" data-gkind="image" aria-label="${esc(it.name)}"><img loading="lazy" src="${galleryViewUrl(it)}" alt="${esc(it.name)}"></button>`).join(''));
+    galleryItems = galleryItems.concat(d.items);
     hydrateVideoThumbs($('galleryGrid'));
-    $('galleryGrid').querySelectorAll('.gal-item').forEach((el) => el.onclick = () => {
-      const it = { root: Number(el.dataset.groot), path: el.dataset.gpath, name: el.dataset.gname, kind: el.dataset.gkind };
-      galleryOpener = el;
-      const isVideo = it.kind === 'video';
-      const isAudio = it.kind === 'audio';
-      $('galleryFull').classList.toggle('hidden', isVideo || isAudio);
-      $('galleryVideo').classList.toggle('hidden', !isVideo);
-      $('galleryAudio').classList.toggle('hidden', !isAudio);
-      if (isAudio) {
-        $('galleryFull').src = '';
-        $('galleryVideo').pause();
-        $('galleryAudio').src = galleryViewUrl(it);
-        $('galleryNote').textContent = 'Audio di-stream dari HP ini (maksimal 200 MB untuk diputar; di atas itu unduh saja).';
-      } else if (isVideo) {
-        $('galleryAudio').pause();
-        $('galleryFull').src = '';
-        $('galleryVideo').src = galleryViewUrl(it);
-        $('galleryNote').textContent = 'Video di-stream dari HP ini (maksimal 1 GB untuk diputar; di atas itu unduh saja). Codec yang tidak didukung browser tidak akan berputar.';
-      } else {
-        $('galleryAudio').pause();
-        $('galleryVideo').pause();
-        $('galleryVideo').removeAttribute('src');
-        $('galleryVideo').load();
-        $('galleryFull').src = galleryViewUrl(it);
-        $('galleryFull').alt = it.name;
-        $('galleryNote').textContent = 'Foto besar dapat lambat dimuat karena pratinjau memakai berkas asli.';
-      }
-      $('galleryName').textContent = it.name;
-      $('galleryDownload').href = galleryViewUrl(it) + '&dl=1';
-      $('galleryOverlay').classList.remove('hidden');
-      trapFocus($('galleryOverlay'), el);
-      $('galleryClose').focus();
-    });
+    $('galleryGrid').querySelectorAll('.gal-item').forEach((el, idx) => el.onclick = () => openGalleryItem(idx, el));
     galleryOffset += d.items.length;
     $('galleryMore').classList.toggle('hidden', galleryOffset >= galleryTotal);
   } catch (e) { $('galleryInfo').textContent = 'Gagal memuat galeri: ' + e.message; }
@@ -3276,13 +3429,28 @@ function closeGallery() {
   if (vid) { vid.pause(); vid.removeAttribute('src'); vid.load(); }
   const aud = $('galleryAudio');
   if (aud) { aud.pause(); aud.removeAttribute('src'); aud.load(); }
+  clearTimeout(mpHideTimer);
+  mpMedia = null; mpKind = null; galleryIndex = -1;
+  $('galleryPlayer').classList.add('hidden');
+  $('galleryPlayer').classList.remove('controls-hidden');
   releaseFocusTrap(false);
   if (galleryOpener && document.contains(galleryOpener)) galleryOpener.focus();
   galleryOpener = null;
 }
 $('galleryClose').onclick = closeGallery;
 $('galleryOverlay').addEventListener('click', (e) => { if (e.target === $('galleryOverlay')) closeGallery(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeGallery(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { closeGallery(); return; }
+  if ($('galleryOverlay').classList.contains('hidden') || !mpMedia) return;
+  const tag = (e.target && e.target.tagName) || '';
+  if (e.key === ' ' && tag !== 'BUTTON' && tag !== 'INPUT') { e.preventDefault(); mpTogglePlay(); }
+  else if (e.key === 'ArrowRight' && tag !== 'INPUT') { e.preventDefault(); mpMedia.currentTime = Math.min((mpMedia.duration || 0), mpMedia.currentTime + 5); mpShowControls(); }
+  else if (e.key === 'ArrowLeft' && tag !== 'INPUT') { e.preventDefault(); mpMedia.currentTime = Math.max(0, mpMedia.currentTime - 5); mpShowControls(); }
+  else if (e.key === 'ArrowUp' && tag !== 'INPUT') { e.preventDefault(); mpMedia.muted = false; mpMedia.volume = Math.min(1, mpMedia.volume + 0.1); }
+  else if (e.key === 'ArrowDown' && tag !== 'INPUT') { e.preventDefault(); mpMedia.volume = Math.max(0, mpMedia.volume - 0.1); }
+  else if (e.key === 'm' || e.key === 'M') { mpMedia.muted = !mpMedia.muted; mpSyncVolume(); }
+  else if ((e.key === 'f' || e.key === 'F') && mpKind === 'video') $('mpFullscreen').click();
+});
 $('viewListBtn').onclick = () => {
   $('viewListBtn').classList.add('active'); $('viewGalleryBtn').classList.remove('active');
   $('viewListBtn').setAttribute('aria-pressed', 'true'); $('viewGalleryBtn').setAttribute('aria-pressed', 'false');
