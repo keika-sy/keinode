@@ -2499,7 +2499,7 @@ function syncEditorLayout() {
   const linesEl = $('editorLines');
   const ta = $('editorText');
   ta.style.height = linesEl.offsetHeight + 'px';
-  const gw = parseFloat(getComputedStyle($('editorCard')).getPropertyValue('--editor-gutter-w')) || 26;
+  const gw = parseFloat(getComputedStyle($('editorCard')).getPropertyValue('--editor-gutter-w')) || 21;
   ta.style.width = editorState.wrap ? '' : Math.max(0, linesEl.scrollWidth - gw) + 'px';
 }
 function renderEditorHighlight() {
@@ -2511,7 +2511,7 @@ function renderEditorHighlight() {
   // (minimum 2 digit), bukan tetap 52px yang memakan ruang kode di HP.
   const digits = Math.max(2, String(lineHtml.length).length);
   $('editorCard').style.setProperty('--editor-gutter-w',
-    Math.ceil(digits * editorState.fontSize * 0.48 + 13) + 'px');
+    Math.ceil(digits * editorState.fontSize * 0.45 + 9) + 'px');
   $('editorLines').innerHTML = lineHtml.map((html, i) =>
     `<div class="editor-line"><span class="editor-gutter">${i + 1}</span><span class="editor-code">${html}</span></div>`).join('');
   syncEditorLayout();

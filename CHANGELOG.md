@@ -6,6 +6,12 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.41.2
+
+- **Editor layar penuh Tema Kaca tidak lagi pekat**: Fullscreen API menaruh kartu editor di top layer sehingga wallpaper body tidak terlukis di belakangnya; kini kartu layar penuh membawa wallpaper/preset yang sama sebagai latarnya, toolbar/bilah alat/bilah status jadi panel kaca mengikuti slider opasitas/blur, dan permukaan kode tembus dengan lantai alpha terminal (65%) + brightness supaya tetap terbaca.
+- **Gutter nomor baris lebih ramping lagi**: padding 0 4px, font 0,75em, lebar persis mengikuti digit (~21px pada font 13px untuk ≤99 baris, sebelumnya 26px), padding kolom kode diketatkan.
+- Smoke test: 742 pemeriksaan (741 sebelumnya + 1 guard v0.41.2).
+
 ## v0.41.1
 
 - **Gutter editor ramping**: lebar nomor baris dinamis mengikuti jumlah digit (minimum 2 digit, ~26px pada font 13px vs 52px sebelumnya), padding rapat, font gutter 0,8em. Kolom kode lebih lega di HP; berkas ribuan baris tetap muat.
