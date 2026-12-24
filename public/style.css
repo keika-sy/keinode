@@ -893,8 +893,6 @@ body.auth-screen .topbar .logo{display:none}
 .wallpaper-preset span{background:rgba(10,12,16,.72);color:#f2f5f9;font-size:var(--fs-xs);font-weight:700;padding:2px 8px;border-radius:999px}
 .wallpaper-preset.active{outline:3px solid var(--focus);outline-offset:2px}
 #themeCard input[type="range"]{width:100%;min-height:44px;accent-color:var(--focus)}
-/* Hero jam/gauge hanya hidup di Tema Kaca. */
-.glass-hero{display:none}
 [data-theme="glass"]{
   color-scheme:dark;
   --bg:#0f1115; --ink:#edf1f6; --card:rgba(24,28,36,var(--glass-card-alpha,.55));
@@ -1021,44 +1019,64 @@ body.auth-screen .topbar .logo{display:none}
   [data-theme="glass"] .fnav:hover:not(.active),[data-theme="glass"] .sheet-item:hover:not(.active),[data-theme="glass"] .drawer-item:hover:not(.active){background:rgba(255,255,255,.09)}
   [data-theme="glass"] .filerow:hover{background:rgba(255,255,255,.05)}
 }
-/* Hero Dashboard Kaca: jam besar + sapaan + gauge lingkaran. */
-[data-theme="glass"] .glass-hero{
-  display:grid;grid-template-columns:auto 1fr;align-items:center;gap:var(--sp-4);
-}
-[data-theme="glass"] .glass-gauges{justify-self:end}
-[data-theme="glass"] .glass-widgets{grid-column:1/-1}
-.glass-greeting{margin:0;font-size:var(--fs-md);color:var(--faded);font-weight:700;letter-spacing:.02em}
-.glass-time{margin:0;font-family:'Archivo',system-ui,sans-serif;font-weight:800;font-size:52px;line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
-.glass-date{margin:0}
-.glass-gauges{display:flex;gap:var(--sp-3);flex-wrap:wrap}
+/* Custom widget Dashboard (v0.44.0): grid widget menggantikan hero
+   statis di semua tema. Widget adalah .card, jadi kulit tiap tema
+   (Klasik/Kaca/Windows/macOS) berlaku apa adanya; aturan di sini
+   hanya tata letak + isi widget memakai variabel tema (--ink,
+   --faded, --focus) supaya terbaca di kedelapan tema. */
+.widget-bar{display:flex;justify-content:flex-end;gap:var(--sp-2);margin-bottom:var(--sp-3)}
+.widget-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3);margin-bottom:var(--sp-4)}
+@media (min-width:720px){.widget-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.widget{margin-bottom:0;padding:var(--sp-3);position:relative;min-width:0}
+.widget.wide{grid-column:span 2}
+.widget-label{display:flex;align-items:center;gap:6px;font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--faded);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:6px}
+.widget-big{font-family:'Archivo',system-ui,sans-serif;font-size:22px;font-weight:800;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+[data-widget="network"] .widget-big{font-size:19px;padding-top:4px}
+.widget-sub{font-size:11px;color:var(--faded);overflow:hidden;text-overflow:ellipsis}
+.widget-center{text-align:center;margin-top:4px}
+.widget-empty{grid-column:1/-1}
+.w-clock-greet{font-size:var(--fs-md);color:var(--faded);font-weight:700;letter-spacing:.02em}
+.w-clock-time{font-family:'Archivo',system-ui,sans-serif;font-weight:800;font-size:52px;line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+@media (max-width:480px){.w-clock-time{font-size:42px}}
+.widget .glass-gauge{margin:0 auto}
 .glass-gauge{position:relative;width:80px;height:80px;flex:0 0 auto}
 .glass-gauge svg{width:100%;height:100%;transform:rotate(-90deg)}
-.gauge-track{fill:none;stroke:rgba(255,255,255,.14);stroke-width:8}
-.gauge-fill{fill:none;stroke:#7cc4ff;stroke-width:8;stroke-linecap:round;transition:stroke-dashoffset .6s var(--ease-out),stroke var(--dur-base) ease}
+.gauge-track{fill:none;stroke:var(--dashed);stroke-width:8}
+.gauge-fill{fill:none;stroke:var(--focus);stroke-width:8;stroke-linecap:round;transition:stroke-dashoffset .6s var(--ease-out),stroke var(--dur-base) ease}
 .gauge-fill.warn{stroke:var(--amber)}
 .gauge-fill.hot{stroke:var(--red)}
 .gauge-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
 .gauge-center strong{font-family:'Archivo',system-ui,sans-serif;font-size:19px;line-height:1.1;font-variant-numeric:tabular-nums}
 .gauge-center span{font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--faded)}
 @media (max-width:480px){
-  .glass-time{font-size:42px}
   .glass-gauge{width:min(19vw,72px);height:min(19vw,72px)}
-  .glass-gauges{gap:var(--sp-2);justify-content:space-between;width:100%}
   .gauge-center strong{font-size:15px}
   .gauge-center span{font-size:8px;letter-spacing:.06em}
 }
-
-/* Widget kecil hero Kaca (v0.36.3): Jaringan/Uptime/Suhu/Beban. */
-.glass-widgets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-3)}
-.glass-widget{display:flex;flex-direction:column;gap:2px;min-width:0;padding:10px 12px;border:1px solid rgba(255,255,255,.14);border-radius:14px;background:rgba(255,255,255,calc(.02 + var(--glass-card-alpha,.55) * .08))}
-.glass-widget-label{font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--faded);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.glass-widget strong{font-family:'Archivo',system-ui,sans-serif;font-size:16px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-.glass-widget-sub{font-size:11px;color:var(--faded);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:640px){
-  [data-theme="glass"] .glass-hero{grid-template-columns:1fr}
-  [data-theme="glass"] .glass-gauges{justify-self:stretch}
-  .glass-widgets{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
+.widget-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px dashed var(--dashed);font-size:13px;min-width:0}
+.widget-row:last-child{border-bottom:0}
+.widget-row-name{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.widget-row .widget-sub{margin-left:auto;white-space:nowrap}
+.widget-dot{width:9px;height:9px;border-radius:50%;background:var(--green);flex:0 0 auto}
+.widget-dot.off{background:var(--dashed)}
+.widget-note{font-size:14px;line-height:1.45;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.widget-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2)}
+@media (min-width:720px){.widget-shortcuts{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.widget-shortcut{flex-direction:column;gap:4px;min-height:56px;padding:8px 4px}
+.widget-chips{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.widget-chip{min-height:44px}
+.widget-chip.added{opacity:.5}
+.widget-add-actions{margin-top:var(--sp-3)}
+/* Mode edit: goyang ringan + outline putus-putus (mock yang disetujui
+   pemilik); kontrol 44px di atas isi, isi tidak menerima ketukan
+   supaya seret tidak mengklik pintasan. */
+.widget-grid.editing .widget{outline:2px dashed var(--focus);outline-offset:2px;animation:widgetWiggle .28s ease-in-out infinite alternate;touch-action:none;cursor:grab}
+.widget-grid.editing .widget:nth-child(even){animation-delay:.14s}
+@keyframes widgetWiggle{from{transform:rotate(-.4deg)}to{transform:rotate(.4deg)}}
+.widget-grid.editing .widget-body{pointer-events:none}
+.widget-controls{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.widget-controls .btn{width:44px;height:44px;min-height:44px;padding:0}
+.widget.dragging{animation:none;opacity:.92;z-index:5;cursor:grabbing;pointer-events:none}
 
 /* --- v0.38.0: perbaikan audit tamu langsung (temuan 2,3,5,6,7,8) --- */
 /* Dock melayang tidak menutupi konten terbawah: ruang bawah dicadangkan
@@ -1414,10 +1432,9 @@ body{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
   content:'';position:absolute;top:20px;left:16px;width:12px;height:12px;border-radius:50%;
   background:#ff5f57;box-shadow:20px 0 #febc2e,40px 0 #28c840;pointer-events:none;
 }
-[data-theme="macos"] .card:not(:has(>h3:first-child,>h1:first-child,>summary:first-child)):not(.glass-hero)::before{content:none}
+[data-theme="macos"] .card:not(:has(>h3:first-child,>h1:first-child,>summary:first-child))::before{content:none}
 [data-theme="macos"] .card>h3:first-child,[data-theme="macos"] .card>h1:first-child{padding-left:64px;min-height:20px}
 [data-theme="macos"] .card>summary:first-child{padding-left:80px}
-[data-theme="macos"] .glass-hero{padding-top:44px}
 [data-theme="win11"] .view-head-icon,[data-theme="win7"] .view-head-icon,[data-theme="macos"] .view-head-icon{
   background:rgba(0,103,192,.14);color:var(--accent);border:1px solid rgba(0,0,0,.08);border-radius:12px;box-shadow:none;
 }
@@ -1757,60 +1774,27 @@ body{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
 [data-theme="win95"] .theme-choice.active{background:#000080;color:#fff}
 [data-theme="win11"] .wallpaper-preset,[data-theme="win7"] .wallpaper-preset,[data-theme="macos"] .wallpaper-preset{border:1px solid rgba(0,0,0,.14);border-radius:12px;box-shadow:none}
 
-/* Hero jam/gauge ikut tema berlatar. */
-[data-theme="win11"] .glass-hero,[data-theme="win7"] .glass-hero,[data-theme="macos"] .glass-hero{
-  display:grid;grid-template-columns:auto 1fr;align-items:center;gap:var(--sp-4);
-}
-[data-theme="win11"] .glass-gauges,[data-theme="win7"] .glass-gauges,[data-theme="macos"] .glass-gauges{justify-self:end}
-[data-theme="win11"] .glass-widgets,[data-theme="win7"] .glass-widgets,[data-theme="macos"] .glass-widgets{grid-column:1/-1}
+/* Gauge widget ikut tema berlatar. */
 [data-theme="win11"] .gauge-track,[data-theme="win7"] .gauge-track,[data-theme="macos"] .gauge-track{stroke:rgba(0,0,0,.12)}
 [data-theme="win11"] .gauge-fill,[data-theme="win7"] .gauge-fill,[data-theme="macos"] .gauge-fill{stroke:var(--accent)}
-[data-theme="win11"] .glass-widget,[data-theme="win7"] .glass-widget,[data-theme="macos"] .glass-widget{
-  border:1px solid rgba(0,0,0,.08);background:rgba(255,255,255,.45);
-}
-/* macOS hero: widget/track lebih pekat di wallpaper jenuh; ambang
-   gauge warn/hot dipulihkan (tertimbun rule accent bersama). */
-[data-theme="macos"] .glass-widget{border-color:rgba(0,0,0,.12);background:rgba(255,255,255,.55)}
 [data-theme="macos"] .gauge-track{stroke:rgba(0,0,0,.18)}
 [data-theme="macos"] .gauge-fill.warn{stroke:var(--amber)}
 [data-theme="macos"] .gauge-fill.hot{stroke:var(--red)}
-/* Aero hero: ubin widget kaca susu glossy seperti ubin gauge di
-   audit-shots (putih .45 bersama jadi abu di wallpaper gelap dan teks
-   redupnya jatuh <4,5:1); ambang gauge warn/hot dipulihkan dengan
-   warna cukup gelap untuk terbaca di kartu pucat. */
-[data-theme="win7"] .glass-widget{
-  background:linear-gradient(180deg,rgba(255,255,255,.65),rgba(255,255,255,.18) 48%,rgba(150,205,238,.28)),rgba(232,246,252,.62);
-  border:1px solid rgba(255,255,255,.7);border-radius:12px;
-  box-shadow:0 0 0 1px rgba(35,95,135,.18),inset 0 1px 0 rgba(255,255,255,.85);
-}
 [data-theme="win7"] .gauge-track{stroke:rgba(16,34,46,.18)}
 [data-theme="win7"] .gauge-fill.warn{stroke:#c46a00}
 [data-theme="win7"] .gauge-fill.hot{stroke:#c0392b}
-/* Win11 saja: hero mock = jam Segoe tipis + tile gauge putih; tanpa ini
-   jam/angka gauge/widget tetap Archivo 800 neobrutalism dan gauge
-   telanjang tanpa tile. Warna ring per metrik mengikuti mock
-   (CPU biru/RAM ungu/Disk hijau/Baterai oranye, >=3,1:1 di kartu);
-   warn/hot ditulis sesudahnya dengan spesifisitas sama supaya ambang
-   tetap menang atas warna metrik. */
-[data-theme="win11"] .glass-time{font-family:'Segoe UI',system-ui,sans-serif;font-weight:300;letter-spacing:-.02em}
-[data-theme="win11"] .glass-greeting{font-weight:600;color:rgba(27,27,27,.75)}
-[data-theme="win11"] .glass-date{font-size:14px;color:var(--faded)}
-[data-theme="win11"] .gauge-center strong,[data-theme="win11"] .glass-widget strong{font-family:'Segoe UI',system-ui,sans-serif;font-weight:600}
-[data-theme="win11"] .glass-gauge{
-  padding:6px;background:rgba(255,255,255,.55);border:1px solid rgba(0,0,0,.06);
-  border-radius:16px;box-shadow:0 2px 8px rgba(0,40,80,.08);
-}
-[data-theme="win11"] .glass-gauges .glass-gauge:nth-child(1) .gauge-fill{stroke:#0f7bd7}
-[data-theme="win11"] .glass-gauges .glass-gauge:nth-child(2) .gauge-fill{stroke:#9333c4}
-[data-theme="win11"] .glass-gauges .glass-gauge:nth-child(3) .gauge-fill{stroke:#178a43}
-[data-theme="win11"] .glass-gauges .glass-gauge:nth-child(4) .gauge-fill{stroke:#c96a00}
-[data-theme="win11"] .glass-gauges .glass-gauge .gauge-fill.warn{stroke:var(--amber)}
-[data-theme="win11"] .glass-gauges .glass-gauge .gauge-fill.hot{stroke:var(--red)}
-[data-theme="win11"] .glass-widget{background:rgba(255,255,255,.55)}
-@media (max-width:640px){
-  [data-theme="win11"] .glass-hero,[data-theme="win7"] .glass-hero,[data-theme="macos"] .glass-hero{grid-template-columns:1fr}
-  [data-theme="win11"] .glass-gauges,[data-theme="win7"] .glass-gauges,[data-theme="macos"] .glass-gauges{justify-self:stretch}
-}
+/* Win11: jam Segoe tipis + warna ring per metrik mengikuti mock
+   (CPU biru/RAM ungu/Disk hijau/Baterai oranye); warn/hot sesudahnya
+   supaya ambang tetap menang atas warna metrik. */
+[data-theme="win11"] .w-clock-time{font-family:'Segoe UI',system-ui,sans-serif;font-weight:300;letter-spacing:-.02em}
+[data-theme="win11"] .w-clock-greet{font-weight:600;color:rgba(27,27,27,.75)}
+[data-theme="win11"] .gauge-center strong,[data-theme="win11"] .widget-big{font-family:'Segoe UI',system-ui,sans-serif;font-weight:600}
+[data-theme="win11"] [data-widget="cpu"] .gauge-fill{stroke:#0f7bd7}
+[data-theme="win11"] [data-widget="ram"] .gauge-fill{stroke:#9333c4}
+[data-theme="win11"] [data-widget="disk"] .gauge-fill{stroke:#178a43}
+[data-theme="win11"] [data-widget="battery"] .gauge-fill{stroke:#c96a00}
+[data-theme="win11"] .widget .gauge-fill.warn{stroke:var(--amber)}
+[data-theme="win11"] .widget .gauge-fill.hot{stroke:var(--red)}
 
 /* Terminal/editor/player/dialog per tema. */
 [data-theme="win11"] .term-screen,[data-theme="win7"] .term-screen,[data-theme="macos"] .term-screen{
@@ -1996,8 +1980,8 @@ body{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
 [data-theme="winxp"] .view-desc{color:rgba(10,30,60,.92)}
 [data-theme="win95"] .view-desc{color:#fff;text-shadow:1px 1px 0 rgba(0,0,0,.45)}
 [data-theme="win95"] .view-title{color:#fff;text-shadow:1px 1px 0 rgba(0,0,0,.45)}
-/* Gauge hero 360px: 4 sejajar, bukan 3+1 */
-@media (max-width:400px){.glass-gauges{flex-wrap:nowrap;gap:6px}.glass-gauge{width:min(17.5vw,72px)}}
+/* Gauge widget 360px tetap muat di kartu kecil */
+@media (max-width:400px){.glass-gauge{width:min(17.5vw,72px)}}
 /* Danger Klasik kontras AA */
 :root{--danger:#c81e1e}
 /* Judul view fokus programatik tanpa kotak outline */

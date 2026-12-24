@@ -6,6 +6,11 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.44.0
+
+- **Custom widget Dashboard**: grid widget menggantikan hero statis di semua tema, susunan bawaan sama seperti sebelumnya (jam/sapaan lebar penuh, gauge CPU/RAM/Penyimpanan/Baterai, Jaringan/Uptime/Suhu/Beban). Mode edit **Atur Widget**: goyang + outline putus-putus, seret urutan sentuh/mouse (tombol naik/turun untuk keyboard), sembunyikan, ukuran kecil/lebar penuh, panel **Tambah Widget**, **Reset Bawaan**. Widget tambahan: Proses Berjalan, Server Online, Catatan Cepat, Pintasan Aksi, Speedtest Terakhir, Jadwal. Layout tersimpan per perangkat (localStorage), data dari API existing tanpa polling baru; widget pemilik/server tergerbang izin.
+- Smoke test: 797 pemeriksaan (791 sebelumnya + 6 guard v0.44.0).
+
 ## v0.43.1
 
 - **Audit tampilan swarm (5 lane)**: segmented Nama/Isi Berkas tidak menyusut/terpotong; teks aktif segmented/log Windows 95, peringatan editor, dan ikon audio terbaca (putih di tema biru pekat); kepala halaman Win11/Aero/macOS diberi scrim, deskripsi XP/95 diperkuat; gauge hero empat sejajar di 360px; danger Klasik kontras AA; outline fokus judul view dihilangkan; seek/volume pemutar transparan di tema baru; pilihan tema Aero non-aktif tidak biru penuh; segmented macOS rata wadah; Unggah Wallpaper akses keyboard.

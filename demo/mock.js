@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.43.1';
+  var VERSION = '0.44.0';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -135,7 +135,9 @@
   };
   var cfSelection = { accountId: null, tunnelId: null };
   var changelog = [
-    { version: '0.43.1', title: 'Lima tema baru: Windows + macOS', notes: ['Tema Windows 11 Fluent, Windows 7 Aero, Windows XP Luna, Windows 95 retro, dan macOS di samping Klasik Terang/Gelap/Kaca. Windows 11/Windows 7/macOS berbagi wallpaper dan slider kaca; XP/95 berlatar tetap. Pemilih tema jadi grid kartu contoh warna.'] },
+    { version: '0.44.0', title: 'Custom widget Dashboard', notes: ['Grid widget Dashboard bisa diatur: Atur Widget untuk seret urutan, sembunyikan, ubah ukuran, tambah widget (Proses Berjalan, Server Online, Catatan Cepat, Pintasan Aksi, Speedtest Terakhir, Jadwal), dan Reset Bawaan. Susunan tersimpan per perangkat.'] },
+    { version: '0.43.1', title: 'Audit tampilan swarm: perbaikan visual', notes: ['Segmented Nama/Isi tidak terpotong, teks tema baru terbaca, scrim kepala halaman, gauge 360px, seek pemutar transparan.'] },
+    { version: '0.43.0', title: 'Lima tema baru: Windows + macOS', notes: ['Tema Windows 11 Fluent, Windows 7 Aero, Windows XP Luna, Windows 95 retro, dan macOS di samping Klasik Terang/Gelap/Kaca. Windows 11/Windows 7/macOS berbagi wallpaper dan slider kaca; XP/95 berlatar tetap. Pemilih tema jadi grid kartu contoh warna.'] },
     { version: '0.42.0', title: 'Perbaikan swarm: keamanan, frontend, performa, demo', notes: ['Backend: bucket lockout yang sama untuk ganti password/TOTP + plafon percobaan per klien + semaphore scrypt, klasifikasi SQL diperketat, folder berisi berkas titik tertutup untuk pengguna terbatas, port cadangan diblokir dari Pinggy, header identitas proxy dibuang, backup parsial ditolak, status non-pemilik tanpa SSID/interface. Frontend: cari editor tidak mencuri fokus, Markdown aman dari karakter kontrol + rekursi dibatasi, aksi terikat root awal, pemutar jujur soal AbortError, toast/busy/routing hash. Performa: cache getprop/wifi/baterai, riwayat+health+settings hemat tulis/baca, app.js/style.css gzip+ETag, wallpaper stream, poller berhenti saat tab tersembunyi, xterm defer, antrean thumbnail video, slider Kaca rAF. Demo: tabel SQLite, backup server, tunnel Cloudflare, foto data-URI, video/audio jujur, rute tak dikenal 404.'] },
     { version: '0.41.3', title: 'Update langsung kerasa + editor geser samping', notes: ['Aset berversi supaya update langsung tampil tanpa hapus cache; editor baris panjang digeser ke samping, Bungkus baris tetap bisa dinyalakan.'] },
     { version: '0.41.2', title: 'Editor layar penuh Kaca + gutter ramping', notes: ['Editor layar penuh Tema Kaca membawa wallpaper sendiri, panel kaca, permukaan tembus; nomor baris lebih ramping.'] },
