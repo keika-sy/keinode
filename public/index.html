@@ -17,17 +17,32 @@
     // Migrasi v0.36.0: nilai lama 'light'/'dark' tetap sah (Klasik
     // Terang/Gelap); 'glass' = Tema Kaca. Belum pernah memilih ->
     // ikuti tema sistem seperti sebelumnya.
-    document.documentElement.dataset.theme = savedTheme === 'dark' || savedTheme === 'light' || savedTheme === 'glass'
+    document.documentElement.dataset.theme = ['dark','light','glass','win11','win7','winxp','win95','macos'].indexOf(savedTheme) >= 0
       ? savedTheme
       : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-    var wp = JSON.parse(localStorage.getItem('keinode-glass') || '{}');
-    if (document.documentElement.dataset.theme === 'glass' && wp && wp.preset) {
+    var wp = {};
+    try { wp = JSON.parse(localStorage.getItem('keinode-glass') || '{}') || {}; } catch (e2) { wp = {}; }
+    // Preset latar ikut diterapkan sebelum paint: CSS hanya membaca
+    // --glass-preset (dataset saja tidak cukup), tanpa ini preset
+    // non-bawaan berkedip dari gradasi Pegunungan fallback CSS.
+    // Peta ini cermin GLASS_PRESETS di app.js — ubah keduanya bersama.
+    var presetCss = {
+      'pegunungan': 'linear-gradient(168deg,#2b6ea6 0%,#1b4a73 42%,#0b2438 78%,#071623 100%)',
+      'tengah-malam': 'linear-gradient(155deg,#101736 0%,#1a2450 48%,#0a0f26 100%)',
+      'aurora': 'radial-gradient(72% 46% at 12% 8%,rgba(45,212,191,.42),transparent 68%),radial-gradient(64% 42% at 88% 30%,rgba(167,139,250,.36),transparent 70%),linear-gradient(180deg,#06121f,#0a1a2c)',
+      'senja': 'linear-gradient(172deg,#241038 0%,#571f52 46%,#93361c 88%,#5c2413 100%)',
+      'hutan': 'linear-gradient(164deg,#07231b 0%,#0e3d2c 52%,#123f24 100%)',
+      'grafit': 'linear-gradient(180deg,#23262e 0%,#101216 100%)'
+    };
+    if (['glass','win11','win7','macos'].indexOf(document.documentElement.dataset.theme) >= 0 && presetCss[wp.preset]) {
       document.documentElement.dataset.glassPreset = wp.preset;
+      document.documentElement.style.setProperty('--glass-preset', presetCss[wp.preset]);
     }
     // Terapkan kegelapan + opasitas tersimpan sebelum paint pertama
     // supaya slider yang sudah diatur tidak berkedip ke nilai bawaan.
     if (wp && typeof wp === 'object') {
       var dimV = Math.min(85, Math.max(0, Number(wp.dim) || 0));
+      if (wp.dim == null || wp.dim === '' || !isFinite(Number(wp.dim))) dimV = 45;
       var opV = Math.min(95, Math.max(5, Number(wp.cardOpacity) || 55));
       document.documentElement.style.setProperty('--glass-dim', String(dimV / 100));
       document.documentElement.style.setProperty('--glass-card-alpha', String(opV / 100));
@@ -40,9 +55,9 @@
       document.documentElement.style.setProperty('--glass-card-blur', blurV + 'px');
       document.documentElement.style.setProperty('--glass-card-saturate', blurV > 0 ? '1.5' : '1');
     }
-  } catch (e) { document.documentElement.dataset.theme = 'light'; }
-  if (document.documentElement.dataset.theme === 'dark') document.getElementById('themeColor').content = '#17140f';
-  if (document.documentElement.dataset.theme === 'glass') document.getElementById('themeColor').content = '#0f1115';
+  } catch (e) { if (!document.documentElement.dataset.theme) document.documentElement.dataset.theme = 'light'; }
+  var themeColors = { light:'#FFC900', dark:'#17140f', glass:'#0f1115', win11:'#eef4fb', win7:'#7fb6c9', winxp:'#245edb', win95:'#008080', macos:'#f5f5f7' };
+  if (themeColors[document.documentElement.dataset.theme]) document.getElementById('themeColor').content = themeColors[document.documentElement.dataset.theme];
 </script>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="vendor/xterm.min.css">
@@ -55,10 +70,12 @@
   </div>
   <div class="top-actions">
     <button id="helpBtn" class="btn small iconbtn hidden" title="Bantuan" aria-label="Bantuan"><i data-fa="circle-question" class="ic"></i></button>
-    <button id="themeToggle" class="btn small iconbtn" title="Ganti tema: Klasik Terang, Klasik Gelap, Kaca" aria-label="Ganti tema">
+    <button id="themeToggle" class="btn small iconbtn" title="Ganti tema" aria-label="Ganti tema">
       <i data-fa="sun" class="ic ic-sun"></i>
       <i data-fa="moon" class="ic ic-moon"></i>
       <i data-fa="image" class="ic ic-glass"></i>
+      <i data-fa="table-cells-large" class="ic ic-win"></i>
+      <i data-fa="list-ul" class="ic ic-mac"></i>
     </button>
   </div>
 </header>
@@ -875,14 +892,19 @@
     </div>
     <div class="card" id="themeCard">
       <h3><i data-fa="image" class="ic ic-inline"></i> Tema <button type="button" class="btn small guide-btn" data-guide="tema" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
-      <p class="muted">Pilihan tema tersimpan di perangkat ini. Tema Kaca memakai latar gradasi atau wallpaper sendiri dengan kartu kaca transparan.</p>
+      <p class="muted">Pilihan tema tersimpan di perangkat ini. Kaca, Windows 11, Windows 7, dan macOS memakai latar gradasi atau wallpaper sendiri; XP dan 95 berlatar tetap khas eranya.</p>
       <div class="theme-choices" role="group" aria-label="Pilihan tema">
-        <button type="button" class="btn theme-choice" data-theme-choice="light">Klasik Terang</button>
-        <button type="button" class="btn theme-choice" data-theme-choice="dark">Klasik Gelap</button>
-        <button type="button" class="btn theme-choice" data-theme-choice="glass">Kaca</button>
+        <button type="button" class="btn theme-choice" data-theme-choice="light"><span class="theme-swatch" aria-hidden="true"></span><span>Klasik Terang</span></button>
+        <button type="button" class="btn theme-choice" data-theme-choice="dark"><span class="theme-swatch" aria-hidden="true"></span><span>Klasik Gelap</span></button>
+        <button type="button" class="btn theme-choice" data-theme-choice="glass"><span class="theme-swatch" aria-hidden="true"></span><span>Kaca</span></button>
+        <button type="button" class="btn theme-choice" data-theme-choice="win11"><span class="theme-swatch" aria-hidden="true"></span><span>Windows 11 Fluent</span></button>
+        <button type="button" class="btn theme-choice" data-theme-choice="win7"><span class="theme-swatch" aria-hidden="true"></span><span>Windows 7 Aero</span></button>
+        <button type="button" class="btn theme-choice" data-theme-choice="winxp"><span class="theme-swatch" aria-hidden="true"></span><span>Windows XP Luna</span></button>
+        <button type="button" class="btn theme-choice" data-theme-choice="win95"><span class="theme-swatch" aria-hidden="true"></span><span>Windows 95 retro</span></button>
+        <button type="button" class="btn theme-choice" data-theme-choice="macos"><span class="theme-swatch" aria-hidden="true"></span><span>macOS</span></button>
       </div>
       <div id="glassSettings">
-        <h4>Latar Tema Kaca</h4>
+        <h4>Latar &amp; kaca</h4>
         <div class="wallpaper-presets" id="wallpaperPresets" role="group" aria-label="Preset latar"></div>
         <div class="row">
           <label class="btn small upload-label" for="wallpaperFile"><i data-fa="image" class="ic ic-inline"></i> Unggah Wallpaper</label>
@@ -890,7 +912,7 @@
           <button type="button" id="wallpaperDelete" class="btn small danger hidden">Hapus Wallpaper</button>
           <span id="wallpaperState" class="muted">Memuat…</span>
         </div>
-        <p class="muted">Gambar diperkecil di perangkat ini (sisi terpanjang maksimal 1600px) lalu disimpan di HP server, maksimal 5 MB, format JPEG/PNG/WebP. Wallpaper hanya tampil pada Tema Kaca.</p>
+        <p class="muted">Gambar diperkecil di perangkat ini (sisi terpanjang maksimal 1600px) lalu disimpan di HP server, maksimal 5 MB, format JPEG/PNG/WebP. Wallpaper tampil pada tema Kaca, Windows 11, Windows 7, dan macOS.</p>
         <label>Kegelapan latar <span id="glassDimVal" class="muted"></span>
           <input id="glassDim" type="range" min="0" max="85" step="1">
         </label>
@@ -1365,7 +1387,7 @@
       <summary><i data-fa="gear" class="ic ic-inline"></i> Pengaturan &amp; Akun</summary>
       <div class="help-body">
         <p>Ganti password, atur Mode LAN dan backup, hapus riwayat atau catatan, dan keluar dari semua sesi. Mengganti password memutuskan sesi lain.</p>
-        <p><strong>Tema:</strong> ada tiga pilihan — <em>Klasik Terang</em>, <em>Klasik Gelap</em>, dan <em>Kaca</em> (gelap transparan dengan latar gradasi atau wallpaper sendiri). Ganti lewat kartu Tema di Pengaturan atau tombol tema di kanan atas (berputar Terang → Gelap → Kaca); pilihan tersimpan di perangkat yang membuka panel. Pada Tema Kaca, Dashboard menampilkan jam, sapaan, gauge CPU/RAM/Penyimpanan/Baterai, dan widget Jaringan/Uptime/Suhu baterai/Beban CPU (data yang tidak tersedia tampil —, bukan angka karangan). Wallpaper unggahan (JPEG/PNG/WebP, maksimal 5 MB sesudah diperkecil di perangkat ini ke sisi terpanjang 1600px) disimpan di HP server dan hanya dapat diakses sesudah masuk sebagai pemilik; preset gradasi, kegelapan latar, opasitas kartu, kekuatan blur kartu (0px = wallpaper tajam menembus kartu), dan blur wallpaper diatur dari kartu yang sama dan hanya berlaku pada Tema Kaca. Halaman masuk menampilkan logo, nama perangkat, jam, sapaan, dan status server ringkas (berjalan, uptime, baterai) di semua tema; wallpaper sendiri hanya ikut tampil di halaman masuk bila pemilik menyalakan <em>Tampilkan wallpaper di halaman masuk</em> di kartu Tema (bawaan mati, karena siapa pun yang membuka panel bisa melihatnya). Nama pengguna terakhir diingat di perangkat ini (password tidak pernah disimpan), ada tombol mata untuk melihat password yang diketik, dan peringatan bila Caps Lock menyala.</p>
+        <p><strong>Tema:</strong> ada delapan pilihan — <em>Klasik Terang</em>, <em>Klasik Gelap</em>, <em>Kaca</em> (gelap transparan), <em>Windows 11 Fluent</em> (akrilik terang), <em>Windows 7 Aero</em> (kaca glossy), <em>Windows XP Luna</em> (biru-hijau cerah), <em>Windows 95 retro</em> (abu-abu bevel), dan <em>macOS</em> (kaca putih + dock). Ganti lewat kartu Tema di Pengaturan atau tombol tema di kanan atas (berputar melewati kedelapannya); pilihan tersimpan di perangkat yang membuka panel. Pada tema Kaca, Windows 11, Windows 7, dan macOS, Dashboard menampilkan jam, sapaan, gauge CPU/RAM/Penyimpanan/Baterai, dan widget Jaringan/Uptime/Suhu baterai/Beban CPU (data yang tidak tersedia tampil —, bukan angka karangan). Wallpaper unggahan (JPEG/PNG/WebP, maksimal 5 MB sesudah diperkecil di perangkat ini ke sisi terpanjang 1600px) disimpan di HP server dan hanya dapat diakses sesudah masuk sebagai pemilik; preset gradasi, kegelapan latar, opasitas kartu, kekuatan blur kartu (0px = wallpaper tajam menembus kartu), dan blur wallpaper diatur dari kartu yang sama dan berlaku pada tema Kaca, Windows 11, Windows 7, dan macOS (XP dan 95 berlatar tetap); terminal dan editor ikut tembus pandang di keempat tema itu. Halaman masuk menampilkan logo, nama perangkat, jam, sapaan, dan status server ringkas (berjalan, uptime, baterai) di semua tema; wallpaper sendiri hanya ikut tampil di halaman masuk bila pemilik menyalakan <em>Tampilkan wallpaper di halaman masuk</em> di kartu Tema (bawaan mati, karena siapa pun yang membuka panel bisa melihatnya). Nama pengguna terakhir diingat di perangkat ini (password tidak pernah disimpan), ada tombol mata untuk melihat password yang diketik, dan peringatan bila Caps Lock menyala.</p>
         <p><strong>Sesi Aktif</strong> mendaftar perangkat yang sedang masuk (waktu masuk, aktivitas terakhir, alamat IP, browser). <strong>Cabut</strong> memutuskan sesi itu saat itu juga; sesi ini sendiri tidak dapat dicabut dari daftar. Sesi hanya hidup di memori server, jadi menjalankan ulang KeiNode memutuskan semuanya, dan sesi kedaluwarsa sesudah 7 hari.</p>
         <p><strong>Verifikasi dua langkah (TOTP)</strong> bersifat opsional: siapkan dari Pengaturan dengan password saat ini, masukkan secret yang tampil sekali ke aplikasi autentikator, lalu konfirmasi dengan kode 6 digit. Sesudah aktif, masuk memerlukan password + kode; kode salah ikut dihitung ke penguncian percobaan masuk, dan kode yang sudah dipakai tidak dapat dipakai lagi. Menonaktifkan juga wajib password + kode. Tidak ada kode cadangan: bila autentikator hilang, pemulihannya sama seperti lupa password — hapus <code>config/auth.json</code> dari Termux lalu buat akun baru (lihat Pemecahan Masalah). Backup Lengkap ikut memuat secret 2FA, jadi simpan backup di tempat pribadi.</p>
         <p><strong>Cek kesehatan</strong> mengatur seberapa sering server dan situs yang berjalan diperiksa (bisa dimatikan; cek manual tetap ada). <strong>Notifikasi Termux</strong> mengirim kejadian penting sebagai notifikasi Android bila Termux:API lengkap (aplikasi Termux:API dari sumber yang sama dengan Termux + <code>pkg install termux-api</code> + izin notifikasi Android untuk Termux:API); bila tidak terdeteksi, pengaturannya jujur menuliskannya dan tidak ada yang dikirim.</p>

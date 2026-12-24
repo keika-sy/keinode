@@ -6,6 +6,12 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.43.0
+
+- **Lima tema baru**: Windows 11 Fluent (akrilik terang), Windows 7 Aero (kaca glossy), Windows XP Luna (biru-hijau cerah), Windows 95 retro (abu-abu bevel), dan macOS (kaca putih + titik lampu + dock) di samping Klasik Terang/Gelap/Kaca — total delapan tema, CSS orisinal tanpa aset/logo Microsoft/Apple.
+- Windows 11/Windows 7/macOS berbagi wallpaper/preset + slider kaca yang sama dengan Tema Kaca (termasuk hero jam/gauge dan terminal/editor tembus); XP/95 berlatar tetap. Pemilih tema grid kartu contoh warna, tombol header berputar kedelapan tema, tersimpan per perangkat, tanpa kedipan awal.
+- Smoke test: 790 pemeriksaan (780 sebelumnya + 10 guard v0.43.0: lima tema + pemilih/versi + QA kelengkapan/a11y).
+
 ## v0.42.0
 
 Perbaikan swarm tiga tahap (keamanan backend, frontend/editor, performa/demo/docs):

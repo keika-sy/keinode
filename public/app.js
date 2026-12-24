@@ -394,8 +394,11 @@ $('authPass').addEventListener('blur', () => $('authCaps').classList.add('hidden
 // ada di kartu Tema Pengaturan. Pengaturan Kaca (preset, kegelapan,
 // opasitas kartu, blur) tersimpan di 'keinode-glass' perangkat ini;
 // wallpaper unggahan tinggal di server (data/wallpaper.*).
-const THEME_ORDER = ['light', 'dark', 'glass'];
-const THEME_LABEL = { light: 'Klasik Terang', dark: 'Klasik Gelap', glass: 'Kaca' };
+const THEME_ORDER = ['light', 'dark', 'glass', 'win11', 'win7', 'winxp', 'win95', 'macos'];
+const THEME_LABEL = { light: 'Klasik Terang', dark: 'Klasik Gelap', glass: 'Kaca', win11: 'Windows 11 Fluent', win7: 'Windows 7 Aero', winxp: 'Windows XP Luna', win95: 'Windows 95 retro', macos: 'macOS' };
+const THEME_COLORS = { light: '#FFC900', dark: '#17140f', glass: '#0f1115', win11: '#eef4fb', win7: '#7fb6c9', winxp: '#245edb', win95: '#008080', macos: '#f5f5f7' };
+// Tema yang memakai latar gradasi/wallpaper + slider kaca yang sama.
+const WALLPAPER_THEMES = ['glass', 'win11', 'win7', 'macos'];
 const GLASS_PRESETS = [
   { id: 'pegunungan', name: 'Pegunungan', css: 'linear-gradient(168deg,#2b6ea6 0%,#1b4a73 42%,#0b2438 78%,#071623 100%)' },
   { id: 'tengah-malam', name: 'Tengah Malam', css: 'linear-gradient(155deg,#101736 0%,#1a2450 48%,#0a0f26 100%)' },
@@ -445,12 +448,29 @@ function terminalTheme() {
     brightBlack: '#868e96', brightRed: '#ff8787', brightGreen: '#8ce99a', brightYellow: '#ffe066',
     brightBlue: '#91caff', brightMagenta: '#eebefa', brightCyan: '#99e9f2', brightWhite: '#ffffff',
   };
-  if (currentTheme() === 'glass') {
+  if (WALLPAPER_THEMES.includes(currentTheme())) {
+    const accent = currentTheme() === 'glass' ? '#7cc4ff' : '#4da3ff';
     return {
       ...palette,
       background: `rgba(10,13,18,${glassTermAlpha()})`,
-      foreground: '#ffffff', cursor: '#7cc4ff', cursorAccent: '#0a141f',
-      selectionBackground: 'rgba(124,196,255,.38)', selectionForeground: '#ffffff',
+      foreground: '#ffffff', cursor: accent, cursorAccent: '#0a141f',
+      selectionBackground: 'rgba(77,163,255,.38)', selectionForeground: '#ffffff',
+    };
+  }
+  // XP/95: seleksi biru/navy era-nya (pink Klasik janggal di kulit itu);
+  // latar xterm Win95 hitam pekat menyatu kontainernya yang #000.
+  if (currentTheme() === 'winxp') {
+    return {
+      ...palette,
+      background: '#16130e', foreground: '#f5f2e4', cursor: '#ffffff', cursorAccent: '#16130e',
+      selectionBackground: '#245edb', selectionForeground: '#ffffff',
+    };
+  }
+  if (currentTheme() === 'win95') {
+    return {
+      ...palette,
+      background: '#000000', foreground: '#c0c0c0', cursor: '#c0c0c0', cursorAccent: '#000000',
+      selectionBackground: '#000080', selectionForeground: '#ffffff',
     };
   }
   return {
@@ -516,14 +536,19 @@ function syncThemeUi() {
   if (state) state.textContent = wallpaperInfo.has
     ? (glassCfg.useWallpaper ? 'Wallpaper sendiri aktif' : 'Wallpaper tersimpan — ketuk Unggah untuk mengganti, atau pilih preset untuk kembali ke gradasi')
     : 'Belum ada wallpaper sendiri';
+  const glassBox = $('glassSettings');
+  if (glassBox) glassBox.classList.toggle('hidden', !WALLPAPER_THEMES.includes(t));
   const toggle = $('themeToggle');
-  if (toggle) toggle.title = 'Tema sekarang: ' + THEME_LABEL[t] + ' — ketuk untuk ganti';
+  if (toggle) {
+    toggle.title = 'Tema sekarang: ' + THEME_LABEL[t] + ' — ketuk untuk ganti';
+    toggle.setAttribute('aria-label', toggle.title);
+  }
 }
 function setTheme(next) {
   if (!THEME_ORDER.includes(next)) next = 'light';
   document.documentElement.dataset.theme = next;
   const tc = document.getElementById('themeColor');
-  if (tc) tc.content = next === 'glass' ? '#0f1115' : next === 'dark' ? '#17140f' : '#FFC900';
+  if (tc) tc.content = THEME_COLORS[next] || '#FFC900';
   try { localStorage.setItem('keinode-theme', next); } catch { /* mode privat dsb */ }
   applyGlassVars();
   syncThemeUi();
@@ -547,7 +572,7 @@ function renderGlassPresets() {
       glassCfg.preset = b.dataset.glassPreset;
       glassCfg.useWallpaper = false;
       saveGlassCfg(); applyGlassVars(); syncThemeUi();
-      if (currentTheme() !== 'glass') setTheme('glass');
+      if (!WALLPAPER_THEMES.includes(currentTheme())) setTheme('glass');
     };
   });
 }
@@ -598,7 +623,7 @@ if ($('wallpaperFile')) $('wallpaperFile').onchange = async (e) => {
     wallpaperInfo = data;
     glassCfg.useWallpaper = true;
     saveGlassCfg(); applyGlassVars(); syncThemeUi();
-    if (currentTheme() !== 'glass') setTheme('glass');
+    if (!WALLPAPER_THEMES.includes(currentTheme())) setTheme('glass');
     if (msg) msg.textContent = 'Wallpaper terpasang.';
     toast('Wallpaper terpasang', 'success');
   } catch (err) {
@@ -897,23 +922,24 @@ $('helpSearch').addEventListener('input', () => {
 // dapat melompat ke bagiannya lewat tombol "Buka di Bantuan".
 const GUIDE_TOPICS = {
   'tema': { title: 'Tema', help: 'Pengaturan', sections: [
-    ['Tiga tema, satu panel', 'p', 'Klasik Terang dan Klasik Gelap adalah tampilan neobrutalism KeiNode (krem/gelap hangat, garis tinta, bayangan keras). Kaca adalah tema gelap transparan: kartu kaca buram di atas latar gradasi atau wallpaper sendiri, dengan jam, sapaan, gauge CPU/RAM/Penyimpanan/Baterai, dan widget Jaringan/Uptime/Suhu baterai/Beban CPU di Dashboard. Layar Terminal ikut tembus pandang di Tema Kaca — kepekatannya mengikuti slider Opasitas kartu (berlantai 65% supaya teks tetap terbaca); di tema Klasik terminal tetap pekat. Isi dan fitur panel sama persis di ketiganya.'],
+    ['Delapan tema, satu panel', 'p', 'Klasik Terang dan Klasik Gelap adalah tampilan neobrutalism KeiNode (krem/gelap hangat, garis tinta, bayangan keras). Kaca adalah tema gelap transparan. Lima tema baru (v0.43.0): Windows 11 Fluent (akrilik terang tembus, sudut membulat, aksen biru), Windows 7 Aero (kaca glossy teal-biru), Windows XP Luna (biru-hijau cerah, bilah judul biru), Windows 95 retro (abu-abu bevel kotak di atas teal), dan macOS (kaca putih radius besar, titik lampu merah-kuning-hijau, dock). Isi dan fitur panel sama persis di kedelapannya — yang berubah hanya kulitnya.'],
     ['Mengganti tema', 'ol', [
-      'Buka Pengaturan, kartu Tema di paling atas, lalu ketuk Klasik Terang, Klasik Gelap, atau Kaca.',
-      'Jalan pintasnya tombol tema di kanan atas panel: tiap ketukan berputar Terang ke Gelap ke Kaca.',
+      'Buka Pengaturan, kartu Tema di paling atas, lalu ketuk kartu tema yang diinginkan (ada contoh warnanya).',
+      'Jalan pintasnya tombol tema di kanan atas panel: tiap ketukan berputar melewati kedelapan tema.',
       'Pilihan tersimpan di perangkat yang membuka panel, jadi HP dan laptop bisa memakai tema berbeda.',
     ]],
-    ['Wallpaper dan preset latar', 'p', 'Tema Kaca punya enam preset gradasi (Pegunungan, Tengah Malam, Aurora, Senja, Hutan, Grafit) dan bisa memakai gambar sendiri: ketuk Unggah Wallpaper, pilih JPEG/PNG/WebP, gambar diperkecil di perangkat ini ke sisi terpanjang maksimal 1600px lalu disimpan di HP server (maksimal 5 MB). Wallpaper hanya tampil pada Tema Kaca dan hanya dapat diakses sesudah masuk sebagai pemilik — kecuali kamu menyalakan Tampilkan wallpaper di halaman masuk di kartu Tema (bawaan mati). Hapus Wallpaper mengembalikannya ke preset.'],
+    ['Wallpaper dan preset latar', 'p', 'Tema Kaca, Windows 11, Windows 7, dan macOS berbagi latar yang sama: enam preset gradasi (Pegunungan, Tengah Malam, Aurora, Senja, Hutan, Grafit) atau gambar sendiri — ketuk Unggah Wallpaper, pilih JPEG/PNG/WebP, gambar diperkecil di perangkat ini ke sisi terpanjang maksimal 1600px lalu disimpan di HP server (maksimal 5 MB). Wallpaper hanya dapat diakses sesudah masuk sebagai pemilik, kecuali kamu menyalakan Tampilkan wallpaper di halaman masuk di kartu Tema (bawaan mati). XP dan 95 berlatar tetap khas eranya dan tidak memakai wallpaper. Hapus Wallpaper mengembalikannya ke preset.'],
+    ['Jam, gauge, dan terminal tembus', 'p', 'Dashboard tema Kaca, Windows 11, Windows 7, dan macOS menampilkan jam, sapaan, gauge CPU/RAM/Penyimpanan/Baterai, dan widget Jaringan/Uptime/Suhu baterai/Beban CPU. Layar Terminal dan editor ikut tembus pandang di keempat tema itu — kepekatannya mengikuti slider Opasitas kartu (berlantai 65% supaya teks tetap terbaca); di tema Klasik, XP, dan 95 terminal tetap pekat.'],
     ['Halaman masuk ikut berdandan', 'ul', [
       'Di semua tema, halaman masuk menampilkan logo besar, nama perangkat, jam dan sapaan menurut waktu perangkat ini, serta status ringkas server (berjalan, uptime, baterai) — tanpa IP, nama WiFi, atau data akun.',
-      'Tampilkan wallpaper di halaman masuk membuat wallpaper sendiri (Tema Kaca) terlihat sebelum login. Nyalakan hanya bila kamu tidak keberatan siapa pun yang membuka panel melihat gambarnya.',
+      'Tampilkan wallpaper di halaman masuk membuat wallpaper sendiri terlihat sebelum login pada tema yang memakai wallpaper. Nyalakan hanya bila kamu tidak keberatan siapa pun yang membuka panel melihat gambarnya.',
       'Nama pengguna terakhir diingat di perangkat ini; password tidak pernah disimpan. Tombol mata di samping kolom password memperlihatkan yang sedang diketik, dan peringatan muncul bila Caps Lock menyala.',
     ]],
     ['Teks susah dibaca di atas wallpaper?', 'ul', [
       'Naikkan Kegelapan latar supaya gambar lebih redup di belakang kartu.',
       'Opasitas kartu mengatur transparansi kartu, dock, dan dialog sekaligus: 5% paling tembus pandang, 95% paling pekat. Naikkan bila teks susah dibaca.',
       'Kekuatan blur kartu mengatur buramnya kaca kartu: 0px membuat wallpaper terlihat tajam menembus kartu (paling terasa saat Opasitas kartu kecil), 30px paling buram. Blur wallpaper melembutkan gambar latarnya sendiri.',
-      'Ketiganya hanya berlaku pada Tema Kaca dan tersimpan di perangkat ini.',
+      'Ketiganya berlaku pada tema Kaca, Windows 11, Windows 7, dan macOS, dan tersimpan di perangkat ini.',
     ]],
   ] },
   'riwayat': { title: 'Riwayat', help: 'Dashboard', sections: [
