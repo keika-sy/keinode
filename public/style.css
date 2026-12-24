@@ -1978,3 +1978,42 @@ body{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
   background-image:linear-gradient(rgba(240,246,252,calc(var(--glass-dim,.45) * .5)),rgba(240,246,252,calc(var(--glass-dim,.45) * .5))),var(--glass-wallpaper-url);
 }
 [data-theme="glass"] .mp-top,[data-theme="glass"] .mp-controls{background:rgba(24,28,36,max(.55,var(--glass-card-alpha,.55)))}
+/* v0.43.1 audit tampilan swarm: perbaikan visual murah terkonfirmasi */
+/* Segmented Nama/Isi jangan menyusut: label terpotong + target <44px di semua tema */
+.files-search .segmented{flex:0 0 132px}
+.files-search input[type="search"],.files-search input{min-width:0}
+/* Win95/tema biru pekat: teks aktif segmented/log/editor-notice/ikon audio putih */
+[data-theme="win95"] #viewListBtn.active,[data-theme="win95"] #viewGalleryBtn.active,
+[data-theme="win95"] .logsrc.active{color:#fff}
+[data-theme="win11"] .editor-notice,[data-theme="win7"] .editor-notice,
+[data-theme="winxp"] .editor-notice,[data-theme="win95"] .editor-notice,
+[data-theme="macos"] .editor-notice{color:#fff;border-color:transparent}
+[data-theme="win11"] .gal-audio-icon,[data-theme="win95"] .gal-audio-icon,
+[data-theme="macos"] .gal-audio-icon{color:#fff}
+/* Teks luar kartu di wallpaper/latar era: scrim halus + faded lebih pekat */
+[data-theme="win11"] .view-head,[data-theme="win7"] .view-head,[data-theme="macos"] .view-head{
+  background:rgba(240,246,252,.55);border-radius:14px;padding:10px 12px;backdrop-filter:blur(8px)}
+[data-theme="winxp"] .view-desc{color:rgba(10,30,60,.92)}
+[data-theme="win95"] .view-desc{color:#fff;text-shadow:1px 1px 0 rgba(0,0,0,.45)}
+[data-theme="win95"] .view-title{color:#fff;text-shadow:1px 1px 0 rgba(0,0,0,.45)}
+/* Gauge hero 360px: 4 sejajar, bukan 3+1 */
+@media (max-width:400px){.glass-gauges{flex-wrap:nowrap;gap:6px}.glass-gauge{width:min(17.5vw,72px)}}
+/* Danger Klasik kontras AA */
+:root{--danger:#c81e1e}
+/* Judul view fokus programatik tanpa kotak outline */
+.view-title:focus{outline:none}
+/* Seek/volume player transparan di tema baru */
+[data-theme="win11"] .mp-seek,[data-theme="win11"] .mp-volume,
+[data-theme="win7"] .mp-seek,[data-theme="win7"] .mp-volume,
+[data-theme="winxp"] .mp-seek,[data-theme="winxp"] .mp-volume,
+[data-theme="win95"] .mp-seek,[data-theme="win95"] .mp-volume,
+[data-theme="macos"] .mp-seek,[data-theme="macos"] .mp-volume{background:transparent;border:0;box-shadow:none;padding:0}
+/* Win7 pilihan tema non-aktif jangan biru penuh */
+[data-theme="win7"] .theme-choice:not(.active){background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(220,238,248,.75));color:#10222e}
+/* macOS segmented: tombol rata wadah, bukan pil-dalam-pil */
+[data-theme="macos"] .segmented .btn{border:0;box-shadow:none;border-radius:8px}
+/* LI bantuan kata panjang tidak overflow */
+.card li{overflow-wrap:anywhere}
+/* Dock label tidak kepotong pill aktif */
+.fnav .flabel{max-width:100%;overflow:visible}
+.fnav.active .flabel{transform:none}

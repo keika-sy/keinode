@@ -6,6 +6,11 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.43.1
+
+- **Audit tampilan swarm (5 lane)**: segmented Nama/Isi Berkas tidak menyusut/terpotong; teks aktif segmented/log Windows 95, peringatan editor, dan ikon audio terbaca (putih di tema biru pekat); kepala halaman Win11/Aero/macOS diberi scrim, deskripsi XP/95 diperkuat; gauge hero empat sejajar di 360px; danger Klasik kontras AA; outline fokus judul view dihilangkan; seek/volume pemutar transparan di tema baru; pilihan tema Aero non-aktif tidak biru penuh; segmented macOS rata wadah; Unggah Wallpaper akses keyboard.
+- Smoke test: 791 pemeriksaan (790 sebelumnya + 1 guard v0.43.1).
+
 ## v0.43.0
 
 - **Lima tema baru**: Windows 11 Fluent (akrilik terang), Windows 7 Aero (kaca glossy), Windows XP Luna (biru-hijau cerah), Windows 95 retro (abu-abu bevel), dan macOS (kaca putih + titik lampu + dock) di samping Klasik Terang/Gelap/Kaca — total delapan tema, CSS orisinal tanpa aset/logo Microsoft/Apple.

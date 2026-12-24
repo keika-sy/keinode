@@ -607,6 +607,7 @@ function resizeWallpaper(file) {
     img.src = url;
   });
 }
+document.querySelectorAll('label.upload-label[tabindex]').forEach((l)=>{l.addEventListener('keydown',(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();l.click();}});});
 if ($('wallpaperFile')) $('wallpaperFile').onchange = async (e) => {
   const file = e.target.files && e.target.files[0];
   e.target.value = '';
