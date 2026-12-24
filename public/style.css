@@ -1065,12 +1065,13 @@ body.auth-screen .topbar .logo{display:none}
 .widget-shortcut{flex-direction:column;gap:4px;min-height:56px;padding:8px 4px}
 .widget-chips{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .widget-chip{min-height:44px}
-.widget-chip.added{opacity:.5}
+.widget-chip.added{opacity:1}
 .widget-add-actions{margin-top:var(--sp-3)}
 /* Mode edit: goyang ringan + outline putus-putus (mock yang disetujui
    pemilik); kontrol 44px di atas isi, isi tidak menerima ketukan
    supaya seret tidak mengklik pintasan. */
-.widget-grid.editing .widget{outline:2px dashed var(--focus);outline-offset:2px;animation:widgetWiggle .28s ease-in-out infinite alternate;touch-action:none;cursor:grab}
+.widget-grid.editing .widget{outline:2px dashed var(--focus);outline-offset:2px;animation:widgetWiggle .28s ease-in-out infinite alternate;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.widget-drag-handle{touch-action:none;cursor:grab;font-size:18px}
 .widget-grid.editing .widget:nth-child(even){animation-delay:.14s}
 @keyframes widgetWiggle{from{transform:rotate(-.4deg)}to{transform:rotate(.4deg)}}
 .widget-grid.editing .widget-body{pointer-events:none}
@@ -1737,7 +1738,7 @@ body{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
    terbaca (sebelumnya error = teks putih di atas kartu terang). */
 [data-theme="win11"] .toast.success,[data-theme="win7"] .toast.success,[data-theme="macos"] .toast.success{background:#1f7a3d;color:#fff;border-color:rgba(0,0,0,.15)}
 [data-theme="win11"] .toast.error,[data-theme="win7"] .toast.error,[data-theme="macos"] .toast.error{background:var(--danger);color:#fff;border-color:rgba(0,0,0,.15)}
-[data-theme="winxp"] .toast.success{background:linear-gradient(180deg,#8fd06a,#3c873c);color:#fff;border-color:#2e6b2e}
+[data-theme="winxp"] .toast.success{background:linear-gradient(180deg,#2e7d32,#1b5e20);color:#fff;border-color:#2e6b2e}
 [data-theme="winxp"] .toast.error{background:linear-gradient(180deg,#e88a7d,#c0392b);color:#fff;border-color:#8e2a20}
 [data-theme="win95"] .toast.success{background:#006400;color:#fff}
 [data-theme="win95"] .toast.error{background:#800000;color:#fff}

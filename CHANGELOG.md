@@ -6,6 +6,11 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.44.1
+
+- **Atur Widget pindah ke Pengaturan**: tombol **Atur Widget Dashboard** di kartu Tema Pengaturan, lompat ke Dashboard mode edit; tombol di Dashboard dihapus, **Selesai** ada di panel Tambah Widget. Bug mode edit macet tidak bisa scroll diperbaiki: widget `touch-action:pan-y`, seret hanya dari pegangan ⠿ atau tahan 350ms, gerakan sebelum tahan = gulir halaman biasa.
+- Smoke test: 798 pemeriksaan (797 sebelumnya + 1 guard v0.44.1).
+
 ## v0.44.0
 
 - **Custom widget Dashboard**: grid widget menggantikan hero statis di semua tema, susunan bawaan sama seperti sebelumnya (jam/sapaan lebar penuh, gauge CPU/RAM/Penyimpanan/Baterai, Jaringan/Uptime/Suhu/Beban). Mode edit **Atur Widget**: goyang + outline putus-putus, seret urutan sentuh/mouse (tombol naik/turun untuk keyboard), sembunyikan, ukuran kecil/lebar penuh, panel **Tambah Widget**, **Reset Bawaan**. Widget tambahan: Proses Berjalan, Server Online, Catatan Cepat, Pintasan Aksi, Speedtest Terakhir, Jadwal. Layout tersimpan per perangkat (localStorage), data dari API existing tanpa polling baru; widget pemilik/server tergerbang izin.

@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.44.0';
+  var VERSION = '0.44.1';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -135,6 +135,7 @@
   };
   var cfSelection = { accountId: null, tunnelId: null };
   var changelog = [
+    { version: '0.44.1', title: 'Atur Widget di Pengaturan + scroll mode edit', notes: ['Atur Widget Dashboard dari Pengaturan; mode edit tetap bisa digulir, seret dari pegangan atau tahan.'] },
     { version: '0.44.0', title: 'Custom widget Dashboard', notes: ['Grid widget Dashboard bisa diatur: Atur Widget untuk seret urutan, sembunyikan, ubah ukuran, tambah widget (Proses Berjalan, Server Online, Catatan Cepat, Pintasan Aksi, Speedtest Terakhir, Jadwal), dan Reset Bawaan. Susunan tersimpan per perangkat.'] },
     { version: '0.43.1', title: 'Audit tampilan swarm: perbaikan visual', notes: ['Segmented Nama/Isi tidak terpotong, teks tema baru terbaca, scrim kepala halaman, gauge 360px, seek pemutar transparan.'] },
     { version: '0.43.0', title: 'Lima tema baru: Windows + macOS', notes: ['Tema Windows 11 Fluent, Windows 7 Aero, Windows XP Luna, Windows 95 retro, dan macOS di samping Klasik Terang/Gelap/Kaca. Windows 11/Windows 7/macOS berbagi wallpaper dan slider kaca; XP/95 berlatar tetap. Pemilih tema jadi grid kartu contoh warna.'] },

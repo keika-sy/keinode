@@ -294,6 +294,7 @@ async function checkAuth() {
     clearInterval(statusTimer); clearInterval(historyTimer);
     currentUsername = ''; currentRole = null; currentPermissions = null;
     setWidgetEdit(false);
+    for (const k of Object.keys(widgetData)) widgetData[k] = null;
     $('appView').classList.add('hidden');
     $('helpBtn').classList.add('hidden'); $('menuBtn').classList.add('hidden');
     $('authView').classList.remove('hidden');
@@ -857,7 +858,7 @@ function loadWidgetLayout() {
     const seen = new Set();
     const layout = [];
     for (const item of raw) {
-      if (!item || !WIDGET_BY_ID[item.id] || seen.has(item.id)) continue;
+      if (!item || typeof item.id !== 'string' || !Object.prototype.hasOwnProperty.call(WIDGET_BY_ID, item.id) || seen.has(item.id) || layout.length >= WIDGETS.length) continue;
       seen.add(item.id);
       layout.push({ id: item.id, size: item.size === 'wide' ? 'wide' : 'small' });
     }
@@ -879,6 +880,7 @@ function renderWidgets() {
   grid.innerHTML = visible.map((item) => {
     const w = WIDGET_BY_ID[item.id];
     const controls = widgetEdit ? `<div class="widget-controls">
+      <button type="button" tabindex="-1" aria-hidden="true" class="btn small widget-drag-handle" data-widget-drag="${w.id}" title="Seret untuk mengatur urutan">⠿</button>
       <button type="button" class="btn small danger" data-widget-act="hide" data-widget-id="${w.id}" aria-label="Sembunyikan widget ${esc(w.label)}" title="Sembunyikan">${faIcon('xmark', 'ic ic-inline')}</button>
       <button type="button" class="btn small" data-widget-act="size" data-widget-id="${w.id}" aria-label="Ubah ukuran widget ${esc(w.label)}" title="Ukuran kecil / lebar penuh">${faIcon(item.size === 'wide' ? 'compress' : 'expand', 'ic ic-inline')}</button>
       <button type="button" class="btn small" data-widget-act="up" data-widget-id="${w.id}" aria-label="Pindahkan widget ${esc(w.label)} ke atas" title="Naik">${faIcon('arrow-up', 'ic ic-inline')}</button>
@@ -888,7 +890,7 @@ function renderWidgets() {
       + controls
       + `<div class="widget-label">${faIcon(w.icon, 'ic ic-inline')} ${esc(w.label)}</div>`
       + `<div class="widget-body" data-widget-body="${w.id}">${w.render()}</div></section>`;
-  }).join('') || '<p class="muted widget-empty">Semua widget disembunyikan. Ketuk Atur Widget lalu tambah dari panel di bawah.</p>';
+  }).join('') || '<p class="muted widget-empty">Semua widget disembunyikan. Atur dari Pengaturan → Atur Widget Dashboard.</p>';
   const chips = $('widgetAddChips');
   if (chips) {
     const added = new Set(widgetLayout.map((x) => x.id));
@@ -902,7 +904,9 @@ function renderWidgets() {
 function updateWidgetBodies() {
   document.querySelectorAll('[data-widget-body]').forEach((body) => {
     const w = WIDGET_BY_ID[body.dataset.widgetBody];
-    if (w) body.innerHTML = w.render();
+    if (!w) return;
+    const html = w.render();
+    if (body._widgetHtml !== html) { body._widgetHtml = html; body.innerHTML = html; }
   });
 }
 function applyRenderedOrder(ids) {
@@ -932,7 +936,7 @@ function setWidgetEdit(on) {
   widgetEdit = !!on;
   const btn = $('widgetEditBtn');
   if (btn) {
-    btn.innerHTML = faIcon(widgetEdit ? 'check' : 'pen', 'ic ic-inline') + (widgetEdit ? ' Selesai' : ' Atur Widget');
+    btn.innerHTML = faIcon('pen', 'ic ic-inline') + ' Atur Widget Dashboard';
     btn.setAttribute('aria-pressed', widgetEdit ? 'true' : 'false');
     btn.classList.toggle('yellow', widgetEdit);
   }
@@ -940,7 +944,8 @@ function setWidgetEdit(on) {
   if (panel) panel.classList.toggle('hidden', !widgetEdit);
   renderWidgets();
 }
-if ($('widgetEditBtn')) $('widgetEditBtn').onclick = () => setWidgetEdit(!widgetEdit);
+if ($('widgetEditBtn')) $('widgetEditBtn').onclick = () => { showView('dashboard'); setWidgetEdit(true); window.scrollTo(0, 0); };
+if ($('widgetDoneBtn')) $('widgetDoneBtn').onclick = () => { setWidgetEdit(false); const g=$('widgetGrid'); if(g){g.setAttribute('tabindex','-1');g.focus();} };
 if ($('widgetResetBtn')) $('widgetResetBtn').onclick = () => {
   widgetLayout = WIDGET_DEFAULT.map((x) => ({ ...x }));
   saveWidgetLayout();
@@ -955,6 +960,7 @@ if ($('widgetAddPanel')) $('widgetAddPanel').addEventListener('click', (e) => {
   widgetLayout.push({ id: w.id, size: w.size });
   saveWidgetLayout();
   renderWidgets();
+  const done=$('widgetDoneBtn'); if(done) done.focus();
 });
 if ($('widgetGrid')) {
   $('widgetGrid').addEventListener('click', (e) => {
@@ -966,6 +972,7 @@ if ($('widgetGrid')) {
     if (btn.dataset.widgetAct === 'hide') {
       widgetLayout = widgetLayout.filter((x) => x.id !== id);
       saveWidgetLayout(); renderWidgets();
+      const first=document.querySelector('#widgetGrid [data-widget-act="hide"]')||$('widgetDoneBtn'); if(first) first.focus();
     } else if (btn.dataset.widgetAct === 'size') {
       const item = widgetLayout.find((x) => x.id === id);
       if (item) item.size = item.size === 'wide' ? 'small' : 'wide';
@@ -982,17 +989,29 @@ if ($('widgetGrid')) {
   // keyboard/pembaca layar.
   let drag = null;
   $('widgetGrid').addEventListener('pointerdown', (e) => {
-    if (!widgetEdit || e.button > 0) return;
-    if (e.target.closest('button, a, input, select, textarea')) return;
+    if (!widgetEdit || e.button > 0 || drag) return;
+    const handle = e.target.closest('[data-widget-drag]');
+    if (!handle && e.target.closest('button, a, input, select, textarea')) return;
     const el = e.target.closest('.widget');
     if (!el) return;
-    drag = { el, id: el.dataset.widget, startX: e.clientX, startY: e.clientY, active: false, pointerId: e.pointerId };
-    el.setPointerCapture(e.pointerId);
+    drag = { el, id: el.dataset.widget, startX: e.clientX, startY: e.clientY, active: false, pointerId: e.pointerId, armed: !!handle, timer: null, order: [...document.querySelectorAll('#widgetGrid .widget')].map((n) => n.dataset.widget) };
+    if (handle) { try { el.setPointerCapture(e.pointerId); } catch (err) {} }
+    else {
+      // Tahan 350ms untuk mulai seret; gerakan sebelum itu = gulir
+      // halaman biasa (mode edit tidak lagi mengunci scroll).
+      drag.timer = setTimeout(() => {
+        if (drag && drag.el === el) { drag.armed = true; drag.active = true; el.classList.add('dragging'); if (navigator.vibrate) navigator.vibrate(10); }
+      }, 350);
+    }
   });
   $('widgetGrid').addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.pointerId) return;
     const dx = e.clientX - drag.startX;
     const dy = e.clientY - drag.startY;
+    if (!drag.armed) {
+      if (Math.hypot(dx, dy) > 10) { clearTimeout(drag.timer); drag = null; }
+      return;
+    }
     if (!drag.active && Math.hypot(dx, dy) < 8) return;
     if (!drag.active) { drag.active = true; drag.el.classList.add('dragging'); }
     e.preventDefault();
@@ -1011,13 +1030,16 @@ if ($('widgetGrid')) {
       drag.startY = e.clientY;
     }
   });
-  const endDrag = (e) => {
+  const endDrag = (e, cancelled) => {
     if (!drag || e.pointerId !== drag.pointerId) return;
+    clearTimeout(drag.timer);
     const wasActive = drag.active;
+    const dragOrderSnapshot = drag.order;
     drag.el.classList.remove('dragging');
     drag.el.style.transform = '';
     drag = null;
     if (!wasActive) return;
+    if (cancelled) { applyRenderedOrder(dragOrderSnapshot); saveWidgetLayout(); renderWidgets(); return; }
     const ids = [...document.querySelectorAll('#widgetGrid .widget')].map((el) => el.dataset.widget);
     applyRenderedOrder(ids);
     saveWidgetLayout();
@@ -1026,7 +1048,7 @@ if ($('widgetGrid')) {
   // Dilepas di mana pun (termasuk di atas dock/luar grid) tetap
   // mengakhiri seret dan menyimpan urutan.
   window.addEventListener('pointerup', endDrag);
-  window.addEventListener('pointercancel', endDrag);
+  window.addEventListener('pointercancel', (e) => endDrag(e, true));
 }
 renderWidgets();
 
@@ -1268,7 +1290,7 @@ const GUIDE_TOPICS = {
   'widget': { title: 'Widget Dashboard', help: 'Dashboard', sections: [
     ['Dashboard yang susunannya punyamu', 'p', 'Bagian atas Dashboard adalah grid widget: jam dan sapaan, gauge CPU/RAM/Penyimpanan/Baterai, Jaringan, Uptime, Suhu baterai, dan Beban CPU tampil sebagai bawaan. Widget lain yang bisa ditambah: Proses Berjalan, Server Online, Catatan Cepat, Pintasan Aksi, Speedtest Terakhir, dan Jadwal. Datanya dari muatan yang sama dengan kartu fitur lain, jadi widget tidak menambah polling atau kuota.'],
     ['Mengatur susunannya', 'ol', [
-      'Ketuk Atur Widget di atas grid. Widget bergoyang dengan garis putus-putus dan panel Tambah Widget muncul di bawah grid.',
+      'Buka Pengaturan lalu ketuk Atur Widget Dashboard. Kamu dibawa ke Dashboard mode edit: widget bergoyang dengan garis putus-putus dan panel Tambah Widget muncul di bawah grid. Halaman tetap bisa digulir; seret dari pegangan ⠿ atau tahan widget sebentar untuk mengatur urutan, ketuk Selesai di panel untuk keluar.',
       'Seret widget dengan jari atau mouse untuk mengubah urutan; tombol panah naik/turun di tiap widget melakukan hal yang sama untuk keyboard.',
       'Tombol × menyembunyikan widget, tombol ukuran mengubah kecil menjadi lebar penuh atau sebaliknya.',
       'Ketuk chip di panel Tambah Widget untuk menampilkan widget yang belum ada, lalu ketuk Selesai.',

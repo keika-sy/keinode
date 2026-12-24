@@ -133,15 +133,15 @@
          ukuran kecil/lebar, seret urutan, panel Tambah Widget. Layout
          tersimpan per perangkat (localStorage), bukan di server. -->
     <div class="widget-bar">
-      <button type="button" id="widgetEditBtn" class="btn small" aria-pressed="false"><i data-fa="pen" class="ic ic-inline"></i> Atur Widget</button>
       <button type="button" class="btn small guide-btn" data-guide="widget" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button>
     </div>
     <div id="widgetGrid" class="widget-grid" aria-label="Widget Dashboard"></div>
     <div id="widgetAddPanel" class="card widget-add hidden">
       <h3><i data-fa="plus" class="ic ic-inline"></i> Tambah Widget</h3>
-      <p class="muted">Ketuk untuk menambah. Seret widget untuk mengatur urutan, tombol × menyembunyikan, tombol ukuran mengubah kecil / lebar penuh. Susunan tersimpan di perangkat ini.</p>
+      <p class="muted">Ketuk untuk menambah. Halaman tetap bisa digulir; seret dari pegangan ⠿ atau tahan widget untuk mengatur urutan, tombol × menyembunyikan, tombol ukuran mengubah kecil / lebar penuh. Susunan tersimpan di perangkat ini.</p>
       <div id="widgetAddChips" class="widget-chips"></div>
       <div class="row widget-add-actions">
+        <button type="button" id="widgetDoneBtn" class="btn small yellow"><i data-fa="check" class="ic ic-inline"></i> Selesai</button>
         <button type="button" id="widgetResetBtn" class="btn small"><i data-fa="rotate-right" class="ic ic-inline"></i> Reset Bawaan</button>
       </div>
     </div>
@@ -879,6 +879,7 @@
         <button type="button" class="btn theme-choice" data-theme-choice="win95"><span class="theme-swatch" aria-hidden="true"></span><span>Windows 95 retro</span></button>
         <button type="button" class="btn theme-choice" data-theme-choice="macos"><span class="theme-swatch" aria-hidden="true"></span><span>macOS</span></button>
       </div>
+      <div class="row"><button type="button" id="widgetEditBtn" class="btn small" aria-pressed="false"><i data-fa="pen" class="ic ic-inline"></i> Atur Widget Dashboard</button><span class="muted">Susunan widget Dashboard diatur dari sini.</span></div>
       <div id="glassSettings">
         <h4>Latar &amp; kaca</h4>
         <div class="wallpaper-presets" id="wallpaperPresets" role="group" aria-label="Preset latar"></div>
@@ -1221,7 +1222,7 @@
     <details class="card help-card" data-help data-help-owner="partial">
       <summary><i data-fa="gauge-high" class="ic ic-inline"></i> Dashboard</summary>
       <div class="help-body">
-        <p><strong>Widget Dashboard:</strong> bagian atas Dashboard adalah grid widget yang bisa diatur — bawaan jam dan sapaan, gauge CPU/RAM/Penyimpanan/Baterai, dan widget Jaringan/Uptime/Suhu baterai/Beban CPU; bisa ditambah Proses Berjalan, Server Online, Catatan Cepat, Pintasan Aksi, Speedtest Terakhir, dan Jadwal. Ketuk <em>Atur Widget</em> untuk menyeret urutan (atau tombol panah naik/turun), menyembunyikan, mengubah ukuran kecil/lebar penuh, dan menambah dari panel Tambah Widget; <em>Reset Bawaan</em> mengembalikan susunan awal. Susunan tersimpan di perangkat yang membuka panel, bukan di server. Catatan Cepat, Speedtest Terakhir, dan Jadwal khusus pemilik; Proses Berjalan dan Server Online butuh izin lihat Panel Server.</p>
+        <p><strong>Widget Dashboard:</strong> bagian atas Dashboard adalah grid widget yang bisa diatur — bawaan jam dan sapaan, gauge CPU/RAM/Penyimpanan/Baterai, dan widget Jaringan/Uptime/Suhu baterai/Beban CPU; bisa ditambah Proses Berjalan, Server Online, Catatan Cepat, Pintasan Aksi, Speedtest Terakhir, dan Jadwal. Ketuk <em>Atur Widget Dashboard</em> di Pengaturan untuk menyeret urutan (atau tombol panah naik/turun), menyembunyikan, mengubah ukuran kecil/lebar penuh, dan menambah dari panel Tambah Widget; <em>Reset Bawaan</em> mengembalikan susunan awal. Susunan tersimpan di perangkat yang membuka panel, bukan di server. Catatan Cepat, Speedtest Terakhir, dan Jadwal khusus pemilik; Proses Berjalan dan Server Online butuh izin lihat Panel Server.</p>
         <p>Grafik riwayat memakai sampel 30 detik dan disimpan hingga 24 jam. Titik yang tidak terbaca dikosongkan pada grafik.</p>
         <p><strong>Aksi Cepat</strong> berisi jalan pintas untuk menjalankan ulang KeiNode, Wake Lock, dan Mode LAN. Wake Lock butuh Termux:API lengkap: aplikasi Termux:API dari sumber yang sama dengan Termux (F-Droid dengan F-Droid) plus <code>pkg install termux-api</code> di dalam Termux. Statusnya berdasarkan aksi terakhir karena Android tidak menyediakan status sebenarnya. Angka baterai Dashboard juga datang dari Termux:API yang sama.</p>
         <p><strong>Papan Tempel</strong> menyimpan catatan teks untuk dibuka dan disalin dari perangkat lain yang sudah masuk, hingga 50 catatan.</p>
