@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.44.2';
+  var VERSION = '0.44.3';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -135,6 +135,7 @@
   };
   var cfSelection = { accountId: null, tunnelId: null };
   var changelog = [
+    { version: '0.44.3', title: 'Perbaikan boot macet', notes: ['Panel tidak lagi berhenti di layar Memuat KeiNode sesudah update v0.44.2; penjaga boot menampilkan pesan + tombol Muat Ulang bila panel gagal dimuat lebih dari 10 detik.'] },
     { version: '0.44.2', title: 'Tombol panduan Dashboard dihapus', notes: ['Tombol tanda tanya panduan widget di Dashboard dihapus; panduan Widget Dashboard tetap di Bantuan, tombol panduan view lain tetap. Optimasi responsif: polling/render hemat saat tersembunyi, blur permukaan boros dimatikan, drag/listener ter-throttle.'] },
     { version: '0.44.1', title: 'Atur Widget di Pengaturan + scroll mode edit', notes: ['Atur Widget Dashboard dari Pengaturan; mode edit tetap bisa digulir, seret dari pegangan atau tahan.'] },
     { version: '0.44.0', title: 'Custom widget Dashboard', notes: ['Grid widget Dashboard bisa diatur: Atur Widget untuk seret urutan, sembunyikan, ubah ukuran, tambah widget (Proses Berjalan, Server Online, Catatan Cepat, Pintasan Aksi, Speedtest Terakhir, Jadwal), dan Reset Bawaan. Susunan tersimpan per perangkat.'] },

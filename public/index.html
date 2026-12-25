@@ -1519,5 +1519,20 @@ keinode start</pre>
 <script src="vendor/addon-fit.min.js" defer></script>
 <script src="fa-icons.js" defer></script>
 <script src="app.js" defer></script>
+<script>
+// Penjaga boot (v0.44.3): bila app.js gagal jalan (error awal dsb),
+// spinner tidak boleh berputar selamanya tanpa penjelasan — sesudah
+// 10 detik tampilkan pesan + tombol muat ulang. Script terpisah ini
+// tetap hidup walau app.js mati di tengah jalan.
+setTimeout(function () {
+  var b = document.getElementById('bootView');
+  if (!b || b.classList.contains('hidden')) return;
+  var card = b.querySelector('.boot-card');
+  if (!card) return;
+  card.innerHTML = '<p class="boot-text">KeiNode gagal dimuat</p>'
+    + '<p class="muted">Panel tidak kunjung menjawab. Periksa Termux masih berjalan, lalu muat ulang halaman ini.</p>'
+    + '<button type="button" class="btn" onclick="location.reload()">Muat Ulang</button>';
+}, 10000);
+</script>
 </body>
 </html>

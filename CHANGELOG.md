@@ -6,6 +6,12 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.44.3
+
+- **Perbaikan boot macet (regresi v0.44.2)**: panel berhenti di layar "Memuat KeiNode… Memeriksa sesi masuk." karena `updateGlassClock()` dipanggil top-level sebelum `let widgetClockEls`/`let clockPartsCache` dideklarasikan — `ReferenceError` TDZ membunuh seluruh `app.js` sebelum `checkAuth()` jalan. Deklarasi cache jam dipindah mendahului panggilan pertama. Terbukti di browser headless: sebelum fix boot tidak pernah selesai, sesudah fix boot mencapai layar masuk dan Dashboard (tema Win11, 9 widget, nol exception).
+- **Penjaga boot**: script terpisah di `index.html` menampilkan pesan "KeiNode gagal dimuat" + tombol **Muat Ulang** bila spinner boot masih tampil sesudah 10 detik, supaya kegagalan muat tidak lagi diam tanpa penjelasan.
+- Smoke test: 800 pemeriksaan (799 sebelumnya + 1 guard regresi boot v0.44.3).
+
 ## v0.44.2
 
 - **Tombol panduan Dashboard dihapus**: tombol tanda tanya panduan widget yang berdiri sendiri di bawah kepala Dashboard dihapus (beserta bar-nya) supaya Dashboard bersih. Topik panduan Widget Dashboard tetap ada dan bisa dibaca di Bantuan; tombol panduan di kartu/view lain tidak berubah.

@@ -694,6 +694,13 @@ function greetingForHour(h) {
   if (h >= 15 && h < 19) return 'Selamat sore';
   return 'Selamat malam';
 }
+// Cache jam widget (v0.44.2): dideklarasikan SEBELUM panggilan
+// top-level updateGlassClock() di bawah — updateWidgetClock()
+// membacanya, dan `let` yang dideklarasikan sesudah panggilan
+// pertama melempar ReferenceError (TDZ) yang membunuh seluruh
+// script sebelum checkAuth() sempat jalan (boot macet v0.44.2).
+let clockPartsCache = null;
+let widgetClockEls = null;
 function updateGlassClock() {
   updateAuthClock();
   updateWidgetClock();
@@ -740,7 +747,6 @@ function widgetGauge(pct, label, invert) {
 function widgetValue(big, sub) {
   return `<div class="widget-big">${esc(big)}</div><div class="widget-sub">${esc(sub || '')}</div>`;
 }
-let clockPartsCache = null;
 function clockParts() {
   const now = new Date();
   // Beresolusi menit (sapaan/jam/tanggal): cache per menit+pengguna
@@ -759,7 +765,6 @@ function clockParts() {
 // Elemen jam widget di-cache (di-invalidate renderWidgets tiap grid
 // dibangun ulang); tick 20 detik tidak lagi querySelector berulang
 // dan hanya menulis textContent yang benar-benar berubah.
-let widgetClockEls = null;
 function updateWidgetClock() {
   if (document.hidden) return;
   // Isi body jam bisa diganti flush widget (menit berganti) sehingga
