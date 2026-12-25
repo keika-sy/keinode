@@ -136,7 +136,7 @@ p:last-child{margin-bottom:0}
    warn = sisa <= 40%, hot = sisa <= 20% (lihat meterTone di app.js). */
 .meter-fill.warn{background:var(--amber)}
 .meter-fill.hot{background:var(--red)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-1);min-height:44px;text-decoration:none;font-family:'Space Grotesk',system-ui,sans-serif;font-size:var(--fs-btn);line-height:1.2;font-weight:700;background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-sm);padding:var(--sp-2) var(--sp-3);cursor:pointer;transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease,color var(--dur-base) ease}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-1);min-height:44px;text-decoration:none;font-family:'Space Grotesk',system-ui,sans-serif;font-size:var(--fs-btn);line-height:1.2;font-weight:700;background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-sm);padding:var(--sp-2) var(--sp-3);cursor:pointer;transition:transform var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease,color var(--dur-base) ease}
 .btn:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
 .btn.yellow{background:var(--positive);color:#16130e} .btn.danger{background:var(--danger);color:var(--danger-ink)} .btn.active{background:var(--active);color:#16130e} .btn.small{padding:var(--sp-2) var(--sp-3);font-size:var(--fs-btn-small);min-height:44px}
 .btn:disabled{opacity:.55;cursor:default}
@@ -292,7 +292,7 @@ pre:last-child{margin-bottom:0}
 .term-keys{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:6px 6px 8px;scroll-padding-inline:6px}
 .term-keys::-webkit-scrollbar{display:none}
 .term-key-sep{flex:0 0 auto;align-self:stretch;width:2px;margin:6px 2px;background:var(--ink);opacity:.25}
-.term-keys .tkey{flex:0 0 auto;scroll-snap-align:start;min-width:56px;min-height:44px;padding:var(--sp-1) var(--sp-2);background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-sm);font-family:'Space Grotesk',monospace;font-weight:700;font-size:var(--fs-btn-small);cursor:pointer;text-align:center;white-space:nowrap;transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease}
+.term-keys .tkey{flex:0 0 auto;scroll-snap-align:start;min-width:56px;min-height:44px;padding:var(--sp-1) var(--sp-2);background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:var(--sh-sm);font-family:'Space Grotesk',monospace;font-weight:700;font-size:var(--fs-btn-small);cursor:pointer;text-align:center;white-space:nowrap;transition:transform var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease}
 .term-keys .tkey-arrow,.term-keys .tkey-sym{min-width:48px}
 .term-keys .tkey-wide{min-width:64px}
 .term-keys .tkey:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
@@ -324,7 +324,7 @@ pre:last-child{margin-bottom:0}
   background:transparent;border:0;box-shadow:none;border-radius:var(--radius-pill);
   padding:var(--sp-1) 2px;cursor:pointer;color:var(--ink);
   font-family:'Space Grotesk',system-ui,sans-serif;font-weight:700;
-  transition:background-color var(--dur-base) var(--ease-out),color var(--dur-base) var(--ease-out),box-shadow var(--dur-base) var(--ease-out),transform var(--dur-fast) var(--ease-out);
+  transition:background-color var(--dur-base) var(--ease-out),color var(--dur-base) var(--ease-out),transform var(--dur-fast) var(--ease-out);
 }
 .fnav .ic{width:20px;height:20px}
 .fnav .flabel{font-size:var(--fs-dock);line-height:1.1;letter-spacing:-.2px;white-space:nowrap}
@@ -371,7 +371,7 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
 .gal-folder-chip{flex:0 0 auto;white-space:nowrap}
 .gal-folder-count{opacity:.65;font-variant-numeric:tabular-nums}
 .gal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:var(--sp-2)}
-.gal-item{aspect-ratio:1/1;overflow:hidden;border:2px solid var(--ink);box-shadow:var(--sh-sm);cursor:pointer;padding:0;background:var(--card);transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out)}
+.gal-item{aspect-ratio:1/1;overflow:hidden;border:2px solid var(--ink);box-shadow:var(--sh-sm);cursor:pointer;padding:0;background:var(--card);transition:transform var(--dur-fast) var(--ease-out)}
 .gal-item:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
 .gal-item img{width:100%;height:100%;object-fit:cover;display:block}
 .gal-overlay{position:fixed;inset:0;background:rgba(10,8,5,.88);z-index:80;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-3);padding:var(--sp-4)}
@@ -461,10 +461,14 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
 @keyframes shimmer{to{transform:translateX(100%)}}
 
 /* Titik status hidup di kartu Host: hijau berdenyut selama polling status
-   berhasil; .off (merah, diam) dipasang app.js saat polling gagal. */
-.live-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--green);border:2px solid var(--ink);margin-right:var(--sp-2);vertical-align:1px;animation:dotPulse 2.2s ease-in-out infinite}
-.live-dot.off{background:var(--red);animation:none}
-@keyframes dotPulse{0%,100%{box-shadow:0 0 0 0 rgba(47,191,113,.45)}50%{box-shadow:0 0 0 5px rgba(47,191,113,0)}}
+   berhasil; .off (merah, diam) dipasang app.js saat polling gagal.
+   Denyutnya cincin ::after transform/opacity saja (compositor), bukan
+   box-shadow yang mengecat ulang tiap frame selamanya. */
+.live-dot{position:relative;display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--green);border:2px solid var(--ink);margin-right:var(--sp-2);vertical-align:1px}
+.live-dot::after,.auth-dot::after{content:'';position:absolute;inset:-2px;border-radius:50%;border:2px solid rgba(47,191,113,.45);opacity:0;pointer-events:none;animation:dotPulse 2.2s ease-out infinite}
+.live-dot.off{background:var(--red)}
+.live-dot.off::after,.auth-status.off .auth-dot::after{animation:none}
+@keyframes dotPulse{0%{opacity:1;transform:scale(1)}70%,100%{opacity:0;transform:scale(1.9)}}
 
 /* Toast — pengganti alert(). Menumpuk di atas navbar melayang, masuk dari
    bawah (transisi, bukan keyframes, supaya bisa disela tumpukan cepat),
@@ -508,7 +512,7 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
   min-height:64px;padding:var(--sp-3) var(--sp-1);cursor:pointer;color:var(--ink);
   background:var(--card);border:2px solid var(--ink);box-shadow:var(--sh-sm);
   font-family:'Space Grotesk',system-ui,sans-serif;font-weight:700;font-size:var(--fs-sm);
-  transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease;
+  transition:transform var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease;
 }
 .sheet-item:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
 .sheet-item .ic{width:22px;height:22px}
@@ -766,11 +770,11 @@ body.editor-fullscreen-open{overflow:hidden}
 @keyframes emptyIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
 .upload-row{animation:panelIn var(--dur-base) var(--ease-out) both}
 #searchInfo:not(.hidden){animation:emptyIn var(--dur-base) var(--ease-out) both}
-.chip,.tpl-chip,.cmd-chip,.logsrc{transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease,color var(--dur-base) ease}
+.chip,.tpl-chip,.cmd-chip,.logsrc{transition:transform var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease,color var(--dur-base) ease}
 .filerow{transition:background-color var(--dur-base) ease}
 .filerow .name{transition:color var(--dur-base) ease,transform var(--dur-fast) var(--ease-out)}
 .filerow .name:active{transform:translateX(2px)}
-.sheet-item,.drawer-item{transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease,color var(--dur-base) ease}
+.sheet-item,.drawer-item{transition:transform var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease,color var(--dur-base) ease}
 .drawer-item:active{transform:translateX(2px)}
 /* Badge: memasang/menyalakan berdenyut halus; berjalan/online bertitik
    hidup kecil. Bukan seluruh kartu yang berkedip. */
@@ -871,8 +875,8 @@ body.auth-screen .topbar .logo{display:none}
 .auth-time{margin:0;font-family:'Archivo',system-ui,sans-serif;font-weight:800;font-size:64px;line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .auth-date{margin:0;color:var(--faded);font-size:var(--fs-sm)}
 .auth-status{display:inline-flex;align-items:center;gap:var(--sp-2);margin:var(--sp-3) 0 0;padding:6px 12px;border:2px solid var(--ink);background:var(--card);box-shadow:var(--sh-sm);font-size:var(--fs-sm);font-weight:700;max-width:100%;overflow-wrap:anywhere}
-.auth-dot{flex:0 0 auto;width:9px;height:9px;border-radius:50%;background:var(--green);border:2px solid var(--ink);animation:dotPulse 2.2s ease-in-out infinite}
-.auth-status.off .auth-dot{background:var(--red);animation:none}
+.auth-dot{position:relative;flex:0 0 auto;width:9px;height:9px;border-radius:50%;background:var(--green);border:2px solid var(--ink)}
+.auth-status.off .auth-dot{background:var(--red)}
 .auth-card{animation:authIn var(--dur-slow) var(--ease-spring) 60ms backwards}
 .auth-card h1{font-size:24px}
 .auth-card #authBtn{width:100%;min-height:48px;margin-top:var(--sp-3)}
@@ -1024,7 +1028,6 @@ body.auth-screen .topbar .logo{display:none}
    (Klasik/Kaca/Windows/macOS) berlaku apa adanya; aturan di sini
    hanya tata letak + isi widget memakai variabel tema (--ink,
    --faded, --focus) supaya terbaca di kedelapan tema. */
-.widget-bar{display:flex;justify-content:flex-end;gap:var(--sp-2);margin-bottom:var(--sp-3)}
 .widget-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3);margin-bottom:var(--sp-4)}
 @media (min-width:720px){.widget-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .widget{margin-bottom:0;padding:var(--sp-3);position:relative;min-width:0}
@@ -1077,7 +1080,7 @@ body.auth-screen .topbar .logo{display:none}
 .widget-grid.editing .widget-body{pointer-events:none}
 .widget-controls{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
 .widget-controls .btn{width:44px;height:44px;min-height:44px;padding:0}
-.widget.dragging{animation:none;opacity:.92;z-index:5;cursor:grabbing;pointer-events:none}
+.widget.dragging{animation:none;opacity:.92;z-index:5;cursor:grabbing;pointer-events:none;will-change:transform}
 
 /* --- v0.38.0: perbaikan audit tamu langsung (temuan 2,3,5,6,7,8) --- */
 /* Dock melayang tidak menutupi konten terbawah: ruang bawah dicadangkan
@@ -1199,7 +1202,7 @@ body{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
 [data-theme="glass"] .mp-stage{background:transparent;border-radius:16px;overflow:hidden}
 [data-theme="glass"] .mp-btn{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:12px}
 [data-theme="glass"] .mp-play{background:rgba(124,196,255,.92);color:#0b1220;border-color:rgba(255,255,255,.35)}
-[data-theme="glass"] .mp-big-play{background:rgba(124,196,255,.88);color:#0b1220;border:1px solid rgba(255,255,255,.45);box-shadow:0 10px 30px rgba(0,0,0,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+[data-theme="glass"] .mp-big-play{background:rgba(124,196,255,.88);color:#0b1220;border:1px solid rgba(255,255,255,.45);box-shadow:0 10px 30px rgba(0,0,0,.35)}
 [data-theme="glass"] .mp-artwork{background:rgba(124,196,255,.16);color:#7cc4ff}
 [data-theme="glass"] .mp-seek,[data-theme="glass"] .mp-volume{background:transparent;border:0;box-shadow:none;padding:0}
 [data-theme="glass"] .mp-seek::-webkit-slider-runnable-track,[data-theme="glass"] .mp-volume::-webkit-slider-runnable-track{height:6px;border:0;border-radius:99px}
@@ -2002,3 +2005,43 @@ body{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
 /* Dock label tidak kepotong pill aktif */
 .fnav .flabel{max-width:100%;overflow:visible}
 .fnav.active .flabel{transform:none}
+
+/* --- Optimasi paint backdrop (audit lane backdrop/CSS): permukaan blur
+   dibatasi hanya yang benar-benar terlihat. Kartu/widget/dock/dialog
+   Kaca Bening TIDAK diubah: opasitas 5% + blur 0 tetap tajam tembus dan
+   slider blur tetap menggerakkan semua permukaan kartu. --- */
+/* Mode edit widget: wiggle rotate tak berujung di atas kartu backdrop
+   memaksa blur ulang tiap frame untuk semua widget. Selama edit/seret
+   saja blur dimatikan (latar tembus + outline putus-putus tetap); blur
+   kembali begitu mode edit selesai. */
+[data-theme="glass"] .widget-grid.editing .widget,[data-theme="win11"] .widget-grid.editing .widget,
+[data-theme="win7"] .widget-grid.editing .widget,[data-theme="macos"] .widget-grid.editing .widget{
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+/* Panel player selalu di dalam .gal-overlay: di Kaca overlay-nya sudah
+   blur layar penuh (panel = blur kedua di atas hasil blur), di
+   Win11/Aero/macOS overlay-nya gelap .88 nyaris seragam. Blur panel
+   tidak mengubah gambar, hanya membayar pass kedua. */
+[data-theme="glass"] .mp-top,[data-theme="glass"] .mp-controls,
+[data-theme="win11"] .mp-top,[data-theme="win11"] .mp-controls,
+[data-theme="win7"] .mp-top,[data-theme="win7"] .mp-controls,
+[data-theme="macos"] .mp-top,[data-theme="macos"] .mp-controls{
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+/* Permukaan transient Win11/Aero/macOS berlantai alpha .85 (nyaris opak
+   demi keterbacaan): blur di belakangnya tinggal menyumbang <=15% dan
+   animasi geser drawer/sheet/dialog/toast tidak lagi mem-blur ulang
+   tiap frame. Kartu + dock tema ini tetap blur mengikuti slider. */
+[data-theme="win11"] .more-sheet,[data-theme="win11"] .drawer,[data-theme="win11"] .guide-dialog,[data-theme="win11"] .toast,
+[data-theme="win7"] .more-sheet,[data-theme="win7"] .drawer,[data-theme="win7"] .guide-dialog,[data-theme="win7"] .toast,
+[data-theme="macos"] .more-sheet,[data-theme="macos"] .drawer,[data-theme="macos"] .guide-dialog,[data-theme="macos"] .toast{
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+/* Daftar panjang (berkas/sesi/sampah/kejadian/jadwal/backup): baris di
+   luar layar tidak dirender; intrinsic-size auto mengingat tinggi asli
+   sesudah render pertama. Baris ini tanpa bayangan/fixed, jadi aman. */
+.filerow{content-visibility:auto;contain-intrinsic-size:auto 112px}
+.incident-row,.sched-row,.bkp-row{content-visibility:auto;contain-intrinsic-size:auto 64px}
+/* Meter: isi hanya berubah di dalam kotaknya; containment mengurung
+   repaint transisi width meter-fill ke kotak meter saja. */
+.meter{contain:layout paint}

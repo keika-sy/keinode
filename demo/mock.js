@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.44.1';
+  var VERSION = '0.44.2';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -135,6 +135,7 @@
   };
   var cfSelection = { accountId: null, tunnelId: null };
   var changelog = [
+    { version: '0.44.2', title: 'Tombol panduan Dashboard dihapus', notes: ['Tombol tanda tanya panduan widget di Dashboard dihapus; panduan Widget Dashboard tetap di Bantuan, tombol panduan view lain tetap. Optimasi responsif: polling/render hemat saat tersembunyi, blur permukaan boros dimatikan, drag/listener ter-throttle.'] },
     { version: '0.44.1', title: 'Atur Widget di Pengaturan + scroll mode edit', notes: ['Atur Widget Dashboard dari Pengaturan; mode edit tetap bisa digulir, seret dari pegangan atau tahan.'] },
     { version: '0.44.0', title: 'Custom widget Dashboard', notes: ['Grid widget Dashboard bisa diatur: Atur Widget untuk seret urutan, sembunyikan, ubah ukuran, tambah widget (Proses Berjalan, Server Online, Catatan Cepat, Pintasan Aksi, Speedtest Terakhir, Jadwal), dan Reset Bawaan. Susunan tersimpan per perangkat.'] },
     { version: '0.43.1', title: 'Audit tampilan swarm: perbaikan visual', notes: ['Segmented Nama/Isi tidak terpotong, teks tema baru terbaca, scrim kepala halaman, gauge 360px, seek pemutar transparan.'] },

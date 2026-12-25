@@ -213,9 +213,15 @@ let authBusy = false;
 // nama pengguna (localStorage saja — password TIDAK pernah disimpan),
 // tombol mata, peringatan Caps Lock, goyang saat gagal.
 let authPublicAt = 0;
+let authClockMinute = -1;
 function updateAuthClock() {
   const t = $('authTime'); if (!t) return;
   const now = new Date();
+  // Tick jam 20 detik, tampilannya beresolusi menit: dalam menit yang
+  // sama tidak ada yang berubah, jadi lewati format tanggal + tulis DOM.
+  const minute = Math.floor(now.getTime() / 60000);
+  if (minute === authClockMinute) return;
+  authClockMinute = minute;
   t.textContent = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
   const g = $('authGreeting'); if (g) g.textContent = greetingForHour(now.getHours());
   const d = $('authDate');
@@ -734,21 +740,45 @@ function widgetGauge(pct, label, invert) {
 function widgetValue(big, sub) {
   return `<div class="widget-big">${esc(big)}</div><div class="widget-sub">${esc(sub || '')}</div>`;
 }
+let clockPartsCache = null;
 function clockParts() {
   const now = new Date();
-  return {
+  // Beresolusi menit (sapaan/jam/tanggal): cache per menit+pengguna
+  // supaya tick 20 detik dan render widget tidak memformat ulang
+  // tanggal locale berkali-kali dalam menit yang sama.
+  const key = Math.floor(now.getTime() / 60000) + '|' + currentUsername;
+  if (clockPartsCache && clockPartsCache.key === key) return clockPartsCache.parts;
+  const parts = {
     greet: greetingForHour(now.getHours()) + (currentUsername ? ', ' + currentUsername : ''),
     time: String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0'),
     date: now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
   };
+  clockPartsCache = { key, parts };
+  return parts;
 }
+// Elemen jam widget di-cache (di-invalidate renderWidgets tiap grid
+// dibangun ulang); tick 20 detik tidak lagi querySelector berulang
+// dan hanya menulis textContent yang benar-benar berubah.
+let widgetClockEls = null;
 function updateWidgetClock() {
-  const el = document.querySelector('[data-widget="clock"]');
-  if (!el) return;
+  if (document.hidden) return;
+  // Isi body jam bisa diganti flush widget (menit berganti) sehingga
+  // elemen cache terlepas dari DOM — query ulang bila sudah detached.
+  if (widgetClockEls && widgetClockEls.time && !widgetClockEls.time.isConnected) widgetClockEls = null;
+  if (!widgetClockEls) {
+    const el = document.querySelector('[data-widget="clock"]');
+    if (!el) return;
+    widgetClockEls = {
+      greet: el.querySelector('.w-clock-greet'),
+      time: el.querySelector('.w-clock-time'),
+      date: el.querySelector('.w-clock-date'),
+    };
+  }
   const p = clockParts();
-  const g = el.querySelector('.w-clock-greet'); if (g) g.textContent = p.greet;
-  const t = el.querySelector('.w-clock-time'); if (t) t.textContent = p.time;
-  const d = el.querySelector('.w-clock-date'); if (d) d.textContent = p.date;
+  const { greet, time, date } = widgetClockEls;
+  if (greet && greet.textContent !== p.greet) greet.textContent = p.greet;
+  if (time && time.textContent !== p.time) time.textContent = p.time;
+  if (date && date.textContent !== p.date) date.textContent = p.date;
 }
 const WIDGETS = [
   { id: 'clock', label: 'Jam & Sapaan', icon: 'clock', size: 'wide', render: () => {
@@ -872,11 +902,15 @@ function saveWidgetLayout() {
 function visibleWidgets() {
   return widgetLayout.filter((item) => WIDGET_BY_ID[item.id] && widgetAllowed(WIDGET_BY_ID[item.id]));
 }
+// Elemen body widget hasil render terakhir: updateWidgetBodies
+// memakai daftar ini, bukan querySelectorAll tiap tick polling.
+let widgetBodyEls = [];
 function renderWidgets() {
   const grid = $('widgetGrid');
   if (!grid) return;
   const visible = visibleWidgets();
   grid.classList.toggle('editing', widgetEdit);
+  const bodyHtml = {};
   grid.innerHTML = visible.map((item) => {
     const w = WIDGET_BY_ID[item.id];
     const controls = widgetEdit ? `<div class="widget-controls">
@@ -886,28 +920,69 @@ function renderWidgets() {
       <button type="button" class="btn small" data-widget-act="up" data-widget-id="${w.id}" aria-label="Pindahkan widget ${esc(w.label)} ke atas" title="Naik">${faIcon('arrow-up', 'ic ic-inline')}</button>
       <button type="button" class="btn small" data-widget-act="down" data-widget-id="${w.id}" aria-label="Pindahkan widget ${esc(w.label)} ke bawah" title="Turun">${faIcon('chevron-down', 'ic ic-inline')}</button>
     </div>` : '';
+    const inner = w.render();
+    bodyHtml[w.id] = inner;
     return `<section class="card widget${item.size === 'wide' ? ' wide' : ''}" data-widget="${w.id}" aria-label="Widget ${esc(w.label)}">`
       + controls
       + `<div class="widget-label">${faIcon(w.icon, 'ic ic-inline')} ${esc(w.label)}</div>`
-      + `<div class="widget-body" data-widget-body="${w.id}">${w.render()}</div></section>`;
+      + `<div class="widget-body" data-widget-body="${w.id}">${inner}</div></section>`;
   }).join('') || '<p class="muted widget-empty">Semua widget disembunyikan. Atur dari Pengaturan → Atur Widget Dashboard.</p>';
+  // Prime cache HTML persis string hasil render (bukan serialisasi
+  // innerHTML browser): update pertama sesudah grid dibangun tidak
+  // lagi menulis ulang body yang isinya belum berubah.
+  widgetBodyEls = [...grid.querySelectorAll('[data-widget-body]')];
+  widgetBodyEls.forEach((body) => { body._widgetHtml = bodyHtml[body.dataset.widgetBody]; });
+  widgetClockEls = null;
   const chips = $('widgetAddChips');
   if (chips) {
     const added = new Set(widgetLayout.map((x) => x.id));
-    chips.innerHTML = WIDGETS.filter(widgetAllowed).map((w) => added.has(w.id)
+    const chipsHtml = WIDGETS.filter(widgetAllowed).map((w) => added.has(w.id)
       ? `<button type="button" class="btn small widget-chip added" disabled aria-label="Widget ${esc(w.label)} sudah ditampilkan">${faIcon('check', 'ic ic-inline')} ${esc(w.label)}</button>`
       : `<button type="button" class="btn small widget-chip" data-widget-add="${w.id}" aria-label="Tambah widget ${esc(w.label)}">${faIcon('plus', 'ic ic-inline')} ${esc(w.label)}</button>`).join('');
+    if (chips._chipsHtml !== chipsHtml) { chips._chipsHtml = chipsHtml; chips.innerHTML = chipsHtml; }
   }
 }
 // Segarkan isi widget tanpa membangun ulang grid: polling status
 // 5 detik tidak boleh mengganggu mode edit/seret/fokus tombol.
-function updateWidgetBodies() {
-  document.querySelectorAll('[data-widget-body]').forEach((body) => {
-    const w = WIDGET_BY_ID[body.dataset.widgetBody];
-    if (!w) return;
+// Hanya widget yang datanya berubah yang dirender ulang (sumber:
+// status/proses/catatan/speedtest/jadwal; tanpa argumen = semua),
+// dan beberapa sumber yang tiba dalam frame yang sama digabung
+// jadi satu pass rAF. Saat tab tersembunyi/view lain, pending
+// dipertahankan dan di-flush showView('dashboard')/visibilitychange
+// — data tetap tersimpan di widgetData, tidak ada yang hilang.
+const WIDGET_SOURCE_IDS = {
+  status: ['cpu', 'ram', 'disk', 'battery', 'network', 'uptime', 'temp', 'load'],
+  processes: ['processes', 'servers-online'],
+  notes: ['notes'],
+  speed: ['speedtest'],
+  schedules: ['schedules'],
+};
+let widgetPendingIds = new Set();
+let widgetPendingAll = false;
+let widgetRafPending = false;
+function updateWidgetBodies(source) {
+  const ids = source && WIDGET_SOURCE_IDS[source];
+  if (ids) ids.forEach((id) => widgetPendingIds.add(id));
+  else widgetPendingAll = true;
+  if (widgetRafPending) return;
+  widgetRafPending = true;
+  requestAnimationFrame(flushWidgetBodies);
+}
+function flushWidgetBodies() {
+  widgetRafPending = false;
+  if (document.hidden || currentView !== 'dashboard') return;
+  const all = widgetPendingAll;
+  const pending = widgetPendingIds;
+  widgetPendingAll = false;
+  widgetPendingIds = new Set();
+  for (const body of widgetBodyEls) {
+    const id = body.dataset.widgetBody;
+    if (!all && !pending.has(id)) continue;
+    const w = WIDGET_BY_ID[id];
+    if (!w) continue;
     const html = w.render();
     if (body._widgetHtml !== html) { body._widgetHtml = html; body.innerHTML = html; }
-  });
+  }
 }
 function applyRenderedOrder(ids) {
   // Urutan hasil seret hanya memuat widget yang terlihat; widget
@@ -988,13 +1063,39 @@ if ($('widgetGrid')) {
   // disimpan saat dilepas. Tombol naik/turun tetap ada untuk
   // keyboard/pembaca layar.
   let drag = null;
+  // Gerakan seret diterapkan sekali per frame (rAF): pointermove bisa
+  // datang lebih rapat dari refresh layar, dan tiap penerapan membaca
+  // layout (elementFromPoint + getBoundingClientRect) lalu mungkin
+  // memindah node — tanpa throttle itu layout thrash per event.
+  // preventDefault tetap sinkron di handler pointermove; yang ditunda
+  // hanya penerapan transform/urutan dari koordinat terakhir.
+  const applyDragMove = () => {
+    if (!drag || !drag.pending) return;
+    const { x, y } = drag.pending;
+    drag.pending = null;
+    drag.raf = 0;
+    drag.el.style.transform = `translate(${x - drag.startX}px, ${y - drag.startY}px)`;
+    const over = document.elementFromPoint(x, y);
+    const target = over && over.closest ? over.closest('.widget') : null;
+    if (target && target !== drag.el && target.parentElement === drag.el.parentElement) {
+      const rect = target.getBoundingClientRect();
+      const after = y > rect.top + rect.height / 2
+        || (Math.abs(y - (rect.top + rect.height / 2)) < rect.height / 2 && x > rect.left + rect.width / 2);
+      target.parentElement.insertBefore(drag.el, after ? target.nextSibling : target);
+      // Titik awal digeser mengikuti posisi baru supaya widget tidak
+      // melompat saat transform dihitung ulang dari titik lama.
+      drag.el.style.transform = '';
+      drag.startX = x;
+      drag.startY = y;
+    }
+  };
   $('widgetGrid').addEventListener('pointerdown', (e) => {
     if (!widgetEdit || e.button > 0 || drag) return;
     const handle = e.target.closest('[data-widget-drag]');
     if (!handle && e.target.closest('button, a, input, select, textarea')) return;
     const el = e.target.closest('.widget');
     if (!el) return;
-    drag = { el, id: el.dataset.widget, startX: e.clientX, startY: e.clientY, active: false, pointerId: e.pointerId, armed: !!handle, timer: null, order: [...document.querySelectorAll('#widgetGrid .widget')].map((n) => n.dataset.widget) };
+    drag = { el, id: el.dataset.widget, startX: e.clientX, startY: e.clientY, active: false, pointerId: e.pointerId, armed: !!handle, timer: null, raf: 0, pending: null, order: [...document.querySelectorAll('#widgetGrid .widget')].map((n) => n.dataset.widget) };
     if (handle) { try { el.setPointerCapture(e.pointerId); } catch (err) {} }
     else {
       // Tahan 350ms untuk mulai seret; gerakan sebelum itu = gulir
@@ -1003,7 +1104,10 @@ if ($('widgetGrid')) {
         if (drag && drag.el === el) { drag.armed = true; drag.active = true; el.classList.add('dragging'); if (navigator.vibrate) navigator.vibrate(10); }
       }, 350);
     }
-  });
+  }, { passive: true });
+  // Tahan lama di Android memicu menu konteks; di mode edit tahan
+  // adalah awal seret, jadi menu itu ditahan selama mode edit saja.
+  $('widgetGrid').addEventListener('contextmenu', (e) => { if (widgetEdit) e.preventDefault(); });
   $('widgetGrid').addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.pointerId) return;
     const dx = e.clientX - drag.startX;
@@ -1015,24 +1119,19 @@ if ($('widgetGrid')) {
     if (!drag.active && Math.hypot(dx, dy) < 8) return;
     if (!drag.active) { drag.active = true; drag.el.classList.add('dragging'); }
     e.preventDefault();
-    drag.el.style.transform = `translate(${dx}px, ${dy}px)`;
-    const over = document.elementFromPoint(e.clientX, e.clientY);
-    const target = over && over.closest ? over.closest('.widget') : null;
-    if (target && target !== drag.el && target.parentElement === drag.el.parentElement) {
-      const rect = target.getBoundingClientRect();
-      const after = e.clientY > rect.top + rect.height / 2
-        || (Math.abs(e.clientY - (rect.top + rect.height / 2)) < rect.height / 2 && e.clientX > rect.left + rect.width / 2);
-      target.parentElement.insertBefore(drag.el, after ? target.nextSibling : target);
-      // Titik awal digeser mengikuti posisi baru supaya widget tidak
-      // melompat saat transform dihitung ulang dari titik lama.
-      drag.el.style.transform = '';
-      drag.startX = e.clientX;
-      drag.startY = e.clientY;
+    drag.pending = { x: e.clientX, y: e.clientY };
+    if (!drag.raf) {
+      const d = drag;
+      drag.raf = requestAnimationFrame(() => { if (drag === d) applyDragMove(); });
     }
   });
   const endDrag = (e, cancelled) => {
     if (!drag || e.pointerId !== drag.pointerId) return;
     clearTimeout(drag.timer);
+    if (drag.raf) cancelAnimationFrame(drag.raf);
+    // Terapkan gerakan terakhir yang belum sempat seframe supaya
+    // urutan akhir sesuai posisi lepas, bukan posisi frame lalu.
+    if (!cancelled && drag.active) applyDragMove();
     const wasActive = drag.active;
     const dragOrderSnapshot = drag.order;
     drag.el.classList.remove('dragging');
@@ -1047,8 +1146,8 @@ if ($('widgetGrid')) {
   };
   // Dilepas di mana pun (termasuk di atas dock/luar grid) tetap
   // mengakhiri seret dan menyimpan urutan.
-  window.addEventListener('pointerup', endDrag);
-  window.addEventListener('pointercancel', (e) => endDrag(e, true));
+  window.addEventListener('pointerup', endDrag, { passive: true });
+  window.addEventListener('pointercancel', (e) => endDrag(e, true), { passive: true });
 }
 renderWidgets();
 
@@ -1114,6 +1213,11 @@ function showView(name, opts = {}) {
     if (title) { title.setAttribute('tabindex', '-1'); title.focus({ preventScroll: true }); }
   }
   if (name === 'dashboard') {
+    // Polling status/riwayat berhenti saat view lain (lihat
+    // loadStatus/loadHistory): flush widget yang tertunda dari
+    // widgetData, lalu segarkan hanya bila datanya sudah basi.
+    updateWidgetBodies();
+    refreshDashboardIfStale();
     // Widget membaca cache muatan fitur lain; segarkan sumbernya
     // sekali saat Dashboard dibuka (bukan polling baru).
     const ids = new Set(visibleWidgets().map((x) => x.id));
@@ -1886,7 +1990,10 @@ function statCard(title, big, sub, wide, icon, opts = {}) {
 // Skeleton kartu status selama /api/status pertama masih dalam perjalanan —
 // diganti data asli begitu jawaban pertama tiba (atau tetap bila gagal).
 let statusLoadedOnce = false;
+let lastStatusAt = 0;
+let lastStatusCardsHtml = null;
 function renderStatusSkeleton() {
+  lastStatusCardsHtml = null;
   const one = (wide) => `<div class="card stat${wide ? ' wide' : ''}" aria-hidden="true"><div class="skel-line" style="width:38%"></div><div class="skel-line skel-big"></div><div class="skel-line" style="width:82%"></div></div>`;
   $('statusCards').innerHTML = [one(true), one(true), one(false), one(false), one(false), one(false), one(true)].join('');
 }
@@ -1917,9 +2024,13 @@ function networkInterfaceLabel(name) {
 // yang masih terbang tidak ditumpuk poll berikutnya (koneksi tunnel
 // lambat membuat permintaan 5 detik saling menumpuk). Muat awal/
 // manual memakai force=true supaya tetap jalan walau tab belum fokus.
+// View selain Dashboard juga tidak mem-poll: kartu status + widget
+// hanya tampil di Dashboard, dan showView('dashboard') menyegarkan
+// lagi bila data sudah basi (refreshDashboardIfStale).
 let statusInFlight = false;
 async function loadStatus(force) {
   if (statusInFlight || (!force && document.hidden)) return;
+  if (!force && currentView !== 'dashboard') return;
   statusInFlight = true;
   try {
     const s = await api('/api/status');
@@ -1947,7 +2058,15 @@ async function loadStatus(force) {
       statCard('Baterai', s.battery && s.battery.available ? (s.battery.percentage + '%') : '—', s.battery && s.battery.available ? `${batteryStatusLabel(s.battery.status)}${s.battery.temperature != null ? ' · ' + s.battery.temperature + '°C' : ''}` : (s.battery && s.battery.reason === 'termux-api-not-installed' ? 'Termux:API belum terpasang' : 'Tidak tersedia di perangkat ini'), false, 'battery-three-quarters', { invert: true }),
       statCard('Waktu aktif', fmtUptime(s.uptimeSeconds), `KeiNode berjalan ${fmtUptime(s.processUptimeSeconds)}`, true, 'clock'),
     ];
-    $('statusCards').innerHTML = cards.join('');
+    lastStatusAt = Date.now();
+    const cardsEl = $('statusCards');
+    const cardsHtml = cards.join('');
+    // Poll 5 detik tidak membangun ulang 7 kartu bila HTML-nya sama
+    // persis (nilai stabil); yang berubah tetap ditulis seketika.
+    if (lastStatusCardsHtml !== cardsHtml) {
+      lastStatusCardsHtml = cardsHtml;
+      cardsEl.innerHTML = cardsHtml;
+    }
     // Widget Dashboard membaca status yang sama (v0.44.0) — tanpa
     // permintaan tambahan; yang tidak tersedia tampil —.
     widgetData.status = s;
@@ -1955,27 +2074,35 @@ async function loadStatus(force) {
       big: netBig,
       sub: wifiOn ? (wifi.ssid || 'WiFi') : (ifs.length ? networkInterfaceLabel(ifs[0].name) : 'Tidak terhubung'),
     };
-    updateWidgetBodies();
+    updateWidgetBodies('status');
     if (!statusLoadedOnce) {
       // Stagger masuk hanya untuk render pertama; polling berikutnya diam.
       statusLoadedOnce = true;
-      $('statusCards').classList.add('stagger');
-      setTimeout(() => $('statusCards').classList.remove('stagger'), 800);
+      cardsEl.classList.add('stagger');
+      setTimeout(() => cardsEl.classList.remove('stagger'), 800);
     }
   } catch (e) {
     // Polling gagal (sesi habis dsb): titik status di kartu Host memerah.
+    // Cache HTML dibuang supaya sukses berikutnya (walau nilainya
+    // sama) membangun ulang kartu dan titik merahnya hilang.
+    lastStatusCardsHtml = null;
     const dot = document.querySelector('.live-dot');
     if (dot) dot.classList.add('off');
   } finally { statusInFlight = false; }
 }
 
 // ---------- Riwayat / grafik (sparkline SVG, vanilla) ----------
+// Elemen grafik statis di index.html: cache per id supaya tick
+// riwayat 30 detik tidak getElementById 12x untuk 3 grafik.
+const sparkEls = {};
+function sparkEl(id) { return sparkEls[id] || (sparkEls[id] = $(id)); }
 function drawSpark(svgId, metaId, points, key) {
-  const svg = $(svgId);
-  const meta = $(metaId);
-  const axisBase = svgId.replace(/^hist/, 'hist');
-  const startEl = $(axisBase + 'Start');
-  const endEl = $(axisBase + 'End');
+  const svg = sparkEl(svgId);
+  const meta = sparkEl(metaId);
+  const startEl = sparkEl(svgId + 'Start');
+  const endEl = sparkEl(svgId + 'End');
+  const setText = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
+  const setSvg = (html) => { if (svg._sparkHtml !== html) { svg._sparkHtml = html; svg.innerHTML = html; } };
   const fmtClock = (t) => new Date(t).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
   const vals = points.filter((pt) => pt[key] != null);
   // Skala TETAP 0-100% (v0.38.0): skala otomatis lama membuat CPU
@@ -1989,10 +2116,10 @@ function drawSpark(svgId, metaId, points, key) {
       + `<text x="${PADL - 4}" y="${Number(y) + 3}" text-anchor="end">${v}%</text>`;
   }).join('');
   if (vals.length < 2) {
-    svg.innerHTML = grid;
-    meta.textContent = 'Belum ada data';
-    if (startEl) startEl.textContent = '—';
-    if (endEl) endEl.textContent = '—';
+    setSvg(grid);
+    setText(meta, 'Belum ada data');
+    setText(startEl, '—');
+    setText(endEl, '—');
     return;
   }
   const t0 = points[0].t, t1 = points[points.length - 1].t || t0 + 1;
@@ -2007,23 +2134,26 @@ function drawSpark(svgId, metaId, points, key) {
     cur.push(x.toFixed(1) + ',' + yFor(pt[key]).toFixed(1));
   }
   if (cur.length) segs.push(cur);
-  svg.innerHTML = grid + segs.filter((seg) => seg.length > 1)
-    .map((seg) => `<polyline points="${seg.join(' ')}" fill="none" style="stroke:var(--focus)" stroke-width="2" stroke-linejoin="round"/>`).join('');
+  setSvg(grid + segs.filter((seg) => seg.length > 1)
+    .map((seg) => `<polyline points="${seg.join(' ')}" fill="none" style="stroke:var(--focus)" stroke-width="2" stroke-linejoin="round"/>`).join(''));
   const nums = vals.map((pt) => pt[key]);
   const min = Math.min(...nums);
   const max = Math.max(...nums);
   const last = nums[nums.length - 1];
-  meta.textContent = `Terendah ${min}% · Tertinggi ${max}% · Terakhir ${last}%`
-    + (gaps ? ` · ${gaps} sampel tidak terbaca (celah garis)` : '');
-  if (startEl) startEl.textContent = fmtClock(t0);
-  if (endEl) endEl.textContent = fmtClock(t1);
+  setText(meta, `Terendah ${min}% · Tertinggi ${max}% · Terakhir ${last}%`
+    + (gaps ? ` · ${gaps} sampel tidak terbaca (celah garis)` : ''));
+  setText(startEl, fmtClock(t0));
+  setText(endEl, fmtClock(t1));
 }
 let historyInFlight = false;
+let lastHistoryAt = 0;
 async function loadHistory(force) {
   if (historyInFlight || (!force && document.hidden)) return;
+  if (!force && currentView !== 'dashboard') return;
   historyInFlight = true;
   try {
     const d = await api('/api/history');
+    lastHistoryAt = Date.now();
     const cutoff = Date.now() - 60 * 60 * 1000;
     const pts = (d.points || []).filter((pt) => pt.t >= cutoff);
     drawSpark('histCpu', 'histCpuMeta', pts, 'cpuUsage');
@@ -2032,6 +2162,21 @@ async function loadHistory(force) {
   } catch (e) { /* sesi habis dsb — abaikan */ }
   finally { historyInFlight = false; }
 }
+// Kembali ke Dashboard/tab terlihat sesudah polling berhenti
+// (view lain/tab tersembunyi): segarkan hanya yang sudah melewati
+// irama poll-nya, supaya bolak-balik view tidak menambah request.
+function refreshDashboardIfStale() {
+  if (document.hidden || currentView !== 'dashboard' || !hasPerm('dashboard')) return;
+  const now = Date.now();
+  if (now - lastStatusAt >= 5000) loadStatus();
+  if (now - lastHistoryAt >= 30000) loadHistory();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  updateGlassClock();
+  updateWidgetBodies();
+  refreshDashboardIfStale();
+});
 
 
 // ---------- Speed test + riwayat jaringan (v0.31.0, khusus pemilik) ----------
@@ -2041,7 +2186,7 @@ async function loadHistory(force) {
 let speedRunning = false;
 function fmtMbps(v) { return v == null ? '—' : (Math.round(v * 10) / 10) + ' Mbps'; }
 function renderSpeedtest(d) {
-  widgetData.speed = d; updateWidgetBodies();
+  widgetData.speed = d; updateWidgetBodies('speed');
   const history = d.history || [];
   const last = history[history.length - 1];
   $('speedScheduleSel').value = d.schedule || 'off';
@@ -2250,7 +2395,7 @@ $('lanToggle').onclick = async () => {
 async function loadNotes() {
   try {
     const notes = await api('/api/notes');
-    widgetData.notes = notes; updateWidgetBodies();
+    widgetData.notes = notes; updateWidgetBodies('notes');
     $('notesList').innerHTML = notes.map((n) => `
       <div class="note-item">
         <div class="note-text">${esc(n.text)}</div>
@@ -4035,8 +4180,18 @@ $('mpFullscreen').onclick = async () => {
   } catch (e) { /* fullscreen ditolak browser: pemutar tetap tampil */ }
 };
 $('mpClose').onclick = () => closeGallery();
-$('galleryPlayer').addEventListener('pointermove', mpShowControls);
-$('galleryPlayer').addEventListener('pointerdown', mpShowControls);
+// pointermove di atas pemutar bisa sangat rapat; mpShowControls
+// membongkar-pasang timer sembunyi tiap panggilan, jadi reset timer
+// cukup tiap 300ms (timer sembunyi sendiri 2600ms). Kontrol yang
+// sedang tersembunyi tetap dimunculkan seketika.
+let mpLastShow = 0;
+$('galleryPlayer').addEventListener('pointermove', () => {
+  const now = performance.now();
+  if (now - mpLastShow < 300 && !$('galleryPlayer').classList.contains('controls-hidden')) return;
+  mpLastShow = now;
+  mpShowControls();
+}, { passive: true });
+$('galleryPlayer').addEventListener('pointerdown', mpShowControls, { passive: true });
 $('galleryPlayer').addEventListener('focusin', mpShowControls);
 
 function renderGalleryFolders(activeId) {
@@ -4309,7 +4464,7 @@ async function refreshProcStats() {
   if ($('tab-processes').classList.contains('hidden')) return;
   try {
     const list = await api('/api/processes');
-    widgetData.processes = list; updateWidgetBodies();
+    widgetData.processes = list; updateWidgetBodies('processes');
     const prev = lastProcList;
     lastProcList = list;
     // Status instal berubah (mulai/selesai) -> render ulang kartu penuh
@@ -4370,7 +4525,7 @@ async function loadProcesses() {
   } catch (e) { if (seq === procSeq) toast(e.message, 'error'); return; }
   if (seq !== procSeq) return; // muatan lebih baru sudah menang
   lastProcList = list;
-  widgetData.processes = list; updateWidgetBodies();
+  widgetData.processes = list; updateWidgetBodies('processes');
   anyInstallingRendered = list.some((pr) => pr.installing);
   $('procList').innerHTML = list.map((pr) => `
     <div class="card"><div class="row"><strong>${esc(pr.name)}</strong> <span class="badge ${esc(pr.status)}">${esc(PROCESS_STATUS_LABEL[pr.status] || 'Tidak diketahui')}${pr.pid ? ' · pid ' + pr.pid : ''}</span>${pr.installing ? ' <span class="badge installing">Memasang…</span>' : ''}${pr.autostart ? ' <span class="badge flag">Autostart</span>' : ''}${pr.watchdog ? ' <span class="badge flag">Watchdog</span>' : ''}${pr.memLimitMB > 0 ? ` <span class="badge flag">Batas RAM lunak ${pr.memLimitMB} MB${pr.limitAction === 'restart' ? ' · jalankan ulang' : ''}</span>` : ''}${pr.restartCount ? ` <span class="badge">Dijalankan ulang ${pr.restartCount}×</span>` : ''}${healthBadgeHtml(pr.health, pr.status === 'running')}</div>
@@ -4796,7 +4951,7 @@ function schedDesc(j) {
 async function loadSchedules() {
   try {
     const jobs = await api('/api/schedules');
-    widgetData.schedules = jobs; updateWidgetBodies();
+    widgetData.schedules = jobs; updateWidgetBodies('schedules');
     $('schedList').innerHTML = jobs.map((j) => `
       <div class="sched-row"><strong>${esc(j.name)}</strong> → ${esc(j.processName)} <span class="badge ${j.enabled ? 'flag' : 'stopped'}">${j.enabled ? 'Aktif' : 'Mati'}</span><br>
       <span class="muted">${esc(schedDesc(j))}${j.lastRunAt ? ' · terakhir dijalankan: ' + esc(new Date(j.lastRunAt).toLocaleString('id-ID')) : ''}</span>
@@ -5194,7 +5349,7 @@ $('termFontDown').onclick = () => setTermFont(termFontSize - 1);
       const t = activeTermTab();
       if (t && t.term && t.term.clearSelection) t.term.clearSelection();
     }
-  });
+  }, { passive: true });
   screens.addEventListener('pointermove', (e) => {
     if (!pointers.has(e.pointerId)) return;
     if (e.buttons === 0) { clearAll(); return; } // pointer sudah lepas
@@ -5222,8 +5377,8 @@ $('termFontDown').onclick = () => setTermFont(termFontSize - 1);
   };
   // Akhir pointer di window (bukan hanya #termScreens): jari bisa
   // terangkat di mana pun sesudah scroll/cubit.
-  window.addEventListener('pointerup', endPointer);
-  window.addEventListener('pointercancel', endPointer);
+  window.addEventListener('pointerup', endPointer, { passive: true });
+  window.addEventListener('pointercancel', endPointer, { passive: true });
   window.addEventListener('blur', clearAll);
   screens.addEventListener('contextmenu', clearAll);
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearAll(); });

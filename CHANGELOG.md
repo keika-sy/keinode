@@ -6,6 +6,12 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.44.2
+
+- **Tombol panduan Dashboard dihapus**: tombol tanda tanya panduan widget yang berdiri sendiri di bawah kepala Dashboard dihapus (beserta bar-nya) supaya Dashboard bersih. Topik panduan Widget Dashboard tetap ada dan bisa dibaca di Bantuan; tombol panduan di kartu/view lain tidak berubah.
+- **Optimasi responsif swarm 3 lane**: (1) polling/render Dashboard berhenti saat view/tab tersembunyi (request status+riwayat 14/mnt → 0 di view lain, segar lagi saat kembali), render widget per sumber + rAF + skip HTML sama, jam di-cache per menit; (2) backdrop-blur dimatikan di permukaan boros (widget mode edit bergoyang, panel player double-blur, sheet/drawer/dialog/toast Win11/Aero/macOS beralpha tinggi), transisi box-shadow dihapus, content-visibility daftar panjang; (3) listener sentuh/pointer passive 2→10, drag widget + player rAF/throttle, animasi keyframes 20/20 transform/opacity-only. Rasa Kaca Bening (opasitas/blur slider) tidak berubah.
+- Smoke test: 799 pemeriksaan (798 sebelumnya + 1 guard v0.44.2).
+
 ## v0.44.1
 
 - **Atur Widget pindah ke Pengaturan**: tombol **Atur Widget Dashboard** di kartu Tema Pengaturan, lompat ke Dashboard mode edit; tombol di Dashboard dihapus, **Selesai** ada di panel Tambah Widget. Bug mode edit macet tidak bisa scroll diperbaiki: widget `touch-action:pan-y`, seret hanya dari pegangan ⠿ atau tahan 350ms, gerakan sebelum tahan = gulir halaman biasa.
