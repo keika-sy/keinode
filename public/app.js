@@ -1492,7 +1492,7 @@ const GUIDE_TOPICS = {
     ['Galeri kosong?', 'p', 'Galeri membaca folder bersama Android lewat ~/storage, yang baru ada sesudah termux-setup-storage dijalankan sekali di Termux dan izin penyimpanannya disetujui. Belum pernah? Jalankan termux-setup-storage, setujui dialog izin Android, lalu muat ulang galeri. Folder tanpa media langsung di dalamnya tidak tampil sebagai kategori; media di folder yang lebih dalam dari tingkat atas/subfolder DCIM/Pictures/Movies/Music/Download juga tidak dipindai.'],
     ['Kenapa foto besar lambat?', 'p', 'Pratinjau memakai berkas asli, bukan thumbnail kecil. Foto belasan MB memang butuh waktu dimuat lewat WiFi.'],
     ['Pemutarnya punya KeiNode, bukan browser', 'p', 'Video dan audio dibuka dengan pemutar custom KeiNode: tombol putar besar, baris seek dengan bagian yang sudah ter-buffer, waktu berjalan/total, sebelumnya/berikutnya di daftar galeri, volume dan bisu, kecepatan 0,5×–2×, dan layar penuh untuk video. Ketuk video untuk putar/jeda; kontrol menyembunyi sendiri saat video berputar dan muncul lagi saat diketuk. Di keyboard: Spasi putar/jeda, panah kiri/kanan geser 5 detik, panah atas/bawah volume, M bisu, F layar penuh.'],
-    ['Hapus, unduh, bagikan dari galeri', 'p', 'Tombol titik tiga di pojok tile (atau tombol Aksi di viewer/pemutar) membuka Hapus, Unduh, Bagikan, dan Info. Hapus memindah berkas ke Tong Sampah Penyimpanan sesudah konfirmasi menyebut namanya — bisa dipulihkan dari Berkas, bukan hilang permanen. Bagikan membuka panel link berbagi untuk berkas itu di Penyimpanan.'],
+    ['Hapus, unduh, bagikan dari galeri', 'p', 'Tombol titik tiga di pojok tile (atau tombol Aksi di viewer/pemutar) membuka Hapus, Unduh, Bagikan, dan Info. Hapus menghapus berkas permanen sesudah konfirmasi menyebut namanya — tidak masuk Tong Sampah dan tidak bisa dipulihkan. Bagikan membuka panel link berbagi untuk berkas itu di Penyimpanan.'],
     ['Video/audio tidak berputar?', 'p', 'Video dan audio di-stream dari HP ini dan dapat di-seek, maksimal 1 GB untuk video dan 200 MB untuk audio dari panel (di atas itu unduh saja). Codec yang tidak didukung browser tetap tidak berputar dan thumbnail-nya tampil sebagai Thumbnail tidak tersedia — unduh lalu putar di aplikasi HP.'],
   ] },
   'git-berkas': { title: 'Git di Berkas', help: 'Pengelola Berkas', sections: [
@@ -3903,7 +3903,7 @@ function galleryViewUrl(it) {
   return '/api/gallery/view?folder=' + encodeURIComponent(it.folder || '') + '&path=' + encodeURIComponent(it.path);
 }
 // Aksi media galeri (v0.44.4): tombol ⋯ di tile + player/viewer membuka
-// sheet yang sama — Hapus (Tong Sampah Penyimpanan, konfirmasi nama),
+// sheet yang sama — Hapus permanen (konfirmasi nama, tidak bisa dipulihkan),
 // Unduh, Bagikan link (panel link berbagi root storage), Info detail.
 // Galeri khusus pemilik, jadi aksi ini tidak pernah tampil ke tamu.
 let galleryActionItem = null;
@@ -3954,15 +3954,14 @@ $('galleryActInfo').onclick = () => {
 $('galleryActDelete').onclick = async (e) => {
   const it = galleryActionItem;
   if (!it) return;
-  if (!confirm('Hapus ' + it.name + ' ke Tong Sampah? Berkas dipindah ke Tong Sampah Penyimpanan dan bisa dipulihkan dari Berkas.')) return;
+  if (!confirm('Hapus ' + it.name + ' permanen? Berkas langsung dihapus dan tidak bisa dipulihkan.')) return;
   await runBusy(e.currentTarget, async () => {
     try {
       await api('/api/gallery/delete', { method: 'POST', body: JSON.stringify({ folder: it.folder || '', path: it.path }) });
-      toast(it.name + ' dipindah ke Tong Sampah', 'success');
+      toast(it.name + ' dihapus', 'success');
       closeGalleryActions();
       closeGallery();
       loadGallery(true, true);
-      loadTrash();
     } catch (err) { toast(err.message, 'error'); }
   });
 };

@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.44.4';
+  var VERSION = '0.44.5';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -135,6 +135,7 @@
   };
   var cfSelection = { accountId: null, tunnelId: null };
   var changelog = [
+    { version: '0.44.5', title: 'Hapus galeri permanen', notes: ['Tombol Hapus di galeri kini menghapus berkas permanen sesudah konfirmasi tidak bisa dipulihkan; tidak lagi masuk Tong Sampah. Tong Sampah Berkas biasa tidak berubah.'] },
     { version: '0.44.4', title: 'Widget jam bersih rata tengah', notes: ['Label JAM & SAPAAN dihapus; sapaan, jam, dan tanggal rata tengah. Aksi galeri: Hapus ke Tong Sampah, Unduh, Bagikan, Info dari tile/viewer/pemutar.'] },
     { version: '0.44.4', title: 'Perbaikan boot macet', notes: ['Panel tidak lagi berhenti di layar Memuat KeiNode sesudah update v0.44.2; penjaga boot menampilkan pesan + tombol Muat Ulang bila panel gagal dimuat lebih dari 10 detik.'] },
     { version: '0.44.2', title: 'Tombol panduan Dashboard dihapus', notes: ['Tombol tanda tanya panduan widget di Dashboard dihapus; panduan Widget Dashboard tetap di Bantuan, tombol panduan view lain tetap. Optimasi responsif: polling/render hemat saat tersembunyi, blur permukaan boros dimatikan, drag/listener ter-throttle.'] },

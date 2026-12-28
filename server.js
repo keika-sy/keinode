@@ -2173,13 +2173,10 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/gallery/delete' && req.method === 'POST') {
         const b = await readJson(req);
-        // Validasi persis jalur view (folder kandidat + nama langsung +
-        // jail shared + bukan rahasia), lalu pindah ke Tong Sampah root
-        // Penyimpanan — bukan hapus permanen, bisa dipulihkan dari Berkas.
-        gallery.resolveView(b.folder, b.path);
-        const name = String(b.path || '');
-        const rel = b.folder ? String(b.folder) + '/' + name : name;
-        return sendJson(res, 200, trashForRoot('storage').move(rel));
+        // Hapus permanen (v0.44.5, pilihan pemilik): validasi persis
+        // jalur view (folder kandidat + nama langsung + jail shared +
+        // bukan rahasia), lalu unlink. Tong Sampah Berkas tidak disentuh.
+        return sendJson(res, 200, await gallery.removeFile(b.folder, b.path));
       }
       if (p === '/api/gallery/view' && req.method === 'GET') {
         const abs = gallery.resolveView(url.searchParams.get('folder') != null ? url.searchParams.get('folder') : url.searchParams.get('root'), url.searchParams.get('path') || '');

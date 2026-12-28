@@ -6,6 +6,11 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.44.5
+
+- **Hapus galeri permanen**: tombol aksi galeri kini berlabel **Hapus** dan menghapus berkas permanen (`unlink`, validasi jail persis jalur view, khusus pemilik) sesudah konfirmasi menyebut nama dan menegaskan tidak bisa dipulihkan. Sebelumnya berkas masuk Tong Sampah root Penyimpanan sehingga tidak terlihat di kartu Tong Sampah root Home yang sedang aktif; atas pilihan pemilik jalur galeri tidak lagi memakai Tong Sampah. Tong Sampah Berkas biasa tidak berubah.
+- Smoke test: 803 pemeriksaan (guard hapus galeri diperbarui menjadi permanen).
+
 ## v0.44.4
 
 - **Widget Jam & Sapaan bersih + rata tengah**: label kecil "JAM & SAPAAN" di atas widget jam dihapus; sapaan, jam besar, dan tanggal kini rata tengah di semua tema. Identifikasi widget tetap ada untuk pembaca layar/mode edit lewat `aria-label`/`title` dan chip Tambah Widget.
