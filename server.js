@@ -2171,6 +2171,16 @@ const server = http.createServer(async (req, res) => {
           offset: url.searchParams.get('offset'),
         }));
       }
+      if (p === '/api/gallery/delete' && req.method === 'POST') {
+        const b = await readJson(req);
+        // Validasi persis jalur view (folder kandidat + nama langsung +
+        // jail shared + bukan rahasia), lalu pindah ke Tong Sampah root
+        // Penyimpanan — bukan hapus permanen, bisa dipulihkan dari Berkas.
+        gallery.resolveView(b.folder, b.path);
+        const name = String(b.path || '');
+        const rel = b.folder ? String(b.folder) + '/' + name : name;
+        return sendJson(res, 200, trashForRoot('storage').move(rel));
+      }
       if (p === '/api/gallery/view' && req.method === 'GET') {
         const abs = gallery.resolveView(url.searchParams.get('folder') != null ? url.searchParams.get('folder') : url.searchParams.get('root'), url.searchParams.get('path') || '');
         const st = await fs.promises.stat(abs);

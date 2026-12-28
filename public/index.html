@@ -451,6 +451,7 @@
         <div class="mp-top">
           <strong id="mpTitle" class="mp-title"></strong>
           <a id="mpDownload" class="mp-btn" href="#" aria-label="Unduh" title="Unduh"><i data-fa="download" class="ic"></i></a>
+          <button type="button" id="mpActions" class="mp-btn" aria-label="Aksi media" title="Aksi"><i data-fa="ellipsis" class="ic"></i></button>
           <button type="button" id="mpClose" class="mp-btn" aria-label="Tutup pemutar" title="Tutup"><i data-fa="xmark" class="ic"></i></button>
         </div>
         <div class="mp-stage" id="mpStage">
@@ -481,10 +482,24 @@
       <div class="row" id="galleryFooter">
         <strong id="galleryName" style="color:#fff"></strong>
         <a id="galleryDownload" class="btn small yellow" href="#"><i data-fa="download" class="ic ic-inline"></i> Unduh</a>
+        <button type="button" id="galleryActions" class="btn small"><i data-fa="ellipsis" class="ic ic-inline"></i> Aksi</button>
         <button id="galleryClose" class="btn small">Tutup</button>
       </div>
       <p class="muted" id="galleryNote" style="color:#ddd">Foto besar dapat lambat dimuat karena pratinjau memakai berkas asli.</p>
     </div>
+    <dialog id="galleryActionDialog" class="guide-dialog gal-action-dialog" aria-labelledby="galleryActionTitle">
+      <div class="guide-head">
+        <h3 id="galleryActionTitle">Aksi media</h3>
+        <button type="button" id="galleryActionClose" class="btn small" aria-label="Tutup aksi media"><i data-fa="xmark" class="ic ic-inline"></i> Tutup</button>
+      </div>
+      <p class="muted" id="galleryActionInfo"></p>
+      <div class="gal-action-list">
+        <button type="button" id="galleryActDownload" class="btn"><i data-fa="download" class="ic ic-inline"></i> Unduh</button>
+        <button type="button" id="galleryActShare" class="btn"><i data-fa="link" class="ic ic-inline"></i> Bagikan (link)</button>
+        <button type="button" id="galleryActInfo" class="btn"><i data-fa="circle-question" class="ic ic-inline"></i> Info</button>
+        <button type="button" id="galleryActDelete" class="btn danger"><i data-fa="trash" class="ic ic-inline"></i> Hapus ke Tong Sampah</button>
+      </div>
+    </dialog>
   </section>
 
   <section id="tab-processes" class="tabpage hidden">

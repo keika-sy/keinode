@@ -786,7 +786,7 @@ function updateWidgetClock() {
   if (date && date.textContent !== p.date) date.textContent = p.date;
 }
 const WIDGETS = [
-  { id: 'clock', label: 'Jam & Sapaan', icon: 'clock', size: 'wide', render: () => {
+  { id: 'clock', label: 'Jam & Sapaan', icon: 'clock', size: 'wide', hideLabel: true, render: () => {
     const p = clockParts();
     return `<div class="w-clock-greet">${esc(p.greet)}</div><div class="w-clock-time">${esc(p.time)}</div><div class="widget-sub w-clock-date">${esc(p.date)}</div>`;
   } },
@@ -927,9 +927,9 @@ function renderWidgets() {
     </div>` : '';
     const inner = w.render();
     bodyHtml[w.id] = inner;
-    return `<section class="card widget${item.size === 'wide' ? ' wide' : ''}" data-widget="${w.id}" aria-label="Widget ${esc(w.label)}">`
+    return `<section class="card widget${item.size === 'wide' ? ' wide' : ''}" data-widget="${w.id}" aria-label="Widget ${esc(w.label)}" title="${esc(w.label)}">`
       + controls
-      + `<div class="widget-label">${faIcon(w.icon, 'ic ic-inline')} ${esc(w.label)}</div>`
+      + (w.hideLabel ? '' : `<div class="widget-label">${faIcon(w.icon, 'ic ic-inline')} ${esc(w.label)}</div>`)
       + `<div class="widget-body" data-widget-body="${w.id}">${inner}</div></section>`;
   }).join('') || '<p class="muted widget-empty">Semua widget disembunyikan. Atur dari Pengaturan → Atur Widget Dashboard.</p>';
   // Prime cache HTML persis string hasil render (bukan serialisasi
@@ -1492,6 +1492,7 @@ const GUIDE_TOPICS = {
     ['Galeri kosong?', 'p', 'Galeri membaca folder bersama Android lewat ~/storage, yang baru ada sesudah termux-setup-storage dijalankan sekali di Termux dan izin penyimpanannya disetujui. Belum pernah? Jalankan termux-setup-storage, setujui dialog izin Android, lalu muat ulang galeri. Folder tanpa media langsung di dalamnya tidak tampil sebagai kategori; media di folder yang lebih dalam dari tingkat atas/subfolder DCIM/Pictures/Movies/Music/Download juga tidak dipindai.'],
     ['Kenapa foto besar lambat?', 'p', 'Pratinjau memakai berkas asli, bukan thumbnail kecil. Foto belasan MB memang butuh waktu dimuat lewat WiFi.'],
     ['Pemutarnya punya KeiNode, bukan browser', 'p', 'Video dan audio dibuka dengan pemutar custom KeiNode: tombol putar besar, baris seek dengan bagian yang sudah ter-buffer, waktu berjalan/total, sebelumnya/berikutnya di daftar galeri, volume dan bisu, kecepatan 0,5×–2×, dan layar penuh untuk video. Ketuk video untuk putar/jeda; kontrol menyembunyi sendiri saat video berputar dan muncul lagi saat diketuk. Di keyboard: Spasi putar/jeda, panah kiri/kanan geser 5 detik, panah atas/bawah volume, M bisu, F layar penuh.'],
+    ['Hapus, unduh, bagikan dari galeri', 'p', 'Tombol titik tiga di pojok tile (atau tombol Aksi di viewer/pemutar) membuka Hapus, Unduh, Bagikan, dan Info. Hapus memindah berkas ke Tong Sampah Penyimpanan sesudah konfirmasi menyebut namanya — bisa dipulihkan dari Berkas, bukan hilang permanen. Bagikan membuka panel link berbagi untuk berkas itu di Penyimpanan.'],
     ['Video/audio tidak berputar?', 'p', 'Video dan audio di-stream dari HP ini dan dapat di-seek, maksimal 1 GB untuk video dan 200 MB untuk audio dari panel (di atas itu unduh saja). Codec yang tidak didukung browser tetap tidak berputar dan thumbnail-nya tampil sebagai Thumbnail tidak tersedia — unduh lalu putar di aplikasi HP.'],
   ] },
   'git-berkas': { title: 'Git di Berkas', help: 'Pengelola Berkas', sections: [
@@ -3901,6 +3902,72 @@ const GALLERY_PAGE = 60;
 function galleryViewUrl(it) {
   return '/api/gallery/view?folder=' + encodeURIComponent(it.folder || '') + '&path=' + encodeURIComponent(it.path);
 }
+// Aksi media galeri (v0.44.4): tombol ⋯ di tile + player/viewer membuka
+// sheet yang sama — Hapus (Tong Sampah Penyimpanan, konfirmasi nama),
+// Unduh, Bagikan link (panel link berbagi root storage), Info detail.
+// Galeri khusus pemilik, jadi aksi ini tidak pernah tampil ke tamu.
+let galleryActionItem = null;
+let galleryActionOpener = null;
+const GALLERY_KIND_LABEL = { image: 'Foto', video: 'Video', audio: 'Audio' };
+function galleryRelPath(it) { return it.folder ? it.folder + '/' + it.path : it.path; }
+function galleryInfoText(it) {
+  const when = it.mtime ? new Date(it.mtime).toLocaleString('id-ID') : 'tidak diketahui';
+  return (GALLERY_KIND_LABEL[it.kind] || 'Media') + ' · ' + fmtBytes(it.size || 0)
+    + ' · ' + when + ' · /sdcard/' + galleryRelPath(it);
+}
+function openGalleryActions(it, opener) {
+  if (!it) return;
+  galleryActionItem = it;
+  galleryActionOpener = opener || null;
+  $('galleryActionTitle').textContent = it.name;
+  $('galleryActionInfo').textContent = galleryInfoText(it);
+  const dlg = $('galleryActionDialog');
+  if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); }
+  else dlg.setAttribute('open', '');
+  $('galleryActDownload').focus();
+}
+function closeGalleryActions() {
+  const dlg = $('galleryActionDialog');
+  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
+  else dlg.removeAttribute('open');
+  if (galleryActionOpener && document.contains(galleryActionOpener)) galleryActionOpener.focus();
+  galleryActionOpener = null;
+}
+$('galleryActionClose').onclick = closeGalleryActions;
+$('galleryActDownload').onclick = () => {
+  if (!galleryActionItem) return;
+  location.href = galleryViewUrl(galleryActionItem) + '&dl=1';
+  closeGalleryActions();
+};
+$('galleryActShare').onclick = () => {
+  if (!galleryActionItem) return;
+  const rel = galleryRelPath(galleryActionItem);
+  closeGalleryActions();
+  closeGallery();
+  openSharePanel(rel, 'storage');
+};
+$('galleryActInfo').onclick = () => {
+  if (!galleryActionItem) return;
+  $('galleryActionInfo').textContent = galleryInfoText(galleryActionItem);
+  toast(galleryActionItem.name + ' — ' + galleryInfoText(galleryActionItem), 'success');
+};
+$('galleryActDelete').onclick = async (e) => {
+  const it = galleryActionItem;
+  if (!it) return;
+  if (!confirm('Hapus ' + it.name + ' ke Tong Sampah? Berkas dipindah ke Tong Sampah Penyimpanan dan bisa dipulihkan dari Berkas.')) return;
+  await runBusy(e.currentTarget, async () => {
+    try {
+      await api('/api/gallery/delete', { method: 'POST', body: JSON.stringify({ folder: it.folder || '', path: it.path }) });
+      toast(it.name + ' dipindah ke Tong Sampah', 'success');
+      closeGalleryActions();
+      closeGallery();
+      loadGallery(true, true);
+      loadTrash();
+    } catch (err) { toast(err.message, 'error'); }
+  });
+};
+$('mpActions').onclick = (e) => openGalleryActions(galleryItems[galleryIndex], e.currentTarget);
+$('galleryActions').onclick = (e) => openGalleryActions(galleryItems[galleryIndex], e.currentTarget);
 // Thumbnail video: fragmen waktu saja sering tidak melukis frame di
 // Chrome Android (ubin kosong, bukti HP pemilik). Jadi: muat metadata
 // saat ubin mendekati layar (lazy), seek eksplisit ke 0,1 detik, lalu
@@ -4233,14 +4300,19 @@ async function loadGallery(reset, scanFolders) {
       ? `${d.total} media di ${d.folder ? d.folder.path : ''} — menampilkan ${shown}${d.truncated ? ' (pindai dibatasi, sebagian folder mungkin tidak tampil)' : ''}`
       : 'Tidak ada folder berisi foto, video, atau audio yang ditemukan. Jalankan termux-setup-storage sekali di Termux bila belum.';
     if (reset && d.total === 0) $('galleryGrid').innerHTML = emptyState('image', 'Tidak ada media di folder ini. Pilih folder lain di atas.');
-    $('galleryGrid').insertAdjacentHTML('beforeend', d.items.map((it) => it.kind === 'audio'
-      ? `<button class="gal-item gal-audio" data-gpath="${esc(it.path)}" data-gfolder="${esc(it.folder || '')}" data-gname="${esc(it.name)}" data-gkind="audio" aria-label="Audio ${esc(it.name)}"><span class="gal-audio-icon" aria-hidden="true">${faIcon('play', 'ic')}</span><span class="gal-audio-name">${esc(it.name)}</span><span class="gal-kind">Audio · ${esc(fmtBytes(it.size || 0))}</span></button>`
-      : it.kind === 'video'
-      ? `<button class="gal-item" data-gpath="${esc(it.path)}" data-gfolder="${esc(it.folder || '')}" data-gname="${esc(it.name)}" data-gkind="video" aria-label="Video ${esc(it.name)}"><video preload="none" muted playsinline data-src="${galleryViewUrl(it)}"></video><span class="gal-video-state" aria-hidden="true">${faIcon('image', 'ic')}<span>Memuat thumbnail…</span></span><span class="gal-play" aria-hidden="true">${faIcon('play', 'ic')}</span><span class="gal-kind">Video · ${esc(fmtBytes(it.size || 0))}</span></button>`
-      : `<button class="gal-item" data-gpath="${esc(it.path)}" data-gfolder="${esc(it.folder || '')}" data-gname="${esc(it.name)}" data-gkind="image" aria-label="${esc(it.name)}"><img loading="lazy" decoding="async" src="${galleryViewUrl(it)}" alt="${esc(it.name)}"></button>`).join(''));
+    const baseIdx = galleryItems.length;
+    $('galleryGrid').insertAdjacentHTML('beforeend', d.items.map((it, i) => {
+      const tile = it.kind === 'audio'
+        ? `<button class="gal-item gal-audio" data-gpath="${esc(it.path)}" data-gfolder="${esc(it.folder || '')}" data-gname="${esc(it.name)}" data-gkind="audio" aria-label="Audio ${esc(it.name)}"><span class="gal-audio-icon" aria-hidden="true">${faIcon('play', 'ic')}</span><span class="gal-audio-name">${esc(it.name)}</span><span class="gal-kind">Audio · ${esc(fmtBytes(it.size || 0))}</span></button>`
+        : it.kind === 'video'
+        ? `<button class="gal-item" data-gpath="${esc(it.path)}" data-gfolder="${esc(it.folder || '')}" data-gname="${esc(it.name)}" data-gkind="video" aria-label="Video ${esc(it.name)}"><video preload="none" muted playsinline data-src="${galleryViewUrl(it)}"></video><span class="gal-video-state" aria-hidden="true">${faIcon('image', 'ic')}<span>Memuat thumbnail…</span></span><span class="gal-play" aria-hidden="true">${faIcon('play', 'ic')}</span><span class="gal-kind">Video · ${esc(fmtBytes(it.size || 0))}</span></button>`
+        : `<button class="gal-item" data-gpath="${esc(it.path)}" data-gfolder="${esc(it.folder || '')}" data-gname="${esc(it.name)}" data-gkind="image" aria-label="${esc(it.name)}"><img loading="lazy" decoding="async" src="${galleryViewUrl(it)}" alt="${esc(it.name)}"></button>`;
+      return `<div class="gal-tile">${tile}<button type="button" class="gal-action-btn" data-gal-act="${baseIdx + i}" aria-label="Aksi untuk ${esc(it.name)}" title="Aksi">${faIcon('ellipsis', 'ic')}</button></div>`;
+    }).join(''));
     galleryItems = galleryItems.concat(d.items);
     hydrateVideoThumbs($('galleryGrid'));
     $('galleryGrid').querySelectorAll('.gal-item').forEach((el, idx) => el.onclick = () => openGalleryItem(idx, el));
+    $('galleryGrid').querySelectorAll('[data-gal-act]').forEach((b) => b.onclick = () => openGalleryActions(galleryItems[Number(b.dataset.galAct)], b));
     galleryOffset += d.items.length;
     $('galleryMore').classList.toggle('hidden', galleryOffset >= galleryTotal);
   } catch (e) { $('galleryInfo').textContent = 'Gagal memuat galeri: ' + e.message; }

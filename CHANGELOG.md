@@ -6,6 +6,12 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.44.4
+
+- **Widget Jam & Sapaan bersih + rata tengah**: label kecil "JAM & SAPAAN" di atas widget jam dihapus; sapaan, jam besar, dan tanggal kini rata tengah di semua tema. Identifikasi widget tetap ada untuk pembaca layar/mode edit lewat `aria-label`/`title` dan chip Tambah Widget.
+- **Aksi galeri**: tombol titik tiga di tile galeri + tombol Aksi di viewer foto/pemutar membuka sheet Hapus/Unduh/Bagikan/Info. Hapus lewat `POST /api/gallery/delete` (validasi persis jalur view, khusus pemilik) memindah berkas ke Tong Sampah root Penyimpanan sesudah konfirmasi menyebut nama — bisa dipulihkan. Bagikan membuka panel link berbagi root storage; Info menampilkan jenis, ukuran, waktu, dan path `/sdcard/…`.
+- Smoke test: 803 pemeriksaan (800 sebelumnya + 3 guard v0.44.4).
+
 ## v0.44.3
 
 - **Perbaikan boot macet (regresi v0.44.2)**: panel berhenti di layar "Memuat KeiNode… Memeriksa sesi masuk." karena `updateGlassClock()` dipanggil top-level sebelum `let widgetClockEls`/`let clockPartsCache` dideklarasikan — `ReferenceError` TDZ membunuh seluruh `app.js` sebelum `checkAuth()` jalan. Deklarasi cache jam dipindah mendahului panggilan pertama. Terbukti di browser headless: sebelum fix boot tidak pernah selesai, sesudah fix boot mencapai layar masuk dan Dashboard (tema Win11, 9 widget, nol exception).

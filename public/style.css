@@ -371,6 +371,12 @@ select{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:2px sol
 .gal-folder-chip{flex:0 0 auto;white-space:nowrap}
 .gal-folder-count{opacity:.65;font-variant-numeric:tabular-nums}
 .gal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:var(--sp-2)}
+.gal-tile{position:relative;min-width:0}
+.gal-tile .gal-item{width:100%;height:100%}
+.gal-action-btn{position:absolute;top:6px;right:6px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:2px solid var(--ink);border-radius:999px;background:var(--card);color:var(--ink);cursor:pointer;box-shadow:var(--sh-sm);z-index:2}
+.gal-action-list{display:grid;gap:var(--sp-2)}
+.gal-action-list .btn{justify-content:flex-start;min-height:48px}
+.gal-action-dialog{max-width:min(440px,92vw)}
 .gal-item{aspect-ratio:1/1;overflow:hidden;border:2px solid var(--ink);box-shadow:var(--sh-sm);cursor:pointer;padding:0;background:var(--card);transition:transform var(--dur-fast) var(--ease-out)}
 .gal-item:active{transform:translate(2px,2px);box-shadow:var(--sh-press)}
 .gal-item img{width:100%;height:100%;object-fit:cover;display:block}
@@ -1038,8 +1044,10 @@ body.auth-screen .topbar .logo{display:none}
 .widget-sub{font-size:11px;color:var(--faded);overflow:hidden;text-overflow:ellipsis}
 .widget-center{text-align:center;margin-top:4px}
 .widget-empty{grid-column:1/-1}
-.w-clock-greet{font-size:var(--fs-md);color:var(--faded);font-weight:700;letter-spacing:.02em}
-.w-clock-time{font-family:'Archivo',system-ui,sans-serif;font-weight:800;font-size:52px;line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+[data-widget="clock"] .widget-body{text-align:center}
+.w-clock-greet{font-size:var(--fs-md);color:var(--faded);font-weight:700;letter-spacing:.02em;text-align:center}
+.w-clock-date{text-align:center}
+.w-clock-time{font-family:'Archivo',system-ui,sans-serif;font-weight:800;font-size:52px;line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:-.01em;text-align:center}
 @media (max-width:480px){.w-clock-time{font-size:42px}}
 .widget .glass-gauge{margin:0 auto}
 .glass-gauge{position:relative;width:80px;height:80px;flex:0 0 auto}
