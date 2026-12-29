@@ -26,3 +26,7 @@
 **Catatan:** Tunnel dan Mode LAN sama-sama memperluas jangkauan KeiNode. Tunnel membuka halaman masuk ke internet; Mode LAN membukanya ke semua perangkat di WiFi yang sama. Keduanya manual dan tidak pernah menyala sendiri — nyalakan hanya selama dibutuhkan, dan matikan lagi sesudahnya.
 
 Batas yang diketahui: cookie sesi lewat LAN tidak memakai flag `Secure` karena akses LAN berjalan di HTTP (lewat Tunnel HTTPS flag `Secure` + awalan `__Host-` dipakai); batas RAM Panel Server bersifat lunak karena Android/Termux tidak menyediakan cgroups; dan backup otomatis tetap tersimpan di HP yang sama, jadi bukan pengganti salinan di luar perangkat.
+
+- **WebDAV segmen titik (v0.47.1)**: berkas/folder diawali titik (`.ssh`, `.env`, `.git`, …) tidak ditampilkan dan ditolak di semua metode WebDAV, termasuk root di folder titik dan symlink ke folder titik — root folder utama tidak membocorkan kredensial ke klien WebDAV.
+- **Header proxy (v0.47.1)**: `X-Forwarded-For` ditimpa IP klien socket saja; rantai dari pengunjung yang bisa dipalsukan tidak diteruskan ke aplikasi tujuan.
+- **Pinggy (v0.47.1)**: ssh tunnel tidak menawarkan kunci/agent pemilik (`PubkeyAuthentication=no`, `IdentitiesOnly=yes`, `IdentityAgent=none`, `ForwardAgent=no`).

@@ -24,7 +24,7 @@ cd "$(dirname "$_keinode_self")"
 # dengan terminal web, langkah [n/total], cek ok/warn/fail berwarna.
 # Warna HANYA bila stdout terminal sungguhan dan NO_COLOR tidak
 # disetel (pipe/redirect/log = teks polos tanpa kode ANSI).
-if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != "dumb" ]; then
+if [ -t 1 ] && [ -z "${NO_COLOR+x}" ] && [ "${TERM:-}" != "dumb" ]; then
   C_GREEN=$(printf '\033[32m'); C_YELLOW=$(printf '\033[33m'); C_RED=$(printf '\033[31m')
   C_DIM=$(printf '\033[90m'); C_BOLD=$(printf '\033[1m'); C_RESET=$(printf '\033[0m')
 else
@@ -43,7 +43,7 @@ print_banner() {
 # Langkah + progress bar (v0.47.0): bar hanya terminal sungguhan,
 # pipe/NO_COLOR tetap teks polos [n/total] seperti sebelumnya.
 step() {
-  if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != "dumb" ]; then
+  if [ -t 1 ] && [ -z "${NO_COLOR+x}" ] && [ "${TERM:-}" != "dumb" ]; then
     _bar=''; _i=0
     while [ "$_i" -lt "$2" ]; do
       if [ "$_i" -lt "$1" ]; then _bar="${_bar}█"; else _bar="${_bar}░"; fi
@@ -154,13 +154,19 @@ if [ "$BOOT_DETECTED" = "0" ] && command -v pm >/dev/null 2>&1; then
 fi
 if [ "$BOOT_DETECTED" = "1" ]; then
   mkdir -p "$BOOT_DIR"
-  cp boot/keinode-boot.sh "$BOOT_DIR/keinode-boot.sh"
-  chmod +x "$BOOT_DIR/keinode-boot.sh"
-  ok "Termux:Boot: boot/keinode-boot.sh disalin ke $BOOT_DIR/ — KeiNode akan start otomatis setelah reboot."
+  # KEINODE_DIR ditulis $PWD project ini saat install (v0.47.1):
+  # project di folder mana pun tetap autostart; memindah project =
+  # jalankan ./install.sh lagi (keinode doctor memverifikasinya).
+  _boot_tmp="$BOOT_DIR/.keinode-boot.sh.tmp-$$"
+  _boot_dir_esc="$(printf '%s' "$PWD" | sed 's/\\/\\\\/g; s/"/\\"/g; s/\$/\\$/g; s/`/\\`/g; s/&/\\&/g; s/|/\\|/g')"
+  sed "s|^KEINODE_DIR=.*|KEINODE_DIR=\"$_boot_dir_esc\"|" boot/keinode-boot.sh > "$_boot_tmp"
+  chmod +x "$_boot_tmp"
+  mv "$_boot_tmp" "$BOOT_DIR/keinode-boot.sh"
+  ok "Termux:Boot: boot/keinode-boot.sh disalin ke $BOOT_DIR/ (KEINODE_DIR=$PWD) — KeiNode akan start otomatis setelah reboot."
 else
   info "Termux:Boot tidak terdeteksi — autostart setelah reboot BELUM aktif."
-  echo "       Mau aktif? Pasang app Termux:Boot (sumber yang sama dengan Termux kamu),"
-  echo "       lalu jalankan:  mkdir -p ~/.termux/boot && cp boot/keinode-boot.sh ~/.termux/boot/ && chmod +x ~/.termux/boot/keinode-boot.sh"
+  echo "       Mau aktif? Pasang app Termux:Boot (sumber yang sama dengan Termux kamu), buka sekali,"
+  echo "       lalu jalankan lagi ./install.sh dari folder ini supaya KEINODE_DIR tertulis benar."
 fi
 echo ""
 printf '%s\n' "${C_BOLD}Ringkasan:${C_RESET} KeiNode v$(keinode_version) siap di $PWD"

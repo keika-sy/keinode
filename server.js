@@ -82,7 +82,11 @@ process.on('uncaughtException', (err) => {
   setTimeout(() => process.exit(1), 100).unref();
 });
 
-const PORT = parseInt(process.env.PORT || '8080', 10);
+const PORT = Number(process.env.PORT || 8080);
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+  console.error('PORT tidak valid: "' + process.env.PORT + '" — pakai bilangan bulat 1–65535, mis. PORT=8080 node server.js');
+  process.exit(2);
+}
 
 // Alamat LAN buat perangkat lain (WiFi sama) — cuma bermakna saat server
 // benar-benar bind 0.0.0.0. Prioritas: interface wlan*, lalu IPv4
@@ -683,13 +687,19 @@ const SHARE_MIME = {
 // tampilan baru tanpa pemilik menghapus data situs. Aset berversi yang
 // cocok boleh di-cache lama (immutable); tanpa versi = no-cache.
 const VERSIONED_ASSETS = ['style.css', 'vendor/xterm.min.css', 'vendor/xterm.min.js', 'vendor/addon-fit.min.js', 'fa-icons.js', 'app.js'];
-// gzip + ETag untuk dua aset terbesar yang dimuat tiap buka panel
-// (v0.42.0): app.js + style.css. Isi mentah + hasil gzip di-cache di
-// memori berkunci mtime+ukuran (git pull mengubah salah satunya ->
-// cache basi tidak pernah disajikan), ETag lemah dari mtime+ukuran
-// per varian encoding, If-None-Match yang cocok -> 304 tanpa body.
-// Aset lain tetap jalur readFile biasa di bawah.
-const GZIP_ASSETS = new Set(['app.js', 'style.css']);
+// gzip + ETag untuk aset terbesar yang dimuat tiap buka panel
+// (v0.42.0 app.js/style.css; v0.47.1 + index.html, xterm, fa-icons,
+// font). Isi mentah + hasil gzip di-cache di memori berkunci
+// mtime+ukuran (git pull mengubah salah satunya -> cache basi tidak
+// pernah disajikan), ETag lemah dari mtime+ukuran per varian
+// encoding, If-None-Match yang cocok -> 304 tanpa body. Font woff2
+// sudah terkompresi: gzip hanya dipakai bila benar-benar lebih
+// kecil, ETag tetap berlaku.
+const GZIP_ASSETS = new Set([
+  'app.js', 'style.css', 'fa-icons.js',
+  'vendor/xterm.min.js', 'vendor/xterm.min.css', 'vendor/addon-fit.min.js',
+  'vendor/fonts/archivo-latin.woff2', 'vendor/fonts/space-grotesk-latin.woff2',
+]);
 const gzipAssetCache = new Map(); // rel -> { mtimeMs, size, raw, gz }
 function acceptsGzip(req) {
   const ae = String(req.headers['accept-encoding'] || '');
@@ -704,7 +714,7 @@ function serveGzipAsset(req, res, abs, rel, cacheControl) {
   fs.stat(abs, (err, st) => {
     if (err || !st.isFile()) return sendJson(res, 404, { error: 'Tidak ditemukan' });
     const send = (entry) => {
-      const gzip = acceptsGzip(req);
+      const gzip = acceptsGzip(req) && entry.gz && entry.gz.length < entry.raw.length;
       const etag = 'W/"' + entry.size + '-' + Math.round(entry.mtimeMs) + (gzip ? '-gz' : '') + '"';
       const headers = {
         'Content-Type': MIME[path.extname(abs)] || 'application/octet-stream',
@@ -727,8 +737,8 @@ function serveGzipAsset(req, res, abs, rel, cacheControl) {
     if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return send(hit);
     fs.readFile(abs, (rerr, data) => {
       if (rerr) return sendJson(res, 404, { error: 'Tidak ditemukan' });
-      let gz;
-      try { gz = zlib.gzipSync(data, { level: 6 }); } catch { gz = data; }
+      let gz = null;
+      try { gz = zlib.gzipSync(data, { level: 6 }); } catch { gz = null; }
       const entry = { mtimeMs: st.mtimeMs, size: st.size, raw: data, gz };
       gzipAssetCache.set(rel, entry);
       return send(entry);
@@ -743,18 +753,52 @@ function serveStatic(req, res, urlPath, searchParams) {
     ? 'public, max-age=31536000, immutable'
     : 'no-cache';
   if (GZIP_ASSETS.has(rel)) return serveGzipAsset(req, res, abs, rel, cacheControl);
+  if (rel === 'index.html') {
+    // index.html ikut gzip+ETag (v0.47.1): hasil substitusi ?v=
+    // di-cache berkunci mtime+ukuran+versi, tetap no-cache supaya
+    // browser selalu memvalidasi (304 bila tidak berubah).
+    return fs.stat(abs, (err, st) => {
+      if (err || !st.isFile()) return sendJson(res, 404, { error: 'Tidak ditemukan' });
+      const hit = gzipAssetCache.get(rel);
+      const sendIndex = (entry) => {
+        const gzip = acceptsGzip(req) && entry.gz && entry.gz.length < entry.raw.length;
+        const etag = 'W/"' + entry.size + '-' + Math.round(entry.mtimeMs) + '-' + PKG.version + (gzip ? '-gz' : '') + '"';
+        const headers = {
+          'Content-Type': 'text/html', 'Cache-Control': 'no-cache',
+          ETag: etag, Vary: 'Accept-Encoding',
+        };
+        const inm = String(req.headers['if-none-match'] || '');
+        if (inm.split(',').map((x) => x.trim()).includes(etag) || inm.trim() === '*') {
+          res.writeHead(304, headers);
+          return res.end();
+        }
+        const body = gzip ? entry.gz : entry.raw;
+        if (gzip) headers['Content-Encoding'] = 'gzip';
+        headers['Content-Length'] = body.length;
+        res.writeHead(200, headers);
+        return res.end(body);
+      };
+      if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size && hit.version === PKG.version) {
+        return sendIndex(hit);
+      }
+      return fs.readFile(abs, (rerr, data) => {
+        if (rerr) return sendJson(res, 404, { error: 'Tidak ditemukan' });
+        let html = data.toString('utf8');
+        for (const asset of VERSIONED_ASSETS) {
+          html = html.split('"' + asset + '"').join('"' + asset + '?v=' + PKG.version + '"');
+        }
+        const raw = Buffer.from(html, 'utf8');
+        let gz = null;
+        try { gz = zlib.gzipSync(raw, { level: 6 }); } catch { gz = null; }
+        const entry = { mtimeMs: st.mtimeMs, size: st.size, version: PKG.version, raw, gz };
+        gzipAssetCache.set(rel, entry);
+        return sendIndex(entry);
+      });
+    });
+  }
   fs.readFile(abs, (err, data) => {
     if (err) return sendJson(res, 404, { error: 'Tidak ditemukan' });
     const headers = { 'Content-Type': MIME[path.extname(abs)] || 'application/octet-stream' };
-    if (rel === 'index.html') {
-      let html = data.toString('utf8');
-      for (const asset of VERSIONED_ASSETS) {
-        html = html.split('"' + asset + '"').join('"' + asset + '?v=' + PKG.version + '"');
-      }
-      headers['Cache-Control'] = 'no-cache';
-      res.writeHead(200, headers);
-      return res.end(html);
-    }
     headers['Cache-Control'] = cacheControl;
     headers['Content-Length'] = data.length;
     res.writeHead(200, headers);
@@ -1324,8 +1368,12 @@ const server = http.createServer(async (req, res) => {
         catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
       }
       if (userOne && req.method === 'DELETE') {
-        try { return sendJson(res, 200, auth.deleteUser(decodeURIComponent(userOne[1]))); }
-        catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
+        try {
+          const username = decodeURIComponent(userOne[1]);
+          const result = auth.deleteUser(username);
+          appearance.remove(username); // catatan sinkron tampilan ikut bersih
+          return sendJson(res, 200, result);
+        } catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
       }
 
       // --- Sesi aktif + verifikasi dua langkah (v0.21.0) ---
@@ -2171,7 +2219,19 @@ const server = http.createServer(async (req, res) => {
       }
 
       // Riwayat metrik untuk grafik dashboard (lib/history.js).
-      if (p === '/api/history' && req.method === 'GET') return sendJson(res, 200, { points: history.getPoints() });
+      // ?since=<ms epoch> memotong di server; tanpa since semua
+      // titik seperti sebelumnya (kompatibilitas klien lama).
+      if (p === '/api/history' && req.method === 'GET') {
+        const sinceRaw = url.searchParams.get('since');
+        if (sinceRaw != null && sinceRaw !== '') {
+          const since = Number(sinceRaw);
+          if (!Number.isFinite(since) || since < 0) {
+            return sendJson(res, 400, { error: 'Parameter since harus ms epoch bilangan >= 0' });
+          }
+          return sendJson(res, 200, { points: history.getPoints(since) });
+        }
+        return sendJson(res, 200, { points: history.getPoints() });
+      }
       if (p === '/api/history' && req.method === 'DELETE') return sendJson(res, 200, history.clear());
 
       // Papan Tempel (lib/notes.js).

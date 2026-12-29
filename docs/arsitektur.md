@@ -88,3 +88,5 @@ keinode/
   docs/                dokumentasi per topik, riset installer, laporan audit
   test/smoke.js        smoke test otomatis (nol dependensi)
 ```
+
+- **Riwayat + aset (v0.47.1)**: `/api/history?since=<ms>` memotong titik di server (Dashboard 1 jam terakhir; tanpa parameter semua titik seperti sebelumnya). CPU% memakai cache singkat + single-flight. `index.html`, xterm, fa-icons, dan font ikut gzip+ETag (index tetap `no-cache` dengan 304 sah; font hanya di-gzip bila lebih kecil).

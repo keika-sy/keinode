@@ -26,7 +26,7 @@ cd "$(dirname "$_keinode_self")"
 # dengan terminal web, langkah [n/total], cek ok/warn/fail berwarna.
 # Warna HANYA bila stdout terminal sungguhan dan NO_COLOR tidak
 # disetel (pipe/redirect/log = teks polos tanpa kode ANSI).
-if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != "dumb" ]; then
+if [ -t 1 ] && [ -z "${NO_COLOR+x}" ] && [ "${TERM:-}" != "dumb" ]; then
   C_GREEN=$(printf '\033[32m'); C_YELLOW=$(printf '\033[33m'); C_RED=$(printf '\033[31m')
   C_DIM=$(printf '\033[90m'); C_BOLD=$(printf '\033[1m'); C_RESET=$(printf '\033[0m')
 else
@@ -47,7 +47,7 @@ step() { printf '%s\n' "${C_BOLD}[$1/$2]${C_RESET} $3"; }
 # spin_wait <detik> <label>: animasi |/-\ selama menunggu, lalu bersihkan.
 spin_wait() {
   _secs="$1"; _label="$2"
-  if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != "dumb" ]; then
+  if [ -t 1 ] && [ -z "${NO_COLOR+x}" ] && [ "${TERM:-}" != "dumb" ]; then
     _frames='|/-\'; _i=0; _ticks=$((_secs * 10))
     while [ "$_i" -lt "$_ticks" ]; do
       _f="$(printf '%s' "$_frames" | cut -c $((_i % 4 + 1)))"
@@ -66,6 +66,21 @@ info() { printf '%s\n' "${C_DIM}[info]${C_RESET} $*"; }
 mkdir -p data
 PIDFILE="data/keinode.pid"
 LOGFILE="data/keinode.log"
+
+# PORT ramah (v0.47.1): nilai bukan bilangan 1-65535 ditolak dengan
+# pesan jelas sebelum Node/pidfile disentuh, bukan error listen mentah.
+validate_port() {
+  _port="${PORT:-8080}"
+  case "$_port" in
+    ''|*[!0-9]*)
+      warn "PORT tidak valid: \"$_port\" — pakai bilangan bulat 1–65535, mis. PORT=8080 keinode ${1:-start}"
+      return 1 ;;
+  esac
+  if [ "$_port" -lt 1 ] || [ "$_port" -gt 65535 ]; then
+    warn "PORT tidak valid: \"$_port\" — pakai bilangan bulat 1–65535, mis. PORT=8080 keinode ${1:-start}"
+    return 1
+  fi
+}
 
 # Penjaga versi Node (v0.31.1): KeiNode mendukung Node >= 13 (HP lama
 # pemilik mentok di Node v13.0.0, kode server di-backport ke sana).
@@ -100,11 +115,23 @@ pid_is_keinode() {
   case "$_pid" in ''|*[!0-9]*) return 1 ;; esac
   kill -0 "$_pid" 2>/dev/null || return 1
   [ -r "/proc/$_pid/cmdline" ] || return 1
-  _cmd="$(tr '\0' ' ' < "/proc/$_pid/cmdline" 2>/dev/null)"
-  case "$_cmd" in
-    *node*server.js*) return 0 ;;
-    *) return 1 ;;
-  esac
+  # Identitas terikat server.js PROJECT INI (v0.47.1): token argv
+  # harus persis "$PWD/server.js", atau "server.js"/"./server.js"
+  # dengan cwd proses = folder project ini. Node server.js project
+  # lain tidak pernah dianggap (apalagi dibunuh sebagai) KeiNode.
+  _is_node=0
+  _is_ours=0
+  _cwd="$(readlink "/proc/$_pid/cwd" 2>/dev/null || true)"
+  while IFS= read -r _arg || [ -n "$_arg" ]; do
+    case "${_arg##*/}" in node|nodejs) _is_node=1 ;; esac
+    if [ "$_arg" = "$PWD/server.js" ]; then _is_ours=1; fi
+    case "$_arg" in
+      server.js|./server.js) [ "$_cwd" = "$PWD" ] && _is_ours=1 ;;
+    esac
+  done <<EOF_CMDLINE
+$(tr '\0' '\n' < "/proc/$_pid/cmdline" 2>/dev/null)
+EOF_CMDLINE
+  [ "$_is_node" = "1" ] && [ "$_is_ours" = "1" ]
 }
 
 # Pid KeiNode yang benar-benar jalan (pidfile + identitas terverifikasi),
@@ -195,29 +222,51 @@ print_usage() {
   echo "  keinode logs -f    ikuti log langsung (Ctrl+C berhenti)"
 }
 
-# Status/doctor/logs/TUI dirender lib/cli.js (Node >= 13). exec supaya
-# sinyal (Ctrl+C logs -f / TUI) langsung ke Node, bukan nyangkut di
-# wrapper shell. Tanpa Node, status/logs jatuh ke bentuk lama.
-cli_js() {
+# Status/doctor/logs/TUI dirender lib/cli.js (Node >= 13).
+# - cli_js_exec: exec supaya sinyal (Ctrl+C logs -f / TUI / doctor)
+#   langsung ke Node, bukan nyangkut di wrapper shell.
+# - cli_js_try: TANPA exec untuk status/logs non-follow, supaya
+#   fallback bentuk lama benar-benar hidup bila Node tidak ada atau
+#   renderer kaya gagal (exec lama membuat fallback tidak terjangkau).
+cli_js_exec() {
   if command -v node >/dev/null 2>&1; then
     exec node lib/cli.js "$@"
   fi
   return 127
 }
+cli_js_try() {
+  if command -v node >/dev/null 2>&1; then
+    node lib/cli.js "$@"
+    return $?
+  fi
+  return 127
+}
+no_node_hint() {
+  warn "Node.js tidak ditemukan — KeiNode butuh Node.js >= 13."
+  echo "    Di Termux, pasang dengan: pkg install -y nodejs" >&2
+}
 
 case "${1:-}" in
-  start) do_start ;;
+  start) validate_port start && do_start ;;
   stop) do_stop ;;
-  restart) do_restart ;;
+  restart) validate_port restart && do_restart ;;
   status)
+    validate_port status || exit 2
     _pid="$(running_pid || true)"
-    if ! cli_js status --pid "${_pid:-0}" --port "${PORT:-8080}"; then
+    if ! cli_js_try status --pid "${_pid:-0}" --port "${PORT:-8080}"; then
+      if ! command -v node >/dev/null 2>&1; then no_node_hint; else warn "Tampilan status kaya gagal — menampilkan bentuk sederhana."; fi
       if [ -n "${_pid:-}" ]; then echo "running (pid $_pid)"; else echo "stopped"; fi
     fi
     ;;
   doctor)
+    validate_port doctor || exit 2
+    if ! command -v node >/dev/null 2>&1; then
+      no_node_hint
+      echo "    Doctor butuh Node untuk memeriksa panel; pasang Node lalu jalankan keinode doctor lagi." >&2
+      exit 1
+    fi
     _pid="$(running_pid || true)"
-    cli_js doctor --pid "${_pid:-0}" --port "${PORT:-8080}"
+    cli_js_exec doctor --pid "${_pid:-0}" --port "${PORT:-8080}"
     ;;
   logs)
     shift
@@ -229,19 +278,28 @@ case "${1:-}" in
         *) _lines="$_arg" ;;
       esac
     done
-    if ! cli_js logs --lines "$_lines" $_follow; then
-      # Tanpa Node: tail polos tetap berguna.
-      if [ -n "$_follow" ]; then tail -n "$_lines" -f "$LOGFILE"; else tail -n "$_lines" "$LOGFILE"; fi
+    if [ -n "$_follow" ]; then
+      # Follow: exec (Ctrl+C langsung ke Node); tanpa Node tail -f.
+      if command -v node >/dev/null 2>&1; then
+        cli_js_exec logs --lines "$_lines" -f
+      else
+        no_node_hint
+        tail -n "$_lines" -f "$LOGFILE"
+      fi
+    elif ! cli_js_try logs --lines "$_lines"; then
+      # Tanpa Node / renderer gagal: tail polos tetap berguna.
+      if ! command -v node >/dev/null 2>&1; then no_node_hint; else warn "Tampilan log kaya gagal — menampilkan tail polos."; fi
+      tail -n "$_lines" "$LOGFILE"
     fi
     ;;
   '')
     # Tanpa argumen: menu TUI bila terminal sungguhan dua arah,
     # selain itu (pipe/skrip) usage polos seperti sebelumnya.
     if [ -t 0 ] && [ -t 1 ] && command -v node >/dev/null 2>&1; then
+      validate_port status || exit 2
       _pid="$(running_pid || true)"
-      if ! cli_js tui --pid "${_pid:-0}" --port "${PORT:-8080}"; then
-        print_usage
-      fi
+      cli_js_exec tui --pid "${_pid:-0}" --port "${PORT:-8080}"
+      # exec tidak pernah kembali; TUI non-tty sudah disaring di atas.
     else
       print_usage
     fi

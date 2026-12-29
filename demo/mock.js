@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.47.0';
+  var VERSION = '0.47.1';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -129,6 +129,68 @@
   var pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'stopped', mode: 'tcp', localPort: null, address: null, url: null, startedAt: null, expiresAt: null, ttlMinutes: 60, panelPort: 8080, sshPort: 8022, logs: [] };
   var wallpaperState = { has: false, loginVisible: false };
   var appearanceState = { sync: false, appearance: null, updatedAt: null };
+  // State galeri demo (v0.47.1): satu sumber untuk GET + delete,
+  // jadi Hapus permanen benar-benar menghilangkan item + total.
+  var galleryFolders = [
+    { id: 'DCIM/Camera', name: 'Camera', label: 'Camera', path: 'DCIM/Camera', total: 2, counts: { image: 1, video: 1, audio: 0 } },
+    { id: 'Pictures/WhatsApp', name: 'WhatsApp', label: 'WhatsApp', path: 'Pictures/WhatsApp', total: 1, counts: { image: 1, video: 0, audio: 0 } },
+    { id: 'Music', name: 'Music', label: 'Music', path: 'Music', total: 1, counts: { image: 0, video: 0, audio: 1 } },
+    { id: 'Download', name: 'Download', label: 'Download', path: 'Download', total: 1, counts: { image: 0, video: 1, audio: 0 } },
+  ];
+  var galleryByFolder = {
+    'DCIM/Camera': [
+      { path: 'VID_contoh.mp4', name: 'VID_contoh.mp4', size: 5242880, mtime: iso(now - 36e5), kind: 'video', folder: 'DCIM/Camera' },
+      { path: 'IMG_contoh.jpg', name: 'IMG_contoh.jpg', size: 1048576, mtime: iso(now - 72e5), kind: 'image', folder: 'DCIM/Camera' },
+    ],
+    'Pictures/WhatsApp': [
+      { path: 'IMG_wa.jpg', name: 'IMG_wa.jpg', size: 524288, mtime: iso(now - 9e6), kind: 'image', folder: 'Pictures/WhatsApp' },
+    ],
+    'Music': [
+      { path: 'lagu-contoh.mp3', name: 'lagu-contoh.mp3', size: 3145728, mtime: iso(now - 108e5), kind: 'audio', folder: 'Music' },
+    ],
+    'Download': [
+      { path: 'klip-unduhan.mp4', name: 'klip-unduhan.mp4', size: 7340032, mtime: iso(now - 144e5), kind: 'video', folder: 'Download' },
+    ],
+  };
+  function galleryFolderMeta(f) {
+    var items = galleryByFolder[f.id] || [];
+    var counts = { image: 0, video: 0, audio: 0 };
+    items.forEach(function (it) { if (counts[it.kind] != null) counts[it.kind]++; });
+    return { id: f.id, name: f.name, label: f.label, path: f.path, total: items.length, counts: counts };
+  }
+  // Validasi appearance demo meniru lib/appearance.js (v0.47.1).
+  function normalizeDemoAppearance(raw) {
+    var THEMES = ['light', 'dark', 'glass', 'win11', 'win7', 'winxp', 'win95', 'macos'];
+    var PRESETS = ['pegunungan', 'tengah-malam', 'aurora', 'senja', 'hutan', 'grafit'];
+    var WIDGETS = ['clock', 'cpu', 'ram', 'disk', 'battery', 'network', 'uptime', 'temp', 'load', 'processes', 'servers-online', 'notes', 'shortcuts', 'speedtest', 'schedules'];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    if (THEMES.indexOf(raw.theme) === -1) return null;
+    var g = raw.glass;
+    if (!g || typeof g !== 'object' || Array.isArray(g) || PRESETS.indexOf(g.preset) === -1) return null;
+    if (!Array.isArray(raw.widgets) || raw.widgets.length > WIDGETS.length) return null;
+    var seen = {}; var widgets = [];
+    for (var i = 0; i < raw.widgets.length; i++) {
+      var w = raw.widgets[i];
+      if (!w || typeof w !== 'object' || WIDGETS.indexOf(w.id) === -1 || seen[w.id]) return null;
+      seen[w.id] = 1;
+      widgets.push({ id: w.id, size: w.size === 'wide' ? 'wide' : 'small' });
+    }
+    function clamp(v, min, max, fb) {
+      var n = Number(v);
+      if (!isFinite(n) || v === '' || v == null) return fb;
+      return Math.min(max, Math.max(min, Math.round(n)));
+    }
+    return {
+      theme: raw.theme,
+      glass: {
+        preset: g.preset, dim: clamp(g.dim, 0, 85, 45),
+        cardOpacity: clamp(g.cardOpacity, 5, 95, 55),
+        cardBlur: clamp(g.cardBlur, 0, 30, 18),
+        blur: g.blur === true, useWallpaper: g.useWallpaper === true,
+      },
+      widgets: widgets,
+    };
+  }
   // Backup tersimpan per server (bentuk sama lib/serverbackups.js).
   var serverBackups = {
     'api-demo': [{ file: 'keinode-server-api-demo-20261221-120000.zip', size: 18432, createdAt: iso(now - 864e5) }],
@@ -136,12 +198,13 @@
   };
   var cfSelection = { accountId: null, tunnelId: null };
   var changelog = [
+    { version: '0.47.1', title: 'Audit + rapihkan: deploy aman, WebDAV titik, CLI, performa', notes: ['Deploy ZIP memvalidasi port/target/symlink sebelum tukar dan mengembalikan isi lama bila pencatatan gagal. WebDAV memblokir berkas/folder diawali titik (.ssh/.env). CLI: PORT ramah, doctor tanpa Node, boot KEINODE_DIR ditulis installer. Dashboard riwayat 1 jam dari server, gzip index/xterm. Label Sinkronkan tampilan ke akun, Windows 95 Retro, galeri Hapus permanen/Buat link berbagi/Detail berkas.'] },
     { version: '0.47.0', title: 'Tampilan CLI: menu, status kaya, doctor, logs -f', notes: ['Perintah keinode tanpa argumen di terminal membuka menu interaktif (panah/j-k, Enter, q). keinode status menampilkan panel + uptime/CPU/RAM/baterai/proses, keinode doctor memeriksa Node/port/izin/Termux:Boot/baterai dengan saran, keinode logs -f mengikuti log berwarna per level, dan start/install punya spinner + progress bar di terminal. NO_COLOR/pipe tetap polos.'] },
     { version: '0.46.0', title: 'Deploy ZIP, Jeda Live, sparkline, drag-drop', notes: ['Hosting: tarik & letakkan ZIP berisi index.html untuk deploy satu langkah + redeploy aman staging. Dashboard: badge ONLINE/OFFLINE/JEDA, terakhir sinkron, tombol Jeda Live, sparkline tren CPU/RAM ±2 menit + Max. Berkas: drag-and-drop unggah. Console install/start/CLI berbanner smslant hijau + langkah berlabel, tanpa warna di pipe/NO_COLOR.'] },
     { version: '0.45.0', title: 'Sinkron tema ke akun', notes: ['Toggle Sinkronkan tema ke akun di kartu Tema Pengaturan (bawaan mati): tema, preset/slider kaca, dan susunan widget disimpan di server per akun, jadi perangkat lain yang masuk dengan akun yang sama langsung memakai tampilan yang sama. Mati = kembali per perangkat.'] },
     { version: '0.44.5', title: 'Hapus galeri permanen', notes: ['Tombol Hapus di galeri kini menghapus berkas permanen sesudah konfirmasi tidak bisa dipulihkan; tidak lagi masuk Tong Sampah. Tong Sampah Berkas biasa tidak berubah.'] },
     { version: '0.44.4', title: 'Widget jam bersih rata tengah', notes: ['Label JAM & SAPAAN dihapus; sapaan, jam, dan tanggal rata tengah. Aksi galeri: Hapus ke Tong Sampah, Unduh, Bagikan, Info dari tile/viewer/pemutar.'] },
-    { version: '0.44.4', title: 'Perbaikan boot macet', notes: ['Panel tidak lagi berhenti di layar Memuat KeiNode sesudah update v0.44.2; penjaga boot menampilkan pesan + tombol Muat Ulang bila panel gagal dimuat lebih dari 10 detik.'] },
+    { version: '0.44.3', title: 'Perbaikan boot macet', notes: ['Panel tidak lagi berhenti di layar Memuat KeiNode sesudah update v0.44.2; penjaga boot menampilkan pesan + tombol Muat Ulang bila panel gagal dimuat lebih dari 10 detik.'] },
     { version: '0.44.2', title: 'Tombol panduan Dashboard dihapus', notes: ['Tombol tanda tanya panduan widget di Dashboard dihapus; panduan Widget Dashboard tetap di Bantuan, tombol panduan view lain tetap. Optimasi responsif: polling/render hemat saat tersembunyi, blur permukaan boros dimatikan, drag/listener ter-throttle.'] },
     { version: '0.44.1', title: 'Atur Widget di Pengaturan + scroll mode edit', notes: ['Atur Widget Dashboard dari Pengaturan; mode edit tetap bisa digulir, seret dari pegangan atau tahan.'] },
     { version: '0.44.0', title: 'Custom widget Dashboard', notes: ['Grid widget Dashboard bisa diatur: Atur Widget untuk seret urutan, sembunyikan, ubah ukuran, tambah widget (Proses Berjalan, Server Online, Catatan Cepat, Pintasan Aksi, Speedtest Terakhir, Jadwal), dan Reset Bawaan. Susunan tersimpan per perangkat.'] },
@@ -327,27 +390,8 @@
       return { ok: true, plugin: 'hello', keinodeVersion: VERSION, activeSeconds: 3600, demo: true };
     },
     '/api/gallery': function (q) {
-      var folders = [
-        { id: 'DCIM/Camera', name: 'Camera', label: 'Camera', path: 'DCIM/Camera', total: 2, counts: { image: 1, video: 1, audio: 0 } },
-        { id: 'Pictures/WhatsApp', name: 'WhatsApp', label: 'WhatsApp', path: 'Pictures/WhatsApp', total: 1, counts: { image: 1, video: 0, audio: 0 } },
-        { id: 'Music', name: 'Music', label: 'Music', path: 'Music', total: 1, counts: { image: 0, video: 0, audio: 1 } },
-        { id: 'Download', name: 'Download', label: 'Download', path: 'Download', total: 1, counts: { image: 0, video: 1, audio: 0 } },
-      ];
-      var byFolder = {
-        'DCIM/Camera': [
-          { path: 'VID_contoh.mp4', name: 'VID_contoh.mp4', size: 5242880, mtime: iso(now - 36e5), kind: 'video', folder: 'DCIM/Camera' },
-          { path: 'IMG_contoh.jpg', name: 'IMG_contoh.jpg', size: 1048576, mtime: iso(now - 72e5), kind: 'image', folder: 'DCIM/Camera' },
-        ],
-        'Pictures/WhatsApp': [
-          { path: 'IMG_wa.jpg', name: 'IMG_wa.jpg', size: 524288, mtime: iso(now - 9e6), kind: 'image', folder: 'Pictures/WhatsApp' },
-        ],
-        'Music': [
-          { path: 'lagu-contoh.mp3', name: 'lagu-contoh.mp3', size: 3145728, mtime: iso(now - 108e5), kind: 'audio', folder: 'Music' },
-        ],
-        'Download': [
-          { path: 'klip-unduhan.mp4', name: 'klip-unduhan.mp4', size: 7340032, mtime: iso(now - 144e5), kind: 'video', folder: 'Download' },
-        ],
-      };
+      var folders = galleryFolders.map(galleryFolderMeta);
+      var byFolder = galleryByFolder;
       var folderId = q.get('folder') || folders[0].id;
       var all = byFolder[folderId] || [];
       var offset = Number(q.get('offset') || 0);
@@ -439,7 +483,15 @@
   // Mutasi: simulasikan seperlunya di memori + toast demo.
   function mutate(path, method, body) {
     demoToast();
-    if (path === '/api/gallery/delete' && method === 'POST') return { ok: true, demo: true };
+    if (path === '/api/gallery/delete' && method === 'POST') {
+      var gfolder = body && body.folder; var gpath = body && body.path;
+      var gitems = galleryByFolder[gfolder];
+      if (!gitems || !gpath) return { error: 'Berkas tidak ditemukan', _status: 404 };
+      var gidx = gitems.findIndex(function (it) { return it.path === gpath; });
+      if (gidx === -1) return { error: 'Berkas tidak ditemukan', _status: 404 };
+      gitems.splice(gidx, 1);
+      return { ok: true, demo: true };
+    }
     if (path === '/api/notes' && method === 'POST' && body && body.text) {
       var n = { id: 'demo' + Math.random().toString(36).slice(2, 8), text: String(body.text), createdAt: iso(Date.now()) };
       notes.unshift(n); return n;
@@ -692,7 +744,19 @@
       return Object.assign({ ok: true }, pinggyState);
     }
     if (path === '/api/appearance') {
-      appearanceState = { sync: !!(body && body.sync), appearance: (body && body.appearance) || appearanceState.appearance, updatedAt: Date.now() };
+      if (!body || typeof body.sync !== 'boolean') {
+        return { error: 'sync harus boolean', _status: 400 };
+      }
+      var normalized = null;
+      if (body.appearance != null) {
+        normalized = normalizeDemoAppearance(body.appearance);
+        if (!normalized) return { error: 'Tampilan tidak sah (tema/preset/widget tidak dikenal)', _status: 400 };
+      }
+      appearanceState = {
+        sync: body.sync,
+        appearance: normalized || appearanceState.appearance,
+        updatedAt: Date.now(),
+      };
       return appearanceState;
     }
     if (path === '/api/wallpaper/login-visibility') {
@@ -759,7 +823,8 @@
       data = { error: 'Fitur ini tidak disimulasikan di demo KeiNode (GET ' + u.pathname + '). Di KeiNode asli rute ini bekerja sungguhan.' };
     }
     else data = mutate(u.pathname, method, body);
-    var statusCode = data && data.error ? 404 : 200;
+    var statusCode = data && data._status ? data._status : (data && data.error ? 404 : 200);
+    if (data && data._status) delete data._status;
     return Promise.resolve(new Response(JSON.stringify(data), {
       status: statusCode, headers: { 'Content-Type': 'application/json' },
     }));
@@ -833,11 +898,37 @@
         // Deploy ZIP Hosting (v0.46.0): simulasikan situs baru/redeploy
         // di memori — nama sama tanpa overwrite menjawab 409 seperti asli.
         if (u.pathname === '/api/sites/deploy') {
-          var dname = u.searchParams.get('name') || 'situs-demo';
+          // Validasi dasar meniru server asli (v0.47.1): nama wajib
+          // maks 60, port sah/tidak cadangan/tidak bentrok, berkas
+          // .zip maks 50 MB berisi index.html.
+          var failDeploy = function (status, message) {
+            self.status = status;
+            self.responseText = JSON.stringify({ error: message });
+            demoToast();
+            if (self.onload) self.onload();
+          };
+          var dname = (u.searchParams.get('name') || '').trim();
+          if (!dname) return failDeploy(400, 'Nama situs wajib diisi');
+          if (dname.length > 60) return failDeploy(400, 'Nama situs maksimal 60 karakter');
+          if (!file || !/\.zip$/i.test(file.name || '')) return failDeploy(400, 'Deploy Hosting hanya menerima berkas .zip');
+          if (total > 50 * 1024 * 1024) return failDeploy(413, 'ZIP terlalu besar (maksimal 50 MB)');
+          var dportRaw = u.searchParams.get('port');
+          var dport = dportRaw ? Number(dportRaw) : null;
+          if (dportRaw && (!Number.isInteger(dport) || dport < 1024 || dport > 65535)) {
+            return failDeploy(400, 'Port harus bilangan bulat 1024–65535');
+          }
+          var RESERVED = [8080, 8022, 8090, 8081, 8082, 8384, 20128, 3306, 5432, 6379, 27017];
+          if (dport && RESERVED.indexOf(dport) !== -1) {
+            return failDeploy(400, 'Port ' + dport + ' dipakai layanan KeiNode lain');
+          }
           var existingSite = sites.filter(function (x) { return x.name.toLowerCase() === dname.toLowerCase(); })[0];
+          if (dport && sites.some(function (x) { return x.port === dport && x !== existingSite; })) {
+            return failDeploy(409, 'Port ' + dport + ' sudah dipakai situs lain');
+          }
+          var finishDeploy = function () {
           if (existingSite && u.searchParams.get('overwrite') !== '1') {
             self.status = 409;
-            self.responseText = JSON.stringify({ error: 'Situs "' + existingSite.name + '" sudah ada — konfirmasi untuk menimpa isinya (redeploy)', needsOverwrite: true });
+            self.responseText = JSON.stringify({ error: 'Situs "' + existingSite.name + '" sudah ada — konfirmasi untuk menimpa isinya (deploy ulang)', needsOverwrite: true });
             demoToast();
             if (self.onload) self.onload();
             return;
@@ -849,6 +940,7 @@
             processName: 'hosting-demo', status: 'running', pid: 12347,
             urls: { local: 'http://127.0.0.1:' + (8100 + sites.length), lan: null }, health: null,
           };
+          if (dport) { site.port = dport; site.urls = { local: 'http://127.0.0.1:' + dport, lan: null }; }
           site.status = 'running'; site.pid = 12347;
           if (!existingSite) sites.push(site);
           self.status = existingSite ? 200 : 201;
@@ -857,6 +949,25 @@
           }));
           demoToast();
           if (self.onload) self.onload();
+          };
+          // Nama entri ZIP tersimpan polos di header lokal/pusat:
+          // index.html terdeteksi tanpa membuka kompresi. Berkas
+          // tanpa arrayBuffer (harness uji) melewati cek ini.
+          if (file && typeof file.arrayBuffer === 'function') {
+            file.arrayBuffer().then(function (buf) {
+              var bytes = new Uint8Array(buf);
+              var text = '';
+              for (var bi = 0; bi < bytes.length; bi += 8192) {
+                text += String.fromCharCode.apply(null, bytes.subarray(bi, bi + 8192));
+              }
+              if (text.indexOf('index.html') === -1) {
+                return failDeploy(400, 'ZIP tidak berisi index.html (di akar atau satu folder teratas)');
+              }
+              finishDeploy();
+            }).catch(function () { finishDeploy(); });
+          } else {
+            finishDeploy();
+          }
           return;
         }
         var dir = u.searchParams.get('path') || '';

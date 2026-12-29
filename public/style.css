@@ -2069,3 +2069,43 @@ body{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
 .drop-zone:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .drop-hint{font-size:var(--fs-xs)}
 #fileList.drag-over{outline:2px dashed var(--focus);outline-offset:4px;border-radius:var(--radius,14px)}
+
+/* --- v0.47.1 audit rapihkan --- */
+/* Toast tidak menutupi sheet "Lainnya": saat sheet terbuka toast
+   pindah ke atas layar (aria-live tetap sama). */
+body.sheet-open .toast-box{bottom:auto;top:calc(12px + env(safe-area-inset-top))}
+body.sheet-open .toast{transform:translateY(-10px) scale(.96)}
+body.sheet-open .toast.show{transform:translateY(0) scale(1)}
+/* Chip folder galeri: fade tepi menandakan bisa digeser horizontal. */
+.gallery-folders{
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 18px,#000 calc(100% - 18px),transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 18px,#000 calc(100% - 18px),transparent);
+  padding-left:18px;padding-right:18px;
+}
+/* Live bar kontras di tema wallpaper + XP/95: alas sendiri supaya
+   badge/muted terbaca di latar apa pun. */
+.live-bar{padding:6px 8px;border-radius:12px}
+[data-theme="glass"] .live-bar{background:rgba(8,12,18,.58);color:#eef6ff}
+[data-theme="glass"] .live-bar .muted{color:#c9d9ea}
+[data-theme="win11"] .live-bar,[data-theme="macos"] .live-bar{background:rgba(255,255,255,.78);color:#17202b}
+[data-theme="win7"] .live-bar{background:rgba(240,248,252,.8);color:#10222e}
+[data-theme="win11"] .live-bar .muted,[data-theme="win7"] .live-bar .muted,[data-theme="macos"] .live-bar .muted{color:#3d4a57}
+[data-theme="winxp"] .live-bar{background:#ece9d8;color:#10233f;border:1px solid #7f9db9;border-radius:8px}
+[data-theme="winxp"] .live-bar .muted{color:#33475f}
+[data-theme="winxp"] .badge.live-paused{background:#f7c948;color:#3a2a00;border-color:#8a6d00}
+[data-theme="win95"] .live-bar{background:#c0c0c0;color:#000;border:2px solid;border-color:#fff #808080 #808080 #fff;border-radius:0}
+[data-theme="win95"] .live-bar .muted{color:#1c1c1c}
+[data-theme="win95"] .badge.live-paused{background:#ffff00;color:#000}
+.badge.live-paused.live-offline{background:var(--danger);color:var(--danger-ink)}
+[data-theme="win95"] .badge.live-paused.live-offline{background:#800000;color:#fff}
+[data-theme="winxp"] .badge.live-paused.live-offline{background:#c42b1c;color:#fff}
+/* Deploy ZIP sibuk: zona + kolom tidak bisa diubah/diketuk ulang. */
+.drop-zone.busy{opacity:.62;cursor:progress}
+.drop-zone[aria-disabled="true"]{pointer-events:none}
+/* Pencarian Berkas di layar sempit: segmented lebih ramping supaya
+   placeholder tidak terpotong di 390px. */
+@media (max-width:480px){
+  .files-search{gap:6px}
+  .files-search .segmented{flex-basis:104px}
+  .files-search>.btn{padding-left:10px;padding-right:10px}
+}

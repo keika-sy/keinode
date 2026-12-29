@@ -24,7 +24,7 @@ cd "$(dirname "$_keinode_self")"
 # dengan terminal web, langkah [n/total], cek ok/warn/fail berwarna.
 # Warna HANYA bila stdout terminal sungguhan dan NO_COLOR tidak
 # disetel (pipe/redirect/log = teks polos tanpa kode ANSI).
-if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != "dumb" ]; then
+if [ -t 1 ] && [ -z "${NO_COLOR+x}" ] && [ "${TERM:-}" != "dumb" ]; then
   C_GREEN=$(printf '\033[32m'); C_YELLOW=$(printf '\033[33m'); C_RED=$(printf '\033[31m')
   C_DIM=$(printf '\033[90m'); C_BOLD=$(printf '\033[1m'); C_RESET=$(printf '\033[0m')
 else
@@ -72,6 +72,15 @@ if ! check_node_version; then
   exit 1
 fi
 PORT="${PORT:-8080}"
+case "$PORT" in
+  ''|*[!0-9]*)
+    warn "PORT tidak valid: \"$PORT\" — pakai bilangan bulat 1–65535, mis. PORT=8080 ./start.sh"
+    exit 2 ;;
+esac
+if [ "$PORT" -lt 1 ] || [ "$PORT" -gt 65535 ]; then
+  warn "PORT tidak valid: \"$PORT\" — pakai bilangan bulat 1–65535, mis. PORT=8080 ./start.sh"
+  exit 2
+fi
 print_banner
 ok "Node: $(node -v)"
 printf '%s\n' "${C_BOLD}KeiNode: http://127.0.0.1:${PORT}${C_RESET} (foreground — Ctrl+C untuk berhenti)"

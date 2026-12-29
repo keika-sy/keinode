@@ -299,7 +299,7 @@ async function checkAuth() {
     // menembak endpoint terautentikasi dan memicu 401 berulang.
     clearInterval(statusTimer); clearInterval(historyTimer);
     currentUsername = ''; currentRole = null; currentPermissions = null;
-    appearanceSync = false;
+    cancelAppearanceSync();
     setWidgetEdit(false);
     for (const k of Object.keys(widgetData)) widgetData[k] = null;
     $('appView').classList.add('hidden');
@@ -313,7 +313,7 @@ async function checkAuth() {
       if (authBusy) return;
       authBusy = true; $('authBtn').disabled = true;
       try {
-        const body = { username: $('authUser').value, password: $('authPass').value };
+        const body = { username: $('authUser').value.trim(), password: $('authPass').value };
         const code = $('authTotp').value.trim();
         if (code) body.totpCode = code;
         const d = await api(s.setup ? '/api/login' : '/api/setup', { method: 'POST', body: JSON.stringify(body) });
@@ -340,6 +340,7 @@ async function checkAuth() {
   document.body.classList.remove('auth-screen');
   $('authView').classList.add('hidden'); $('appView').classList.remove('hidden');
   $('helpBtn').classList.remove('hidden'); $('menuBtn').classList.remove('hidden');
+  if ((s.username || '') !== currentUsername) cancelAppearanceSync();
   currentUsername = s.username || '';
   currentRole = s.role || null;
   currentPermissions = s.permissions || null;
@@ -406,7 +407,7 @@ $('authPass').addEventListener('blur', () => $('authCaps').classList.add('hidden
 // opasitas kartu, blur) tersimpan di 'keinode-glass' perangkat ini;
 // wallpaper unggahan tinggal di server (data/wallpaper.*).
 const THEME_ORDER = ['light', 'dark', 'glass', 'win11', 'win7', 'winxp', 'win95', 'macos'];
-const THEME_LABEL = { light: 'Klasik Terang', dark: 'Klasik Gelap', glass: 'Kaca', win11: 'Windows 11 Fluent', win7: 'Windows 7 Aero', winxp: 'Windows XP Luna', win95: 'Windows 95 retro', macos: 'macOS' };
+const THEME_LABEL = { light: 'Klasik Terang', dark: 'Klasik Gelap', glass: 'Kaca', win11: 'Windows 11 Fluent', win7: 'Windows 7 Aero', winxp: 'Windows XP Luna', win95: 'Windows 95 Retro', macos: 'macOS' };
 const THEME_COLORS = { light: '#FFC900', dark: '#17140f', glass: '#0f1115', win11: '#eef4fb', win7: '#7fb6c9', winxp: '#245edb', win95: '#008080', macos: '#f5f5f7' };
 // Tema yang memakai latar gradasi/wallpaper + slider kaca yang sama.
 const WALLPAPER_THEMES = ['glass', 'win11', 'win7', 'macos'];
@@ -447,6 +448,16 @@ function saveGlassCfg() {
 let appearanceSync = false;
 let applyingAppearance = false;
 let appearancePushTimer = null;
+// Generasi sinkron tampilan: naik tiap toggle/logout/ganti akun,
+// supaya timer debounce lama tidak pernah POST sesudah sinkron
+// dimatikan atau sesi berganti akun (v0.47.1).
+let appearanceGeneration = 0;
+function cancelAppearanceSync() {
+  appearanceGeneration++;
+  clearTimeout(appearancePushTimer);
+  appearancePushTimer = null;
+  appearanceSync = false;
+}
 function collectAppearance() {
   return {
     theme: currentTheme(),
@@ -456,13 +467,21 @@ function collectAppearance() {
 }
 function queueAppearanceSync() {
   if (!appearanceSync || applyingAppearance || !currentUsername) return;
+  const usernameAtQueue = currentUsername;
+  const generationAtQueue = appearanceGeneration;
   clearTimeout(appearancePushTimer);
   appearancePushTimer = setTimeout(async () => {
+    appearancePushTimer = null;
+    // Cek ulang tepat sebelum POST: toggle-off/logout/ganti akun
+    // sesudah timer dijadwalkan membatalkan kiriman ini.
+    if (!appearanceSync || currentUsername !== usernameAtQueue
+      || appearanceGeneration !== generationAtQueue) return;
     try {
       await api('/api/appearance', { method: 'POST', body: JSON.stringify({ sync: true, appearance: collectAppearance() }) });
     } catch {
+      if (currentUsername !== usernameAtQueue || appearanceGeneration !== generationAtQueue) return;
       const msg = $('themeMsg');
-      if (msg) msg.textContent = 'Sinkron tema gagal tersimpan ke server — periksa koneksi, lalu ubah lagi tampilannya.';
+      if (msg) msg.textContent = 'Sinkron tampilan gagal tersimpan ke server — periksa koneksi, lalu ubah lagi tampilannya.';
     }
   }, 600);
 }
@@ -493,22 +512,32 @@ function applyAppearance(a) {
   } finally { applyingAppearance = false; }
 }
 async function loadAppearanceSync() {
+  const usernameAtLoad = currentUsername;
+  const generationAtLoad = appearanceGeneration;
   try {
     const d = await api('/api/appearance');
+    if (currentUsername !== usernameAtLoad || appearanceGeneration !== generationAtLoad) return;
     appearanceSync = !!(d && d.sync);
     if (appearanceSync && d.appearance) applyAppearance(d.appearance);
-  } catch { appearanceSync = false; }
+  } catch {
+    if (currentUsername === usernameAtLoad && appearanceGeneration === generationAtLoad) appearanceSync = false;
+  }
   syncThemeUi();
 }
 if ($('themeSyncToggle')) $('themeSyncToggle').onchange = async (e) => {
   const enabled = !!e.target.checked;
+  // Timer debounce lama dibatalkan dulu di kedua arah: mematikan
+  // tidak boleh disusul POST sync:true dari perubahan sebelumnya.
+  const wasSync = appearanceSync;
+  cancelAppearanceSync();
+  appearanceSync = wasSync;
   try {
     await api('/api/appearance', {
       method: 'POST',
       body: JSON.stringify(enabled ? { sync: true, appearance: collectAppearance() } : { sync: false }),
     });
     appearanceSync = enabled;
-    toast(enabled ? 'Tema disinkronkan ke akun — perangkat lain ikut tampilan ini' : 'Sinkron tema mati — tampilan kembali per perangkat', 'success');
+    toast(enabled ? 'Tampilan disinkronkan ke akun — perangkat lain ikut tampilan ini' : 'Sinkron tampilan mati — tampilan kembali per perangkat', 'success');
   } catch (err) {
     e.target.checked = appearanceSync;
     toast(err.message, 'error');
@@ -627,9 +656,18 @@ function syncThemeUi() {
     : 'Belum ada wallpaper sendiri';
   const glassBox = $('glassSettings');
   if (glassBox) glassBox.classList.toggle('hidden', !WALLPAPER_THEMES.includes(t));
+  const glassNote = $('glassThemeNote');
+  if (glassNote) {
+    const fixed = !WALLPAPER_THEMES.includes(t);
+    glassNote.classList.toggle('hidden', !fixed);
+    if (fixed) {
+      glassNote.textContent = 'Latar & kaca hanya berlaku untuk tema Kaca, Windows 11 Fluent, Windows 7 Aero, dan macOS. Tema sekarang (' + THEME_LABEL[t] + ') berlatar tetap khas eranya, jadi preset wallpaper dan slider kaca disembunyikan.';
+    }
+  }
   const toggle = $('themeToggle');
   if (toggle) {
-    toggle.title = 'Tema sekarang: ' + THEME_LABEL[t] + ' — ketuk untuk ganti';
+    const next = THEME_ORDER[(THEME_ORDER.indexOf(t) + 1) % THEME_ORDER.length];
+    toggle.title = 'Tema sekarang: ' + THEME_LABEL[t] + ' — ketuk untuk ' + THEME_LABEL[next];
     toggle.setAttribute('aria-label', toggle.title);
   }
 }
@@ -873,18 +911,29 @@ const sparkBuffers = { cpu: [], ram: [] };
 function pushSpark(key, value) {
   if (value == null || !isFinite(value)) return;
   const buf = sparkBuffers[key];
-  buf.push(Math.min(100, Math.max(0, Number(value))));
-  while (buf.length > 24) buf.shift();
+  const now = Date.now();
+  buf.push({ t: now, v: Math.min(100, Math.max(0, Number(value))) });
+  // Jendela jujur ±2 menit menurut cap waktu, bukan jumlah sampel:
+  // tab tersembunyi/jeda tidak lagi menyamar sebagai "2 mnt".
+  while (buf.length > 24 || (buf.length && now - buf[0].t > 120000)) buf.shift();
 }
 function widgetSpark(key) {
   const buf = sparkBuffers[key];
-  if (buf.length < 2) return '';
   const W = 100, H = 26, PAD = 2;
-  const pts = buf.map((v, i) => (PAD + (i / (buf.length - 1)) * (W - 2 * PAD)).toFixed(1)
-    + ',' + (H - PAD - (v / 100) * (H - 2 * PAD)).toFixed(1)).join(' ');
-  const max = Math.round(Math.max(...buf));
+  if (buf.length < 2) {
+    // Tinggi cadangan sama dengan sparkline penuh: widget tidak
+    // melompat saat sampel kedua tiba.
+    return `<svg class="widget-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"></svg>`
+      + '<div class="widget-sub widget-max">Mengumpulkan tren…</div>';
+  }
+  const pts = buf.map((pt, i) => (PAD + (i / (buf.length - 1)) * (W - 2 * PAD)).toFixed(1)
+    + ',' + (H - PAD - (pt.v / 100) * (H - 2 * PAD)).toFixed(1)).join(' ');
+  const max = Math.round(Math.max(...buf.map((pt) => pt.v)));
+  const spanSec = Math.max(1, Math.round((buf[buf.length - 1].t - buf[0].t) / 1000));
+  const span = spanSec < 60 ? 'rentang ' + spanSec + ' dtk'
+    : 'rentang ' + (spanSec / 60).toFixed(spanSec % 60 ? 1 : 0).replace('.', ',') + ' mnt';
   return `<svg class="widget-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>`
-    + `<div class="widget-sub widget-max">Max ${max}% · 2 mnt</div>`;
+    + `<div class="widget-sub widget-max">Maks ${max}% · ${span}</div>`;
 }
 const WIDGETS = [
   { id: 'clock', label: 'Jam & Sapaan', icon: 'clock', size: 'wide', hideLabel: true, render: () => {
@@ -1394,6 +1443,7 @@ function releaseFocusTrap(returnFocus) {
 
 // ---------- Sheet "Lainnya" ----------
 function openSheet() {
+  document.body.classList.add('sheet-open');
   $('moreSheet').classList.remove('hidden');
   $('sheetBackdrop').classList.remove('hidden');
   trapFocus($('moreSheet'), $('moreNavBtn'));
@@ -1402,6 +1452,7 @@ function openSheet() {
 }
 function closeSheet() {
   if ($('moreSheet').classList.contains('hidden')) return;
+  document.body.classList.remove('sheet-open');
   $('moreSheet').classList.add('hidden');
   $('sheetBackdrop').classList.add('hidden');
   releaseFocusTrap(true);
@@ -1431,7 +1482,7 @@ function closeDrawer() {
 $('menuBtn').onclick = openDrawer;
 $('drawerClose').onclick = closeDrawer;
 $('drawerBackdrop').onclick = closeDrawer;
-$('drawerLogout').onclick = async () => { try { await api('/api/logout', { method: 'POST' }); location.reload(); } catch (e) { toast(e.message, 'error'); } };
+$('drawerLogout').onclick = async () => { cancelAppearanceSync(); try { await api('/api/logout', { method: 'POST' }); location.reload(); } catch (e) { toast(e.message, 'error'); } };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeDrawer(); closeSheet(); } });
 // Usap ke kiri di atas drawer = tutup.
 let drawerTouchX = null;
@@ -1482,14 +1533,14 @@ $('helpSearch').addEventListener('input', () => {
 // dapat melompat ke bagiannya lewat tombol "Buka di Bantuan".
 const GUIDE_TOPICS = {
   'tema': { title: 'Tema', help: 'Pengaturan', sections: [
-    ['Delapan tema, satu panel', 'p', 'Klasik Terang dan Klasik Gelap adalah tampilan neobrutalism KeiNode (krem/gelap hangat, garis tinta, bayangan keras). Kaca adalah tema gelap transparan. Lima tema baru (v0.43.0): Windows 11 Fluent (akrilik terang tembus, sudut membulat, aksen biru), Windows 7 Aero (kaca glossy teal-biru), Windows XP Luna (biru-hijau cerah, bilah judul biru), Windows 95 retro (abu-abu bevel kotak di atas teal), dan macOS (kaca putih radius besar, titik lampu merah-kuning-hijau, dock). Isi dan fitur panel sama persis di kedelapannya — yang berubah hanya kulitnya.'],
+    ['Delapan tema, satu panel', 'p', 'Klasik Terang dan Klasik Gelap adalah tampilan neobrutalism KeiNode (krem/gelap hangat, garis tinta, bayangan keras). Kaca adalah tema gelap transparan. Lima tema baru (v0.43.0): Windows 11 Fluent (akrilik terang tembus, sudut membulat, aksen biru), Windows 7 Aero (kaca glossy teal-biru), Windows XP Luna (biru-hijau cerah, bilah judul biru), Windows 95 Retro (abu-abu bevel kotak di atas teal), dan macOS (kaca putih radius besar, titik lampu merah-kuning-hijau, dock). Isi dan fitur panel sama persis di kedelapannya — yang berubah hanya kulitnya.'],
     ['Mengganti tema', 'ol', [
       'Buka Pengaturan, kartu Tema di paling atas, lalu ketuk kartu tema yang diinginkan (ada contoh warnanya).',
       'Jalan pintasnya tombol tema di kanan atas panel: tiap ketukan berputar melewati kedelapan tema.',
       'Pilihan tersimpan di perangkat yang membuka panel, jadi HP dan laptop bisa memakai tema berbeda — kecuali sinkron ke akun dinyalakan (bagian berikutnya).',
     ]],
-    ['Sinkronkan tema ke akun', 'ul', [
-      'Toggle Sinkronkan tema ke akun di kartu Tema (bawaan mati). Mati: tema, preset, slider kaca, dan susunan widget hanya tersimpan di perangkat ini.',
+    ['Sinkronkan tampilan ke akun', 'ul', [
+      'Toggle Sinkronkan tampilan ke akun di kartu Tema (bawaan mati). Mati: tema, preset, slider kaca, dan susunan widget hanya tersimpan di perangkat ini.',
       'Dinyalakan: tampilan akunmu disimpan di server. Perangkat lain yang masuk dengan akun yang sama langsung memakai tema, latar, slider, dan susunan widget yang sama; perubahan di perangkat mana pun ikut tersimpan untuk yang lain.',
       'Tiap akun punya catatannya sendiri — tema pemilik dan tema pengguna terbatas tidak saling menimpa. Gambar wallpaper sendiri tetap khusus pemilik; akun terbatas yang tersinkron memakai preset gradasi.',
       'Matikan toggle untuk kembali per perangkat; tampilan terakhir di server tetap disimpan, jadi menyalakan lagi tidak mulai dari nol.',
@@ -1516,13 +1567,13 @@ const GUIDE_TOPICS = {
       'Tombol × menyembunyikan widget, tombol ukuran mengubah kecil menjadi lebar penuh atau sebaliknya.',
       'Ketuk chip di panel Tambah Widget untuk menampilkan widget yang belum ada, lalu ketuk Selesai.',
     ]],
-    ['Tersimpan di perangkat ini, atau ikut akun', 'p', 'Bawaan susunan widget tersimpan di browser perangkat yang membuka panel, jadi HP dan laptop bisa berbeda dan menghapus data situs mengembalikannya ke bawaan. Bila Sinkronkan tema ke akun di kartu Tema Pengaturan dinyalakan, susunan widget ikut disimpan di server per akun dan sama di semua perangkat. Reset Bawaan di panel Tambah Widget mengembalikan susunan awal kapan pun.'],
+    ['Tersimpan di perangkat ini, atau ikut akun', 'p', 'Bawaan susunan widget tersimpan di browser perangkat yang membuka panel, jadi HP dan laptop bisa berbeda dan menghapus data situs mengembalikannya ke bawaan. Bila Sinkronkan tampilan ke akun di kartu Tema Pengaturan dinyalakan, susunan widget ikut disimpan di server per akun dan sama di semua perangkat. Reset Bawaan di panel Tambah Widget mengembalikan susunan awal kapan pun.'],
     ['Widget yang tidak muncul untuk akun terbatas', 'ul', [
       'Catatan Cepat, Speedtest Terakhir, dan Jadwal khusus pemilik — pengguna terbatas tidak melihatnya walau susunan tersimpan memuatnya.',
       'Proses Berjalan dan Server Online butuh izin lihat Panel Server.',
       'Pintasan Aksi hanya menampilkan view yang boleh dibuka akunmu.',
     ]],
-    ['Sparkline CPU/RAM dan Jeda Live', 'p', 'Widget CPU dan RAM memuat garis tren kecil ±2 menit terakhir beserta label Max-nya, dari status 5 detik yang sama (tanpa polling tambahan). Di atas grid ada badge ONLINE/OFFLINE/JEDA, waktu terakhir sinkron, dan tombol Jeda Live: menjeda menghentikan polling Dashboard supaya angka tidak bergerak (badge JEDA menandainya basi), Lanjutkan Live langsung menyegarkan.'],
+    ['Sparkline CPU/RAM dan Jeda Live', 'p', 'Widget CPU dan RAM memuat garis tren kecil ±2 menit terakhir beserta label Maks dan rentang waktunya, dari status 5 detik yang sama (tanpa polling tambahan). Di atas grid ada badge ONLINE/OFFLINE/JEDA, waktu terakhir sinkron, dan tombol Jeda Live: menjeda menghentikan polling Dashboard supaya angka tidak bergerak (badge JEDA menandainya basi), Lanjutkan Live langsung menyegarkan.'],
     ['Angkanya tanda pisah (—)?', 'p', 'Berarti datanya memang tidak tersedia di HP ini, misalnya baterai dan suhu tanpa Termux:API lengkap (aplikasi Termux:API dari sumber yang sama dengan Termux, plus pkg install termux-api). Widget tidak mengarang angka pengganti.'],
   ] },
   'riwayat': { title: 'Riwayat', help: 'Dashboard', sections: [
@@ -1606,7 +1657,7 @@ const GUIDE_TOPICS = {
     ['Galeri kosong?', 'p', 'Galeri membaca folder bersama Android lewat ~/storage, yang baru ada sesudah termux-setup-storage dijalankan sekali di Termux dan izin penyimpanannya disetujui. Belum pernah? Jalankan termux-setup-storage, setujui dialog izin Android, lalu muat ulang galeri. Folder tanpa media langsung di dalamnya tidak tampil sebagai kategori; media di folder yang lebih dalam dari tingkat atas/subfolder DCIM/Pictures/Movies/Music/Download juga tidak dipindai.'],
     ['Kenapa foto besar lambat?', 'p', 'Pratinjau memakai berkas asli, bukan thumbnail kecil. Foto belasan MB memang butuh waktu dimuat lewat WiFi.'],
     ['Pemutarnya punya KeiNode, bukan browser', 'p', 'Video dan audio dibuka dengan pemutar custom KeiNode: tombol putar besar, baris seek dengan bagian yang sudah ter-buffer, waktu berjalan/total, sebelumnya/berikutnya di daftar galeri, volume dan bisu, kecepatan 0,5×–2×, dan layar penuh untuk video. Ketuk video untuk putar/jeda; kontrol menyembunyi sendiri saat video berputar dan muncul lagi saat diketuk. Di keyboard: Spasi putar/jeda, panah kiri/kanan geser 5 detik, panah atas/bawah volume, M bisu, F layar penuh.'],
-    ['Hapus, unduh, bagikan dari galeri', 'p', 'Tombol titik tiga di pojok tile (atau tombol Aksi di viewer/pemutar) membuka Hapus, Unduh, Bagikan, dan Info. Hapus menghapus berkas permanen sesudah konfirmasi menyebut namanya — tidak masuk Tong Sampah dan tidak bisa dipulihkan. Bagikan membuka panel link berbagi untuk berkas itu di Penyimpanan.'],
+    ['Hapus, unduh, bagikan dari galeri', 'p', 'Tombol titik tiga di pojok tile (atau tombol Aksi di viewer/pemutar) membuka Hapus permanen, Unduh, Buat link berbagi, dan Detail berkas. Hapus permanen menghapus berkas sesudah konfirmasi menyebut namanya — tidak masuk Tong Sampah dan tidak bisa dipulihkan. Buat link berbagi membuka panel link berbagi untuk berkas itu di Penyimpanan.'],
     ['Video/audio tidak berputar?', 'p', 'Video dan audio di-stream dari HP ini dan dapat di-seek, maksimal 1 GB untuk video dan 200 MB untuk audio dari panel (di atas itu unduh saja). Codec yang tidak didukung browser tetap tidak berputar dan thumbnail-nya tampil sebagai Thumbnail tidak tersedia — unduh lalu putar di aplikasi HP.'],
   ] },
   'git-berkas': { title: 'Git di Berkas', help: 'Pengelola Berkas', sections: [
@@ -1844,8 +1895,8 @@ const GUIDE_TOPICS = {
     ['Deploy ZIP satu langkah', 'ol', [
       'Siapkan ZIP situs statis yang memuat index.html di akar ZIP, atau di dalam satu folder teratas (folder itu dikupas otomatis). Maksimal 50 MB, isi sesudah diekstrak maksimal 100 MB / 2.000 berkas.',
       'Di kartu Situs Baru, tarik & letakkan ZIP ke zona Deploy (atau ketuk zona itu untuk memilih berkas). Nama situs dari kolom Nama situs, atau dari nama berkas ZIP bila kosong.',
-      'Situs langsung dibuat di folder sites/<nama> dan dinyalakan (Start). ZIP tanpa index.html ditolak dan tidak ada yang berubah.',
-      'Deploy ulang nama yang sama = redeploy: panel minta konfirmasi timpa dulu, ZIP baru diekstrak dan divalidasi di folder sementara, dan isi lama hanya diganti sesudah ZIP baru terbukti sah — redeploy gagal membuat situs lama tetap utuh dan tetap berjalan.',
+      'Situs langsung dibuat di folder sites/<nama> dan di-Start. ZIP tanpa index.html ditolak dan tidak ada yang berubah.',
+      'Deploy ulang nama yang sama: panel minta konfirmasi timpa dulu, ZIP baru diekstrak dan divalidasi di folder sementara, dan isi lama hanya diganti sesudah ZIP baru terbukti sah — deploy ulang yang gagal membuat situs lama tetap utuh dan tetap berjalan.',
     ]],
     ['Membuat situs pertamamu', 'ol', [
       'Siapkan folder berisi index.html.',
@@ -1999,6 +2050,7 @@ const GUIDE_TOPICS = {
     ['LAN berarti HTTP polos', 'p', 'Bawaannya WebDAV hanya mendengarkan 127.0.0.1, jadi hanya aplikasi di HP ini yang dapat menyambung. Mode LAN membuka ke WiFi yang sama, tetapi sambungannya tidak terenkripsi: password dan isi berkas dapat dibaca pihak lain di jaringan. Gunakan password kuat, jangan buka LAN di WiFi publik, dan Stop bila selesai.'],
     ['Yang tidak pernah terbuka', 'ul', [
       'Folder config/ dan data/ KeiNode selalu tertutup, termasuk lewat symlink yang menunjuk ke sana.',
+      'Berkas/folder diawali titik seperti .ssh, .env, dan .git tidak ditampilkan dan tidak dapat diakses lewat WebDAV — root folder utama pun tidak membocorkannya.',
       'Symlink yang kabur dari folder root ditolak.',
       'Salah password berulang mengunci sementara per alamat klien.',
       'Port atau LAN yang diganti berlaku sesudah Stop lalu Start; folder, kredensial, dan hanya-baca berlaku langsung.',
@@ -2131,9 +2183,12 @@ function renderLive() {
   const sync = $('liveSync');
   const btn = $('livePauseBtn');
   if (!badge || !sync || !btn) return;
-  const state = livePaused ? 'JEDA' : (liveOnline ? 'ONLINE' : 'OFFLINE');
+  const state = livePaused
+    ? (liveOnline ? 'JEDA' : 'JEDA·OFFLINE')
+    : (liveOnline ? 'ONLINE' : 'OFFLINE');
   badge.textContent = state;
-  badge.className = 'badge ' + (livePaused ? 'live-paused' : liveOnline ? 'online' : 'error');
+  badge.className = 'badge ' + (livePaused ? 'live-paused' : liveOnline ? 'online' : 'error')
+    + (livePaused && !liveOnline ? ' live-offline' : '');
   sync.textContent = 'Terakhir sinkron: ' + (lastSyncAt
     ? new Date(lastSyncAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : '—');
@@ -2314,7 +2369,9 @@ async function loadHistory(force) {
   if (!force && currentView !== 'dashboard') return;
   historyInFlight = true;
   try {
-    const d = await api('/api/history');
+    // Server memotong ?since= (v0.47.1): hanya 1 jam terakhir yang
+    // dikirim, bukan 24 jam titik. Filter klien tetap sebagai jaga.
+    const d = await api('/api/history?since=' + (Date.now() - 60 * 60 * 1000));
     lastHistoryAt = Date.now();
     const cutoff = Date.now() - 60 * 60 * 1000;
     const pts = (d.points || []).filter((pt) => pt.t >= cutoff);
@@ -2893,7 +2950,7 @@ function setSearchMode(mode) {
   $('searchModeContent').classList.toggle('active', mode === 'content');
   $('searchModeName').setAttribute('aria-pressed', String(mode === 'name'));
   $('searchModeContent').setAttribute('aria-pressed', String(mode === 'content'));
-  $('searchInput').placeholder = mode === 'content' ? 'Cari teks di dalam berkas…' : 'Cari berkas atau folder…';
+  $('searchInput').placeholder = mode === 'content' ? 'Cari isi…' : 'Cari berkas…';
 }
 $('searchModeName').onclick = () => setSearchMode('name');
 $('searchModeContent').onclick = () => setSearchMode('content');
@@ -4577,8 +4634,21 @@ function drawConsoleSparks() {
   drawMiniSpark($('consRamSpark'), $('consRamMeta'), hist.map((h) => h.memMB), ' MB');
 }
 let consoleLogSeq = 0;
-async function refreshConsoleLog() {
-  if (!consoleName) return;
+let consoleLogInFlight = null; // { name, promise }
+function refreshConsoleLog() {
+  if (!consoleName) return Promise.resolve();
+  // Polling 2 detik tidak menumpuk permintaan server yang sama
+  // (v0.47.1); ganti server tetap meminta yang baru.
+  if (consoleLogInFlight && consoleLogInFlight.name === consoleName) {
+    return consoleLogInFlight.promise;
+  }
+  const promise = refreshConsoleLogNow().finally(() => {
+    if (consoleLogInFlight && consoleLogInFlight.promise === promise) consoleLogInFlight = null;
+  });
+  consoleLogInFlight = { name: consoleName, promise };
+  return promise;
+}
+async function refreshConsoleLogNow() {
   // Penjaga urutan (temuan 38): polling 2 detik + ganti server bisa
   // membuat log server lama mendarat sesudah log server baru.
   const seq = ++consoleLogSeq;
@@ -4716,8 +4786,10 @@ function procStatsHtml(pr) {
 // Segarkan HANYA baris statistik kartu yang sudah ada (tanpa render
 // ulang seluruh kartu) — polling live Panel Server tiap 3 detik.
 let anyInstallingRendered = false;
+let procStatsInFlight = false;
 async function refreshProcStats() {
-  if ($('tab-processes').classList.contains('hidden')) return;
+  if ($('tab-processes').classList.contains('hidden') || procStatsInFlight) return;
+  procStatsInFlight = true;
   try {
     const list = await api('/api/processes');
     widgetData.processes = list; updateWidgetBodies('processes');
@@ -4766,7 +4838,7 @@ async function refreshProcStats() {
         }
       }
     }
-  } catch { /* abaikan */ }
+  } catch { /* abaikan */ } finally { procStatsInFlight = false; }
 }
 setInterval(refreshProcStats, 3000);
 
@@ -6785,14 +6857,14 @@ async function loadSites() {
       const id = b.dataset.id;
       try {
         if (b.dataset.siteact === 'del') {
-          if (!confirm(`Hapus situs "${b.dataset.name}"? Situs akan dihentikan, tetapi folder dan isinya tetap ada.`)) return;
+          if (!confirm(`Hapus situs "${b.dataset.name}"? Situs akan di-Stop, tetapi folder dan isinya tetap ada.`)) return;
           await api('/api/sites/' + encodeURIComponent(id), { method: 'DELETE' });
           toast('Situs dihapus (foldernya tetap utuh)', 'success');
         } else if (b.dataset.siteact === 'autostart') {
           await api('/api/sites/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify({ autostart: !b.dataset.on }) });
         } else {
           await api(`/api/sites/${encodeURIComponent(id)}/${b.dataset.siteact}`, { method: 'POST' });
-          toast(b.dataset.siteact === 'start' ? 'Situs dinyalakan' : 'Situs dihentikan', 'success');
+          toast(b.dataset.siteact === 'start' ? 'Situs di-Start' : 'Situs di-Stop', 'success');
         }
       } catch (e) { toast(e.message, 'error'); }
       loadSites();
@@ -6843,7 +6915,7 @@ $('siteAdd').onclick = async () => {
   $('siteAdd').disabled = true;
   try {
     const s = await api('/api/sites', { method: 'POST', body: JSON.stringify(payload) });
-    toast(`Situs "${s.name}" dibuat di port ${s.port}. Ketuk Start untuk menyalakannya.`, 'success');
+    toast(`Situs "${s.name}" dibuat di port ${s.port}. Ketuk Start untuk menjalankannya.`, 'success');
     $('siteName').value = ''; $('sitePath').value = ''; $('sitePort').value = '';
     loadSites();
   } catch (e) { toast(e.message, 'error'); }
@@ -6852,10 +6924,24 @@ $('siteAdd').onclick = async () => {
 
 // Deploy ZIP Hosting (v0.46.0): tarik & letakkan / pilih ZIP berisi
 // index.html -> situs dibuat + Start. Nama dari kolom Nama situs atau
-// nama berkas ZIP. Nama situs yang sudah ada = redeploy: server
+// nama berkas ZIP. Nama situs yang sudah ada = deploy ulang: server
 // menjawab 409 needsOverwrite, konfirmasi timpa dulu baru kirim ulang
 // dengan overwrite=1 (isi lama diganti sesudah ZIP baru terbukti sah).
 let siteDeployBusy = false;
+function setSiteDeployBusy(busy) {
+  siteDeployBusy = busy;
+  const drop = $('siteDrop');
+  if (drop) {
+    drop.setAttribute('aria-busy', busy ? 'true' : 'false');
+    drop.setAttribute('aria-disabled', busy ? 'true' : 'false');
+    drop.classList.toggle('busy', busy);
+  }
+  for (const id of ['siteName', 'sitePort', 'sitePath', 'siteZipInput']) {
+    const el = $(id); if (el) el.disabled = busy;
+  }
+  const add = $('siteAdd');
+  if (add) { add.disabled = busy; add.setAttribute('aria-busy', busy ? 'true' : 'false'); }
+}
 function deploySiteZip(file, overwrite) {
   return new Promise((resolve) => {
     const name = $('siteName').value.trim() || file.name.replace(/\.zip$/i, '');
@@ -6882,7 +6968,7 @@ async function handleSiteZip(file) {
   if (!file || siteDeployBusy) return;
   if (!/\.zip$/i.test(file.name)) { toast('Deploy Hosting hanya menerima berkas .zip', 'error'); return; }
   if (file.size > 50 * 1024 * 1024) { toast('ZIP terlalu besar (maksimal 50 MB)', 'error'); return; }
-  siteDeployBusy = true;
+  setSiteDeployBusy(true);
   $('siteDeployMsg').textContent = 'Mendeploy ' + file.name + '…';
   try {
     let r = await deploySiteZip(file, false);
@@ -6896,21 +6982,22 @@ async function handleSiteZip(file) {
     if (r.status >= 200 && r.status < 300) {
       const d = r.data;
       $('siteDeployMsg').textContent = '';
-      toast(`Situs "${d.name}" ${d.redeploy ? 'di-redeploy' : 'dibuat'} di port ${d.port} (${d.deployed ? d.deployed.files : '?'} berkas)${d.status === 'running' ? ' dan berjalan' : ''}.`, 'success');
+      toast(`Situs "${d.name}" ${d.redeploy ? 'di-deploy ulang' : 'dibuat'} di port ${d.port} (${d.deployed ? d.deployed.files : '?'} berkas)${d.status === 'running' ? ' dan berjalan' : ''}.`, 'success');
       if (d.startError) toast('Situs dibuat tetapi gagal Start: ' + d.startError, 'error');
       loadSites();
     } else {
       $('siteDeployMsg').textContent = '';
       toast(r.data.error || ('Deploy gagal (kode ' + r.status + ')'), 'error');
     }
-  } finally { siteDeployBusy = false; }
+  } finally { setSiteDeployBusy(false); }
 }
 {
   const drop = $('siteDrop');
   const input = $('siteZipInput');
   if (drop && input) {
-    drop.addEventListener('click', () => input.click());
+    drop.addEventListener('click', () => { if (!siteDeployBusy) input.click(); });
     drop.addEventListener('keydown', (e) => {
+      if (siteDeployBusy) return;
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
     });
     input.addEventListener('change', () => {
@@ -6935,7 +7022,19 @@ let logSource = 'server';
 const LOG_SOURCE_LABEL = { server: 'Server', tunnel: 'Tunnel', incidents: 'Insiden' };
 let logTimer = null;
 let logsSeq = 0;
-async function loadLogs() {
+let logsInFlight = null; // { key, promise }
+function loadLogs() {
+  // Auto-refresh/manual tidak menumpuk permintaan sumber+baris yang
+  // sama (v0.47.1); ganti sumber/jumlah baris tetap meminta baru.
+  const key = logSource + '|' + $('logLinesSel').value;
+  if (logsInFlight && logsInFlight.key === key) return logsInFlight.promise;
+  const promise = loadLogsNow().finally(() => {
+    if (logsInFlight && logsInFlight.promise === promise) logsInFlight = null;
+  });
+  logsInFlight = { key, promise };
+  return promise;
+}
+async function loadLogsNow() {
   const seq = ++logsSeq;
   const source = logSource;
   try {
@@ -7452,6 +7551,7 @@ $('restoreConfirm').onclick = async () => {
 };
 $('logoutAllBtn').onclick = async () => {
   if (!confirm('Keluar dari semua sesi, termasuk perangkat lain? Kamu harus masuk lagi.')) return;
+  cancelAppearanceSync();
   try { await api('/api/logout-all', { method: 'POST' }); } catch { /* sesi memang diputus */ }
   location.reload();
 };

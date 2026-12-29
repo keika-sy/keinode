@@ -12,8 +12,10 @@
 # Lalu reboot HP sekali untuk membuktikan. Buka app Termux:Boot minimal satu
 # kali setelah install (syarat Android agar komponen boot-nya aktif).
 #
-# Asumsi: project KeiNode ada di $HOME/keinode (hasil clone/copy standar).
-# Bila project kamu di tempat lain, ubah KEINODE_DIR di bawah ini.
+# KEINODE_DIR di bawah ditulis installer ($PWD project saat ./install.sh
+# jalan). Nilai bawaan $HOME/keinode hanya untuk salin manual; bila
+# project dipindah, jalankan ./install.sh lagi dari folder barunya
+# (keinode doctor memverifikasi baris ini menunjuk project yang benar).
 KEINODE_DIR="$HOME/keinode"
 
 # Beri waktu sistem & jaringan bangun dulu (maks ~30 detik, tidak memblokir

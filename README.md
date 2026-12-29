@@ -11,7 +11,7 @@
 Panel self-hosted yang berjalan di Termux, dibuka dari browser.
 Tanpa root, tanpa sewa server, tanpa dependensi.
 
-[![versi](https://img.shields.io/badge/versi-0.47.0-FFC900?style=flat-square)](CHANGELOG.md)
+[![versi](https://img.shields.io/badge/versi-0.47.1-FFC900?style=flat-square)](CHANGELOG.md)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A513-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![lisensi](https://img.shields.io/badge/lisensi-MIT-blue?style=flat-square)](LICENSE)
 
@@ -45,12 +45,12 @@ KeiNode adalah jawabannya.
 
 ## Fitur
 
-- **Tema** — delapan pilihan: Klasik Terang, Klasik Gelap, Kaca, Windows 11 Fluent, Windows 7 Aero, Windows XP Luna, Windows 95 retro, dan macOS (CSS orisinal tanpa aset/logo Microsoft/Apple). Kaca/Windows 11/Windows 7/macOS berbagi preset gradasi/wallpaper sendiri, terminal/editor tembus pandang; XP/95 berlatar tetap khas eranya. Halaman masuk berlogo/jam/status dengan wallpaper opt-in.
-- **Dashboard** — grid widget yang bisa diatur (Pengaturan → Atur Widget Dashboard: seret urutan, sembunyikan, ukuran kecil/lebar, tambah Proses Berjalan/Server Online/Catatan Cepat/Pintasan Aksi/Speedtest Terakhir/Jadwal; susunan tersimpan per perangkat), CPU, RAM, penyimpanan, baterai, dan jaringan secara langsung, plus speed test ping/unduh/unggah ke Cloudflare dengan riwayat grafik dan jadwal otomatis (sekitar 15 MB kuota per jalan, bawaan mati). Widget CPU/RAM memuat sparkline tren ±2 menit + Max; badge ONLINE/OFFLINE/JEDA + Jeda Live menghentikan polling Dashboard.
+- **Tema** — delapan pilihan: Klasik Terang, Klasik Gelap, Kaca, Windows 11 Fluent, Windows 7 Aero, Windows XP Luna, Windows 95 Retro, dan macOS (CSS orisinal tanpa aset/logo Microsoft/Apple). Kaca/Windows 11/Windows 7/macOS berbagi preset gradasi/wallpaper sendiri, terminal/editor tembus pandang; XP/95 berlatar tetap khas eranya. Halaman masuk berlogo/jam/status dengan wallpaper opt-in.
+- **Dashboard** — grid widget yang bisa diatur (Pengaturan → Atur Widget Dashboard: seret urutan, sembunyikan, ukuran kecil/lebar, tambah Proses Berjalan/Server Online/Catatan Cepat/Pintasan Aksi/Speedtest Terakhir/Jadwal; susunan tersimpan per perangkat), CPU, RAM, penyimpanan, baterai, dan jaringan secara langsung, plus speed test ping/unduh/unggah ke Cloudflare dengan riwayat grafik dan jadwal otomatis (sekitar 15 MB kuota per jalan, bawaan mati). Widget CPU/RAM memuat sparkline tren ±2 menit + Maks dan rentang jujur; badge ONLINE/OFFLINE/JEDA + Jeda Live menghentikan polling Dashboard.
 - **Berkas & Editor** — pengelola berkas terkurung dua root (Home Termux / Penyimpanan `/sdcard`), unggah drag-and-drop, editor kode, pratinjau HTML/Markdown, galeri foto/video/audio per folder hasil pindai.
 - **Terminal** — xterm.js di atas PTY, multi-tab, cubit untuk zoom font.
 - **Panel Server** — jalankan program apa pun: konsol, backup, autostart, watchdog.
-- **Hosting** — situs statis per folder, port otomatis, deploy ZIP drag-and-drop satu langkah (redeploy aman staging). Hosting PHP sengaja tidak dibuat.
+- **Hosting** — situs statis per folder, port otomatis, deploy ZIP drag-and-drop satu langkah (deploy ulang aman: validasi sebelum tukar, cadangan sampai tercatat). Hosting PHP sengaja tidak dibuat.
 - **Aplikasi** — Filebrowser, Syncthing, Nextcloud, runtime, database MariaDB/PostgreSQL/SQLite, dan konsol query SQL hanya-baca sebagai bawaan.
 - **WebDAV** — bagikan satu folder terkurung ke klien WebDAV dengan kredensial terpisah, hanya-baca sebagai bawaan, loopback dan LAN opt-in.
 - **Tunnel & Proxy** — Cloudflare Tunnel manual, tunnel Pinggy gratis ±60 menit (TCP untuk SSH, HTTP untuk panel), reverse proxy `*.localhost`.
@@ -127,7 +127,7 @@ dari pengelola berkas. Model lengkapnya: [docs/keamanan.md](docs/keamanan.md)
 
 ---
 
-<sub>KeiNode v0.47.0 · 814 pemeriksaan smoke test lolos · rilis publik. Filebrowser sudah terbukti di perangkat nyata;
+<sub>KeiNode v0.47.1 · 836 pemeriksaan smoke test lolos · rilis publik. Filebrowser sudah terbukti di perangkat nyata;
 Syncthing dan Nextcloud belum dibuktikan ujung-ke-ujung.</sub>
 
 ## Pengembangan
@@ -136,7 +136,7 @@ Syncthing dan Nextcloud belum dibuktikan ujung-ke-ujung.</sub>
 npm test
 ```
 
-814 pemeriksaan smoke test, semuanya harus lolos.
+836 pemeriksaan smoke test, semuanya harus lolos.
 
 ## Kontribusi
 
