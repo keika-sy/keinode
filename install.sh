@@ -40,7 +40,20 @@ print_banner() {
   printf '%s\n' "${C_GREEN}/_/|_/___/___/_/|_/\\____/____/___/${C_RESET}"
   printf '%s\n' "${C_DIM}v$(keinode_version) ${C_GREEN}|${C_DIM} KEINODE${C_RESET}"
 }
-step() { printf '%s\n' "${C_BOLD}[$1/$2]${C_RESET} $3"; }
+# Langkah + progress bar (v0.47.0): bar hanya terminal sungguhan,
+# pipe/NO_COLOR tetap teks polos [n/total] seperti sebelumnya.
+step() {
+  if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != "dumb" ]; then
+    _bar=''; _i=0
+    while [ "$_i" -lt "$2" ]; do
+      if [ "$_i" -lt "$1" ]; then _bar="${_bar}█"; else _bar="${_bar}░"; fi
+      _i=$((_i + 1))
+    done
+    printf '%s\n' "${C_BOLD}[$1/$2]${C_RESET} ${C_GREEN}${_bar}${C_RESET} $3"
+  else
+    printf '%s\n' "${C_BOLD}[$1/$2]${C_RESET} $3"
+  fi
+}
 ok() { printf '%s\n' "${C_GREEN}[ok]${C_RESET} $*"; }
 warn() { printf '%s\n' "${C_YELLOW}[!]${C_RESET} $*" >&2; }
 info() { printf '%s\n' "${C_DIM}[info]${C_RESET} $*"; }
@@ -153,7 +166,7 @@ echo ""
 printf '%s\n' "${C_BOLD}Ringkasan:${C_RESET} KeiNode v$(keinode_version) siap di $PWD"
 if [ "$BIN_INSTALLED" = "1" ]; then
   echo "Selesai. Jalankan dari mana saja:  keinode start   (atau ./start.sh untuk foreground)"
-  echo "Perintah lain: keinode status | keinode logs | keinode stop"
+  echo "Perintah lain: keinode (menu) | keinode status | keinode doctor | keinode logs -f | keinode stop"
   echo "Mau melepas perintahnya:  rm $PREFIX/bin/keinode"
 else
   echo "Selesai. Jalankan:  ./start.sh   (atau: ./keinode start)"

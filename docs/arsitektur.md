@@ -23,7 +23,7 @@ Satu proses Node.js melayani API, frontend statis, dan WebSocket terminal. Layan
 ```
 keinode/
   server.js            titik masuk, routing HTTP + API + WebSocket
-  keinode              CLI start/stop/status/logs
+  keinode              CLI start/stop/restart/status/doctor/logs + menu TUI (lib/cli.js)
   install.sh           pemasangan Termux
   start.sh             jalan di latar depan
   boot/                skrip Termux:Boot untuk autostart setelah reboot

@@ -6,6 +6,16 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.47.0
+
+- **Menu TUI `keinode`**: perintah tanpa argumen di terminal sungguhan membuka menu interaktif (panah atas/bawah atau `j`/`k`, Enter menjalankan, `q`/Ctrl+C keluar): Status, Start, Stop, Restart, Logs, Info Tunnel, Doctor, Keluar. Raw mode selalu dipulihkan (termasuk saat aksi gagal); sesudah aksi, tombol apa saja kembali ke menu. Di pipe/skrip (stdin/stdout bukan terminal) tetap usage polos seperti sebelumnya. Start/stop/restart dari menu lewat shell CLI yang sama, jadi pidfile + verifikasi identitas proses tetap satu jalur.
+- **`keinode status` kaya** (`lib/cli.js`, nol dependensi, Node >= 13): versi + hostname + Node, status `running (pid …)`/`stopped`, alamat panel (+ LAN bila Mode LAN aktif), uptime perangkat (API publik lokal) dan panel (`/proc/<pid>`), CPU% delta `/proc/stat` + bar + core/load, RAM `/proc/meminfo` + bar, baterai (API publik, fallback `termux-battery-status`, jujur bila tidak tersedia), dan proses terkelola yang jalan dari `data/processes.json`. Tanpa Node, status jatuh ke bentuk lama `running (pid …)`/`stopped`.
+- **`keinode doctor`**: cek Node >= 13 (peringatan EOL Node 13), port panel (menjawab/dipakai proses lain/bebas), folder `config/`+`data/` bisa ditulis, izin `config/auth.json` 0600 + akun pertama, symlink `$PREFIX/bin/keinode`, skrip Termux:Boot, baterai + saran Unrestricted, dan Mode LAN. Tiap temuan membawa saran perbaikan; kode keluar 1 hanya bila ada masalah (bukan peringatan).
+- **`keinode logs [n] [-f]`**: tanpa `-f` menampilkan n baris terakhir (bawaan 100) lalu keluar; `-f`/`--follow` mengikuti log langsung (tahan rotasi/truncate, Ctrl+C berhenti). Warna per level di terminal: error merah, peringatan kuning, ok/jalan hijau. Argumen tidak dikenal ditolak dengan petunjuk. Tanpa Node, jatuh ke `tail` polos.
+- **Spinner + progress**: `keinode start`/`restart` menampilkan spinner saat menunggu (terminal saja), langkah installer `[n/5]` kini dengan progress bar. `NO_COLOR`, `TERM=dumb`, atau pipe/redirect = teks polos tanpa ANSI seperti sebelumnya; perilaku instalasi/start tidak berubah.
+- README, docs Mulai Cepat/Arsitektur/Pengembangan, Bantuan panel, dan demo (versi + entri changelog) diperbarui.
+- Smoke test: 814 pemeriksaan (810 sebelumnya + 4 guard v0.47.0: unit helper CLI, status/doctor/logs fungsional, logs -f mengikuti + berhenti, TUI non-tty usage + spinner/progress/dokumen).
+
 ## v0.46.0
 
 - **Deploy ZIP Hosting satu langkah**: zona tarik & letakkan (atau ketuk pilih) di kartu Situs Baru menerima ZIP berisi `index.html` di akar atau di dalam satu folder teratas (prefix dikupas), maksimal ZIP 50 MB / isi 100 MB / 2.000 berkas / 50 MB per berkas. Situs dibuat di `sites/<slug>` dan langsung Start (`POST /api/sites/deploy`, khusus pemilik). Redeploy nama yang sama wajib konfirmasi timpa (tanpa itu 409); ZIP diekstrak + divalidasi di folder staging dulu dan folder lama digeser jadi cadangan saat tukar, jadi redeploy gagal (mis. tanpa `index.html`) membuat situs lama tetap utuh dan berjalan.

@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.46.0';
+  var VERSION = '0.47.0';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -136,6 +136,7 @@
   };
   var cfSelection = { accountId: null, tunnelId: null };
   var changelog = [
+    { version: '0.47.0', title: 'Tampilan CLI: menu, status kaya, doctor, logs -f', notes: ['Perintah keinode tanpa argumen di terminal membuka menu interaktif (panah/j-k, Enter, q). keinode status menampilkan panel + uptime/CPU/RAM/baterai/proses, keinode doctor memeriksa Node/port/izin/Termux:Boot/baterai dengan saran, keinode logs -f mengikuti log berwarna per level, dan start/install punya spinner + progress bar di terminal. NO_COLOR/pipe tetap polos.'] },
     { version: '0.46.0', title: 'Deploy ZIP, Jeda Live, sparkline, drag-drop', notes: ['Hosting: tarik & letakkan ZIP berisi index.html untuk deploy satu langkah + redeploy aman staging. Dashboard: badge ONLINE/OFFLINE/JEDA, terakhir sinkron, tombol Jeda Live, sparkline tren CPU/RAM ±2 menit + Max. Berkas: drag-and-drop unggah. Console install/start/CLI berbanner smslant hijau + langkah berlabel, tanpa warna di pipe/NO_COLOR.'] },
     { version: '0.45.0', title: 'Sinkron tema ke akun', notes: ['Toggle Sinkronkan tema ke akun di kartu Tema Pengaturan (bawaan mati): tema, preset/slider kaca, dan susunan widget disimpan di server per akun, jadi perangkat lain yang masuk dengan akun yang sama langsung memakai tampilan yang sama. Mati = kembali per perangkat.'] },
     { version: '0.44.5', title: 'Hapus galeri permanen', notes: ['Tombol Hapus di galeri kini menghapus berkas permanen sesudah konfirmasi tidak bisa dipulihkan; tidak lagi masuk Tong Sampah. Tong Sampah Berkas biasa tidak berubah.'] },

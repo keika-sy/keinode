@@ -28,14 +28,17 @@ rm $PREFIX/bin/keinode
 Menjalankan di latar belakang, dari folder mana pun:
 
 ```bash
-keinode start    # latar belakang
-keinode status
+keinode          # menu interaktif di terminal (panah/j-k, Enter, q)
+keinode start    # latar belakang (spinner saat menyalakan)
+keinode status   # panel + uptime/CPU/RAM/baterai/proses/alamat
+keinode doctor   # cek Node, port, izin folder, Termux:Boot, baterai + saran
 keinode restart  # berhenti, tunggu sampai benar-benar berhenti, nyala lagi
-keinode logs
+keinode logs     # 100 baris log terakhir (keinode logs 50 untuk 50 baris)
+keinode logs -f  # ikuti log langsung, berwarna per level, Ctrl+C berhenti
 keinode stop
 ```
 
-**Catatan:** Sesudah `keinode start`, pastikan server benar-benar hidup dengan `keinode status`, dan pakai `keinode logs` untuk melihat log server tanpa membuka halaman KeiNode. Dari folder project, `./keinode ...` tetap bisa dipakai seperti sebelumnya.
+**Catatan:** Sesudah `keinode start`, pastikan server benar-benar hidup dengan `keinode status`, dan pakai `keinode logs -f` untuk mengikuti log server tanpa membuka halaman KeiNode. Dari folder project, `./keinode ...` tetap bisa dipakai seperti sebelumnya.
 
 ## Autostart setelah Reboot (Termux:Boot)
 
