@@ -40,6 +40,7 @@ const { createNotes } = require('./lib/notes');
 const { createScheduler } = require('./lib/scheduler');
 const { createGallery } = require('./lib/gallery');
 const { createSettings } = require('./lib/settings');
+const { createAppearance } = require('./lib/appearance');
 const { createBackup, fileStamp } = require('./lib/backup');
 const { createShares } = require('./lib/shares');
 const { createInstaller } = require('./lib/installer');
@@ -119,6 +120,8 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 let webdavRef = null;
 const getWebdavPort = () => (webdavRef ? webdavRef.getPort() : 8083);
 const settings = createSettings(CONFIG_DIR, { getWebdavPort });
+// Sinkron tampilan per akun (v0.45.0): config/appearance.json.
+const appearance = createAppearance(CONFIG_DIR);
 // Batas rotasi log berkas (v0.25.0) dalam byte; 0 = rotasi mati.
 const getLogMaxBytes = () => settings.get().logMaxMB * 1024 * 1024;
 // Host listen: env KEINODE_HOST selalu menang; selain itu ikuti Mode LAN
@@ -1694,6 +1697,18 @@ const server = http.createServer(async (req, res) => {
         catch (e) { return sendJson(res, e.statusCode || 400, { error: e.message }); }
       }
       if (p === '/api/pinggy/stop' && req.method === 'POST') return sendJson(res, 200, pinggy.stop());
+
+      // Sinkron tampilan ke akun (v0.45.0): semua yang sudah masuk,
+      // catatan selalu milik username sesi ini — body tidak bisa
+      // menunjuk akun lain. Validasi nilai di lib/appearance.js.
+      if (p === '/api/appearance' && req.method === 'GET') {
+        return sendJson(res, 200, appearance.get(sessionUser.username));
+      }
+      if (p === '/api/appearance' && req.method === 'POST') {
+        const b = await readJson(req);
+        try { return sendJson(res, 200, appearance.set(sessionUser.username, b)); }
+        catch (e) { return sendJson(res, 400, { error: e.message }); }
+      }
 
       // Wallpaper Tema Kaca (v0.36.0) — khusus pemilik lewat
       // default-deny lib/permissions.js. Gambar tinggal di data/

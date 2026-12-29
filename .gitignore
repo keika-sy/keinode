@@ -1,5 +1,6 @@
 config/auth.json
 config/settings.json
+config/appearance.json
 data/
 node_modules/
 *.log

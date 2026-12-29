@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.44.5';
+  var VERSION = '0.45.0';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -128,6 +128,7 @@
   }
   var pinggyState = { installed: true, version: 'OpenSSH_9.9', status: 'stopped', mode: 'tcp', localPort: null, address: null, url: null, startedAt: null, expiresAt: null, ttlMinutes: 60, panelPort: 8080, sshPort: 8022, logs: [] };
   var wallpaperState = { has: false, loginVisible: false };
+  var appearanceState = { sync: false, appearance: null, updatedAt: null };
   // Backup tersimpan per server (bentuk sama lib/serverbackups.js).
   var serverBackups = {
     'api-demo': [{ file: 'keinode-server-api-demo-20261221-120000.zip', size: 18432, createdAt: iso(now - 864e5) }],
@@ -135,6 +136,7 @@
   };
   var cfSelection = { accountId: null, tunnelId: null };
   var changelog = [
+    { version: '0.45.0', title: 'Sinkron tema ke akun', notes: ['Toggle Sinkronkan tema ke akun di kartu Tema Pengaturan (bawaan mati): tema, preset/slider kaca, dan susunan widget disimpan di server per akun, jadi perangkat lain yang masuk dengan akun yang sama langsung memakai tampilan yang sama. Mati = kembali per perangkat.'] },
     { version: '0.44.5', title: 'Hapus galeri permanen', notes: ['Tombol Hapus di galeri kini menghapus berkas permanen sesudah konfirmasi tidak bisa dipulihkan; tidak lagi masuk Tong Sampah. Tong Sampah Berkas biasa tidak berubah.'] },
     { version: '0.44.4', title: 'Widget jam bersih rata tengah', notes: ['Label JAM & SAPAAN dihapus; sapaan, jam, dan tanggal rata tengah. Aksi galeri: Hapus ke Tong Sampah, Unduh, Bagikan, Info dari tile/viewer/pemutar.'] },
     { version: '0.44.4', title: 'Perbaikan boot macet', notes: ['Panel tidak lagi berhenti di layar Memuat KeiNode sesudah update v0.44.2; penjaga boot menampilkan pesan + tombol Muat Ulang bila panel gagal dimuat lebih dari 10 detik.'] },
@@ -279,6 +281,7 @@
     },
     '/api/pinggy': function () { return pinggyState; },
     '/api/wallpaper': function () { return wallpaperState; },
+    '/api/appearance': function () { return appearanceState; },
     '/api/ssh': function () {
       return { installed: true, sshdPath: '/data/data/com.termux/files/usr/bin/sshd', port: 8022, running: false, managed: false, managedStatus: null, hostKeys: true, passwordAuth: 'tidak diketahui', listenAddress: '0.0.0.0 / :: (semua antarmuka)', bindWarning: 'SSH mendengarkan SEMUA antarmuka jaringan (0.0.0.0/::): perangkat lain di jaringan yang sama dapat mencoba masuk. Gunakan password kuat atau autentikasi kunci, dan matikan SSH bila tidak dipakai.', username: 'demo', keys: [{ type: 'ssh-ed25519', comment: 'laptop-demo', fingerprint: 'SHA256:demo', options: 'restrict,no-pty' }], otherLines: 0 };
     },
@@ -685,6 +688,10 @@
         startedAt: Date.now(), expiresAt: Date.now() + 3600000, ttlMinutes: 60, panelPort: 8080, sshPort: 8022,
         logs: ['[demo] ssh Pinggy tersambung (simulasi)'] };
       return Object.assign({ ok: true }, pinggyState);
+    }
+    if (path === '/api/appearance') {
+      appearanceState = { sync: !!(body && body.sync), appearance: (body && body.appearance) || appearanceState.appearance, updatedAt: Date.now() };
+      return appearanceState;
     }
     if (path === '/api/wallpaper/login-visibility') {
       wallpaperState.loginVisible = !!(body && body.enabled);

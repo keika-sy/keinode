@@ -299,6 +299,7 @@ async function checkAuth() {
     // menembak endpoint terautentikasi dan memicu 401 berulang.
     clearInterval(statusTimer); clearInterval(historyTimer);
     currentUsername = ''; currentRole = null; currentPermissions = null;
+    appearanceSync = false;
     setWidgetEdit(false);
     for (const k of Object.keys(widgetData)) widgetData[k] = null;
     $('appView').classList.add('hidden');
@@ -344,6 +345,7 @@ async function checkAuth() {
   currentPermissions = s.permissions || null;
   $('drawerUserName').textContent = (s.username || '—') + (isOwner() ? '' : ' · Pengguna terbatas');
   applyPermissionUi();
+  await loadAppearanceSync();
   renderWidgets();
   // Rute hash dihormati sesudah masuk (tautan #/files dsb. tetap
   // mendarat di view-nya); tanpa hash, Dashboard — atau view pertama
@@ -434,7 +436,84 @@ glassCfg.cardBlur = Number.isFinite(Number(glassCfg.cardBlur)) && glassCfg.cardB
 let wallpaperInfo = { has: false, loginVisible: false };
 function saveGlassCfg() {
   try { localStorage.setItem('keinode-glass', JSON.stringify(glassCfg)); } catch { /* mode privat */ }
+  queueAppearanceSync();
 }
+// Sinkron tampilan ke akun (v0.45.0): toggle di kartu Tema, bawaan
+// mati. Mati = persis perilaku lama (localStorage per perangkat).
+// Nyala = tema + preset/slider kaca + layout widget disimpan server
+// per akun (POST /api/appearance, username dari sesi); perangkat
+// lain mengambilnya saat masuk (loadAppearanceSync di checkAuth).
+// Gambar wallpaper sudah di server; yang ikut hanya pilihan pakainya.
+let appearanceSync = false;
+let applyingAppearance = false;
+let appearancePushTimer = null;
+function collectAppearance() {
+  return {
+    theme: currentTheme(),
+    glass: { ...glassCfg },
+    widgets: (typeof widgetLayout !== 'undefined' ? widgetLayout : []).map((x) => ({ id: x.id, size: x.size })),
+  };
+}
+function queueAppearanceSync() {
+  if (!appearanceSync || applyingAppearance || !currentUsername) return;
+  clearTimeout(appearancePushTimer);
+  appearancePushTimer = setTimeout(async () => {
+    try {
+      await api('/api/appearance', { method: 'POST', body: JSON.stringify({ sync: true, appearance: collectAppearance() }) });
+    } catch {
+      const msg = $('themeMsg');
+      if (msg) msg.textContent = 'Sinkron tema gagal tersimpan ke server — periksa koneksi, lalu ubah lagi tampilannya.';
+    }
+  }, 600);
+}
+function applyAppearance(a) {
+  if (!a || typeof a !== 'object') return;
+  applyingAppearance = true;
+  try {
+    if (a.glass && typeof a.glass === 'object') {
+      glassCfg = { ...glassCfg, ...a.glass };
+      glassCfg.cardOpacity = Number.isFinite(Number(glassCfg.cardOpacity)) && glassCfg.cardOpacity != null && glassCfg.cardOpacity !== ''
+        ? Math.min(95, Math.max(5, Math.round(Number(glassCfg.cardOpacity)))) : 55;
+      glassCfg.dim = Number.isFinite(Number(glassCfg.dim)) && glassCfg.dim != null && glassCfg.dim !== ''
+        ? Math.min(85, Math.max(0, Math.round(Number(glassCfg.dim)))) : 45;
+      glassCfg.cardBlur = Number.isFinite(Number(glassCfg.cardBlur)) && glassCfg.cardBlur != null && glassCfg.cardBlur !== ''
+        ? Math.min(30, Math.max(0, Math.round(Number(glassCfg.cardBlur)))) : 18;
+      glassCfg.blur = glassCfg.blur === true;
+      glassCfg.useWallpaper = glassCfg.useWallpaper === true;
+      if (!GLASS_PRESETS.some((x) => x.id === glassCfg.preset)) glassCfg.preset = GLASS_PRESETS[0].id;
+      saveGlassCfg();
+    }
+    if (Array.isArray(a.widgets)) {
+      widgetLayout = sanitizeWidgetLayout(a.widgets);
+      saveWidgetLayout();
+      renderWidgets();
+    }
+    if (THEME_ORDER.includes(a.theme)) setTheme(a.theme);
+    else { applyGlassVars(); syncThemeUi(); }
+  } finally { applyingAppearance = false; }
+}
+async function loadAppearanceSync() {
+  try {
+    const d = await api('/api/appearance');
+    appearanceSync = !!(d && d.sync);
+    if (appearanceSync && d.appearance) applyAppearance(d.appearance);
+  } catch { appearanceSync = false; }
+  syncThemeUi();
+}
+if ($('themeSyncToggle')) $('themeSyncToggle').onchange = async (e) => {
+  const enabled = !!e.target.checked;
+  try {
+    await api('/api/appearance', {
+      method: 'POST',
+      body: JSON.stringify(enabled ? { sync: true, appearance: collectAppearance() } : { sync: false }),
+    });
+    appearanceSync = enabled;
+    toast(enabled ? 'Tema disinkronkan ke akun — perangkat lain ikut tampilan ini' : 'Sinkron tema mati — tampilan kembali per perangkat', 'success');
+  } catch (err) {
+    e.target.checked = appearanceSync;
+    toast(err.message, 'error');
+  }
+};
 function currentTheme() {
   const t = document.documentElement.dataset.theme;
   return THEME_ORDER.includes(t) ? t : 'light';
@@ -540,6 +619,7 @@ function syncThemeUi() {
   const cbVal = $('glassCardBlurVal'); if (cbVal) cbVal.textContent = glassCfg.cardBlur + 'px';
   const blur = $('glassBlur'); if (blur) blur.checked = !!glassCfg.blur;
   const loginWp = $('wallpaperLoginVisible'); if (loginWp) loginWp.checked = !!wallpaperInfo.loginVisible;
+  const syncTg = $('themeSyncToggle'); if (syncTg) syncTg.checked = !!appearanceSync;
   const del = $('wallpaperDelete'); if (del) del.classList.toggle('hidden', !wallpaperInfo.has);
   const state = $('wallpaperState');
   if (state) state.textContent = wallpaperInfo.has
@@ -559,6 +639,7 @@ function setTheme(next) {
   const tc = document.getElementById('themeColor');
   if (tc) tc.content = THEME_COLORS[next] || '#FFC900';
   try { localStorage.setItem('keinode-theme', next); } catch { /* mode privat dsb */ }
+  queueAppearanceSync();
   applyGlassVars();
   syncThemeUi();
   applyTerminalTheme();
@@ -886,23 +967,26 @@ const WIDGET_DEFAULT = [
   { id: 'network', size: 'small' }, { id: 'uptime', size: 'small' },
   { id: 'temp', size: 'small' }, { id: 'load', size: 'small' },
 ];
+function sanitizeWidgetLayout(raw) {
+  if (!Array.isArray(raw)) return WIDGET_DEFAULT.map((x) => ({ ...x }));
+  const seen = new Set();
+  const layout = [];
+  for (const item of raw) {
+    if (!item || typeof item.id !== 'string' || !Object.prototype.hasOwnProperty.call(WIDGET_BY_ID, item.id) || seen.has(item.id) || layout.length >= WIDGETS.length) continue;
+    seen.add(item.id);
+    layout.push({ id: item.id, size: item.size === 'wide' ? 'wide' : 'small' });
+  }
+  return layout;
+}
 function loadWidgetLayout() {
   try {
-    const raw = JSON.parse(localStorage.getItem(WIDGET_KEY) || 'null');
-    if (!Array.isArray(raw)) return WIDGET_DEFAULT.map((x) => ({ ...x }));
-    const seen = new Set();
-    const layout = [];
-    for (const item of raw) {
-      if (!item || typeof item.id !== 'string' || !Object.prototype.hasOwnProperty.call(WIDGET_BY_ID, item.id) || seen.has(item.id) || layout.length >= WIDGETS.length) continue;
-      seen.add(item.id);
-      layout.push({ id: item.id, size: item.size === 'wide' ? 'wide' : 'small' });
-    }
-    return layout;
+    return sanitizeWidgetLayout(JSON.parse(localStorage.getItem(WIDGET_KEY) || 'null'));
   } catch { return WIDGET_DEFAULT.map((x) => ({ ...x })); }
 }
 let widgetLayout = loadWidgetLayout();
 function saveWidgetLayout() {
   try { localStorage.setItem(WIDGET_KEY, JSON.stringify(widgetLayout)); } catch { /* mode privat dsb */ }
+  queueAppearanceSync();
 }
 function visibleWidgets() {
   return widgetLayout.filter((item) => WIDGET_BY_ID[item.id] && widgetAllowed(WIDGET_BY_ID[item.id]));
@@ -1380,7 +1464,13 @@ const GUIDE_TOPICS = {
     ['Mengganti tema', 'ol', [
       'Buka Pengaturan, kartu Tema di paling atas, lalu ketuk kartu tema yang diinginkan (ada contoh warnanya).',
       'Jalan pintasnya tombol tema di kanan atas panel: tiap ketukan berputar melewati kedelapan tema.',
-      'Pilihan tersimpan di perangkat yang membuka panel, jadi HP dan laptop bisa memakai tema berbeda.',
+      'Pilihan tersimpan di perangkat yang membuka panel, jadi HP dan laptop bisa memakai tema berbeda — kecuali sinkron ke akun dinyalakan (bagian berikutnya).',
+    ]],
+    ['Sinkronkan tema ke akun', 'ul', [
+      'Toggle Sinkronkan tema ke akun di kartu Tema (bawaan mati). Mati: tema, preset, slider kaca, dan susunan widget hanya tersimpan di perangkat ini.',
+      'Dinyalakan: tampilan akunmu disimpan di server. Perangkat lain yang masuk dengan akun yang sama langsung memakai tema, latar, slider, dan susunan widget yang sama; perubahan di perangkat mana pun ikut tersimpan untuk yang lain.',
+      'Tiap akun punya catatannya sendiri — tema pemilik dan tema pengguna terbatas tidak saling menimpa. Gambar wallpaper sendiri tetap khusus pemilik; akun terbatas yang tersinkron memakai preset gradasi.',
+      'Matikan toggle untuk kembali per perangkat; tampilan terakhir di server tetap disimpan, jadi menyalakan lagi tidak mulai dari nol.',
     ]],
     ['Wallpaper dan preset latar', 'p', 'Tema Kaca, Windows 11, Windows 7, dan macOS berbagi latar yang sama: enam preset gradasi (Pegunungan, Tengah Malam, Aurora, Senja, Hutan, Grafit) atau gambar sendiri — ketuk Unggah Wallpaper, pilih JPEG/PNG/WebP, gambar diperkecil di perangkat ini ke sisi terpanjang maksimal 1600px lalu disimpan di HP server (maksimal 5 MB). Wallpaper hanya dapat diakses sesudah masuk sebagai pemilik, kecuali kamu menyalakan Tampilkan wallpaper di halaman masuk di kartu Tema (bawaan mati). XP dan 95 berlatar tetap khas eranya dan tidak memakai wallpaper. Hapus Wallpaper mengembalikannya ke preset.'],
     ['Jam, gauge, dan terminal tembus', 'p', 'Dashboard semua tema menampilkan grid widget yang bisa diatur (jam, sapaan, gauge CPU/RAM/Penyimpanan/Baterai, dan widget Jaringan/Uptime/Suhu baterai/Beban CPU sebagai bawaan; lihat Panduan Widget Dashboard). Layar Terminal dan editor ikut tembus pandang di keempat tema itu — kepekatannya mengikuti slider Opasitas kartu (berlantai 65% supaya teks tetap terbaca); di tema Klasik, XP, dan 95 terminal tetap pekat.'],
@@ -1393,7 +1483,7 @@ const GUIDE_TOPICS = {
       'Naikkan Kegelapan latar supaya gambar lebih redup di belakang kartu.',
       'Opasitas kartu mengatur transparansi kartu, dock, dan dialog sekaligus: 5% paling tembus pandang, 95% paling pekat. Naikkan bila teks susah dibaca.',
       'Kekuatan blur kartu mengatur buramnya kaca kartu: 0px membuat wallpaper terlihat tajam menembus kartu (paling terasa saat Opasitas kartu kecil), 30px paling buram. Blur wallpaper melembutkan gambar latarnya sendiri.',
-      'Ketiganya berlaku pada tema Kaca, Windows 11, Windows 7, dan macOS, dan tersimpan di perangkat ini.',
+      'Ketiganya berlaku pada tema Kaca, Windows 11, Windows 7, dan macOS, dan tersimpan di perangkat ini (atau di akun bila sinkron dinyalakan).',
     ]],
   ] },
   'widget': { title: 'Widget Dashboard', help: 'Dashboard', sections: [
@@ -1404,7 +1494,7 @@ const GUIDE_TOPICS = {
       'Tombol × menyembunyikan widget, tombol ukuran mengubah kecil menjadi lebar penuh atau sebaliknya.',
       'Ketuk chip di panel Tambah Widget untuk menampilkan widget yang belum ada, lalu ketuk Selesai.',
     ]],
-    ['Tersimpan di perangkat ini, bukan di server', 'p', 'Susunan widget tersimpan di browser perangkat yang membuka panel. HP dan laptop bisa punya susunan berbeda, dan menghapus data situs browser mengembalikannya ke bawaan. Reset Bawaan di panel Tambah Widget mengembalikan susunan awal kapan pun.'],
+    ['Tersimpan di perangkat ini, atau ikut akun', 'p', 'Bawaan susunan widget tersimpan di browser perangkat yang membuka panel, jadi HP dan laptop bisa berbeda dan menghapus data situs mengembalikannya ke bawaan. Bila Sinkronkan tema ke akun di kartu Tema Pengaturan dinyalakan, susunan widget ikut disimpan di server per akun dan sama di semua perangkat. Reset Bawaan di panel Tambah Widget mengembalikan susunan awal kapan pun.'],
     ['Widget yang tidak muncul untuk akun terbatas', 'ul', [
       'Catatan Cepat, Speedtest Terakhir, dan Jadwal khusus pemilik — pengguna terbatas tidak melihatnya walau susunan tersimpan memuatnya.',
       'Proses Berjalan dan Server Online butuh izin lihat Panel Server.',

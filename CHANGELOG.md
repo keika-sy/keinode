@@ -6,6 +6,11 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.45.0
+
+- **Sinkron tema ke akun**: toggle **Sinkronkan tema ke akun** di kartu Tema Pengaturan (bawaan mati). Mati = perilaku lama persis, tema/preset/slider kaca/layout widget tersimpan per perangkat di localStorage. Nyala = tampilan disimpan di server per akun (`config/appearance.json`, mode 0600, tulis atomik; rute `GET/POST /api/appearance` untuk semua yang sudah masuk, catatan selalu milik username sesi — body tidak bisa menunjuk akun lain, nilai divalidasi daftar tema/preset/widget + jepit rentang slider). Perangkat lain mengambilnya saat masuk; perubahan tema/slider/widget di perangkat mana pun tersimpan (debounce 600ms). Pemilik dan pengguna terbatas masing-masing punya catatan sendiri; gambar wallpaper tetap khusus pemilik, akun terbatas memakai preset. Panduan tema/widget + Bantuan diperbarui; demo mensimulasikan rute appearance di memori browser.
+- Smoke test: 806 pemeriksaan (803 sebelumnya + 3 guard v0.45.0: simpan/ambil + validasi, isolasi antar akun, UI toggle/demo/panduan).
+
 ## v0.44.5
 
 - **Hapus galeri permanen**: tombol aksi galeri kini berlabel **Hapus** dan menghapus berkas permanen (`unlink`, validasi jail persis jalur view, khusus pemilik) sesudah konfirmasi menyebut nama dan menegaskan tidak bisa dipulihkan. Sebelumnya berkas masuk Tong Sampah root Penyimpanan sehingga tidak terlihat di kartu Tong Sampah root Home yang sedang aktif; atas pilihan pemilik jalur galeri tidak lagi memakai Tong Sampah. Tong Sampah Berkas biasa tidak berubah.

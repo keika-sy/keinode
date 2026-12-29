@@ -880,7 +880,7 @@
     </div>
     <div class="card" id="themeCard">
       <h3><i data-fa="image" class="ic ic-inline"></i> Tema <button type="button" class="btn small guide-btn" data-guide="tema" aria-haspopup="dialog"><i data-fa="circle-question" class="ic ic-inline"></i></button></h3>
-      <p class="muted">Pilihan tema tersimpan di perangkat ini. Kaca, Windows 11, Windows 7, dan macOS memakai latar gradasi atau wallpaper sendiri; XP dan 95 berlatar tetap khas eranya.</p>
+      <p class="muted">Pilihan tema tersimpan di perangkat ini, kecuali sinkron ke akun dinyalakan. Kaca, Windows 11, Windows 7, dan macOS memakai latar gradasi atau wallpaper sendiri; XP dan 95 berlatar tetap khas eranya.</p>
       <div class="theme-choices" role="group" aria-label="Pilihan tema">
         <button type="button" class="btn theme-choice" data-theme-choice="light"><span class="theme-swatch" aria-hidden="true"></span><span>Klasik Terang</span></button>
         <button type="button" class="btn theme-choice" data-theme-choice="dark"><span class="theme-swatch" aria-hidden="true"></span><span>Klasik Gelap</span></button>
@@ -891,6 +891,8 @@
         <button type="button" class="btn theme-choice" data-theme-choice="win95"><span class="theme-swatch" aria-hidden="true"></span><span>Windows 95 retro</span></button>
         <button type="button" class="btn theme-choice" data-theme-choice="macos"><span class="theme-swatch" aria-hidden="true"></span><span>macOS</span></button>
       </div>
+      <label class="checkrow"><input type="checkbox" id="themeSyncToggle"> Sinkronkan tema ke akun</label>
+      <p class="muted">Bawaan mati: tema, latar, slider kaca, dan susunan widget hanya tersimpan di perangkat ini. Dinyalakan, tampilan akunmu disimpan di server — perangkat lain yang masuk dengan akun yang sama langsung memakai tampilan yang sama, dan perubahan di perangkat mana pun ikut tersimpan.</p>
       <div class="row"><button type="button" id="widgetEditBtn" class="btn small" aria-pressed="false"><i data-fa="pen" class="ic ic-inline"></i> Atur Widget Dashboard</button><span class="muted">Susunan widget Dashboard diatur dari sini.</span></div>
       <div id="glassSettings">
         <h4>Latar &amp; kaca</h4>
