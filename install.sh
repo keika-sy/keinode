@@ -20,13 +20,38 @@ while [ -L "$_keinode_self" ]; do
 done
 cd "$(dirname "$_keinode_self")"
 
+# --- Console pemasangan (v0.46.0): banner smslant hijau yang sama
+# dengan terminal web, langkah [n/total], cek ok/warn/fail berwarna.
+# Warna HANYA bila stdout terminal sungguhan dan NO_COLOR tidak
+# disetel (pipe/redirect/log = teks polos tanpa kode ANSI).
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != "dumb" ]; then
+  C_GREEN=$(printf '\033[32m'); C_YELLOW=$(printf '\033[33m'); C_RED=$(printf '\033[31m')
+  C_DIM=$(printf '\033[90m'); C_BOLD=$(printf '\033[1m'); C_RESET=$(printf '\033[0m')
+else
+  C_GREEN=''; C_YELLOW=''; C_RED=''; C_DIM=''; C_BOLD=''; C_RESET=''
+fi
+keinode_version() {
+  sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' package.json 2>/dev/null | head -n 1
+}
+print_banner() {
+  printf '%s\n' "${C_GREEN}   __ ___________  ______  ___  ____${C_RESET}"
+  printf '%s\n' "${C_GREEN}  / //_/ __/  _/ |/ / __ \\/ _ \\/ __/${C_RESET}"
+  printf '%s\n' "${C_GREEN} / ,< / _/_/ //    / /_/ / // / _/${C_RESET}"
+  printf '%s\n' "${C_GREEN}/_/|_/___/___/_/|_/\\____/____/___/${C_RESET}"
+  printf '%s\n' "${C_DIM}v$(keinode_version) ${C_GREEN}|${C_DIM} KEINODE${C_RESET}"
+}
+step() { printf '%s\n' "${C_BOLD}[$1/$2]${C_RESET} $3"; }
+ok() { printf '%s\n' "${C_GREEN}[ok]${C_RESET} $*"; }
+warn() { printf '%s\n' "${C_YELLOW}[!]${C_RESET} $*" >&2; }
+info() { printf '%s\n' "${C_DIM}[info]${C_RESET} $*"; }
+
 # Penjaga versi Node (v0.31.1): KeiNode mendukung Node >= 13 (HP lama
 # pemilik mentok di Node v13.0.0, kode server di-backport ke sana).
 # Di bawah 13 ditolak dengan pesan jelas. Periksa `node -v` di shell,
 # sebelum Node menjalankan kode apa pun.
 check_node_version() {
   if ! command -v node >/dev/null 2>&1; then
-    echo "[!] Node.js tidak ditemukan. KeiNode butuh Node.js >= 13." >&2
+    warn "Node.js tidak ditemukan. KeiNode butuh Node.js >= 13." >&2
     echo "    Di Termux, pasang dengan:" >&2
     echo "      pkg install -y nodejs" >&2
     return 1
@@ -34,7 +59,7 @@ check_node_version() {
   NODE_VERSION="$(node -v 2>/dev/null)"
   NODE_MAJOR="$(printf '%s' "$NODE_VERSION" | sed -n 's/^v\([0-9][0-9]*\).*/\1/p')"
   if [ -z "$NODE_MAJOR" ] || [ "$NODE_MAJOR" -lt 13 ]; then
-    echo "[!] Node.js terlalu lama: ${NODE_VERSION:-tidak diketahui}." >&2
+    warn "Node.js terlalu lama: ${NODE_VERSION:-tidak diketahui}." >&2
     echo "    KeiNode butuh Node.js >= 13." >&2
     echo "    Di Termux, perbarui dengan:" >&2
     echo "      pkg update && pkg upgrade nodejs" >&2
@@ -43,30 +68,35 @@ check_node_version() {
   fi
 }
 
-echo "=== KeiNode Installer ==="
+print_banner
+echo ""
+step 1 5 "Memeriksa lingkungan"
 if [ -n "$PREFIX" ] || [ -d /data/data/com.termux ]; then
-  echo "[ok] Termux terdeteksi ($PREFIX)"
+  ok "Termux terdeteksi ($PREFIX)"
 else
-  echo "[info] Bukan Termux. KeiNode tetap bisa jalan di Linux/Node biasa: pastikan Node >= 13 lalu ./start.sh"
+  info "Bukan Termux. KeiNode tetap bisa jalan di Linux/Node biasa: pastikan Node >= 13 lalu ./start.sh"
 fi
 
 if ! command -v node >/dev/null 2>&1; then
   if [ -n "$PREFIX" ]; then
-    echo "[*] Node.js belum ada, menginstall via pkg..."
+    step 2 5 "Memasang Node.js via pkg (belum ada)"
     pkg install -y nodejs git
   else
-    echo "[!] Node.js tidak ditemukan. Install Node >= 13 dulu (di Termux: pkg install nodejs)."
+    warn "Node.js tidak ditemukan. Install Node >= 13 dulu (di Termux: pkg install nodejs)."
     exit 1
   fi
 fi
+step 2 5 "Memeriksa Node.js (>= 13)"
 if ! check_node_version; then
   exit 1
 fi
-echo "[ok] Node: $(node -v)"
+ok "Node: $(node -v)"
 
+step 3 5 "Menyiapkan folder config/ dan data/"
 mkdir -p config data
 chmod +x start.sh keinode boot/keinode-boot.sh || true
 
+step 4 5 "Memasang perintah keinode (dari mana saja)"
 # --- Perintah `keinode` dari mana saja (v0.34.1) ---
 # Di Termux, $PREFIX/bin ada di PATH: symlink ke CLI project membuat
 # `keinode start` jalan dari folder mana pun, tanpa cd ~/keinode dulu.
@@ -79,26 +109,27 @@ if [ -n "${PREFIX:-}" ] && [ -d "$PREFIX/bin" ]; then
     BIN_OLD="$(readlink "$BIN_LINK")"
     if [ "$BIN_OLD" = "$BIN_TARGET" ]; then
       BIN_INSTALLED=1
-      echo "[ok] Perintah keinode sudah terpasang: $BIN_LINK -> $BIN_TARGET"
+      ok "Perintah keinode sudah terpasang: $BIN_LINK -> $BIN_TARGET"
     elif ln -sfn "$BIN_TARGET" "$BIN_LINK" 2>/dev/null; then
       BIN_INSTALLED=1
-      echo "[ok] Perintah keinode diperbarui: $BIN_LINK -> $BIN_TARGET (sebelumnya: $BIN_OLD)"
+      ok "Perintah keinode diperbarui: $BIN_LINK -> $BIN_TARGET (sebelumnya: $BIN_OLD)"
     else
-      echo "[!] Gagal memperbarui symlink $BIN_LINK — pakai ./keinode dari folder ini."
+      warn "Gagal memperbarui symlink $BIN_LINK — pakai ./keinode dari folder ini."
     fi
   elif [ -e "$BIN_LINK" ]; then
-    echo "[!] $BIN_LINK sudah ada dan bukan symlink — tidak ditimpa."
+    warn "$BIN_LINK sudah ada dan bukan symlink — tidak ditimpa."
     echo "    Bila itu bukan berkas penting, hapus sendiri (rm $BIN_LINK) lalu jalankan lagi ./install.sh"
   elif ln -s "$BIN_TARGET" "$BIN_LINK" 2>/dev/null; then
     BIN_INSTALLED=1
-    echo "[ok] Perintah keinode terpasang: $BIN_LINK -> $BIN_TARGET"
+    ok "Perintah keinode terpasang: $BIN_LINK -> $BIN_TARGET"
   else
-    echo "[!] Gagal membuat symlink $BIN_LINK — pakai ./keinode dari folder ini."
+    warn "Gagal membuat symlink $BIN_LINK — pakai ./keinode dari folder ini."
   fi
 elif [ -n "${PREFIX:-}" ]; then
-  echo "[info] $PREFIX/bin tidak ditemukan — perintah keinode tidak dipasang; pakai ./keinode dari folder ini."
+  info "$PREFIX/bin tidak ditemukan — perintah keinode tidak dipasang; pakai ./keinode dari folder ini."
 fi
 
+step 5 5 "Autostart Termux:Boot"
 # --- Termux:Boot (autostart KeiNode setelah HP reboot) ---
 # Hanya dikopi bila folder boot memang ada, atau app Termux:Boot terdeteksi.
 # Tidak pernah menghapus apa pun; bila tidak ada, cukup cetak petunjuknya.
@@ -112,13 +143,14 @@ if [ "$BOOT_DETECTED" = "1" ]; then
   mkdir -p "$BOOT_DIR"
   cp boot/keinode-boot.sh "$BOOT_DIR/keinode-boot.sh"
   chmod +x "$BOOT_DIR/keinode-boot.sh"
-  echo "[ok] Termux:Boot: boot/keinode-boot.sh disalin ke $BOOT_DIR/ — KeiNode akan start otomatis setelah reboot."
+  ok "Termux:Boot: boot/keinode-boot.sh disalin ke $BOOT_DIR/ — KeiNode akan start otomatis setelah reboot."
 else
-  echo "[info] Termux:Boot tidak terdeteksi — autostart setelah reboot BELUM aktif."
+  info "Termux:Boot tidak terdeteksi — autostart setelah reboot BELUM aktif."
   echo "       Mau aktif? Pasang app Termux:Boot (sumber yang sama dengan Termux kamu),"
   echo "       lalu jalankan:  mkdir -p ~/.termux/boot && cp boot/keinode-boot.sh ~/.termux/boot/ && chmod +x ~/.termux/boot/keinode-boot.sh"
 fi
 echo ""
+printf '%s\n' "${C_BOLD}Ringkasan:${C_RESET} KeiNode v$(keinode_version) siap di $PWD"
 if [ "$BIN_INSTALLED" = "1" ]; then
   echo "Selesai. Jalankan dari mana saja:  keinode start   (atau ./start.sh untuk foreground)"
   echo "Perintah lain: keinode status | keinode logs | keinode stop"

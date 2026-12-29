@@ -6,6 +6,16 @@ Riwayat versi KeiNode, terbaru di atas. Informasi lengkap project ada di
 Format tiap entri: judul versi, ringkasan perubahan, lalu detailnya.
 Entri lama adalah sejarah apa adanya dan tidak ditulis ulang.
 
+## v0.46.0
+
+- **Deploy ZIP Hosting satu langkah**: zona tarik & letakkan (atau ketuk pilih) di kartu Situs Baru menerima ZIP berisi `index.html` di akar atau di dalam satu folder teratas (prefix dikupas), maksimal ZIP 50 MB / isi 100 MB / 2.000 berkas / 50 MB per berkas. Situs dibuat di `sites/<slug>` dan langsung Start (`POST /api/sites/deploy`, khusus pemilik). Redeploy nama yang sama wajib konfirmasi timpa (tanpa itu 409); ZIP diekstrak + divalidasi di folder staging dulu dan folder lama digeser jadi cadangan saat tukar, jadi redeploy gagal (mis. tanpa `index.html`) membuat situs lama tetap utuh dan berjalan.
+- **Jeda Live + indikator koneksi Dashboard**: badge ONLINE/OFFLINE/JEDA, waktu terakhir sinkron, tombol Jeda/Lanjutkan Live yang menghentikan polling status/riwayat Dashboard (angka basi ditandai badge JEDA).
+- **Sparkline widget CPU/RAM**: garis tren ±2 menit (buffer klien dari status 5 detik yang sama, tanpa polling baru) + label Max di widget CPU dan RAM.
+- **Drag-and-drop unggah Berkas**: jatuhkan berkas ke daftar berkas untuk mengunggah ke folder yang sedang dibuka, memakai antrean/progress/konfirmasi timpa yang sama dengan tombol Unggah.
+- **Console pemasangan diperbagus**: `install.sh`/`start.sh`/`keinode` CLI menampilkan banner smslant hijau yang sama dengan terminal web, langkah berlabel `[1/5]`–`[5/5]` di installer, cek ok/warn/info berwarna, ringkasan akhir + perintah berikutnya. Warna hanya di terminal sungguhan; `NO_COLOR` atau pipe/redirect = teks polos tanpa ANSI. Perilaku instalasi tidak berubah.
+- Panduan Hosting/Berkas/Widget + Bantuan + demo (deploy ZIP disimulasikan di memori, termasuk 409 redeploy) diperbarui.
+- Smoke test: 810 pemeriksaan (806 sebelumnya + 4 guard v0.46.0: deploy ZIP fungsional tersaji, redeploy 409/gagal-utuh/sah, UI Live/sparkline/drag-drop/panduan/demo, console banner/langkah/NO_COLOR).
+
 ## v0.45.0
 
 - **Sinkron tema ke akun**: toggle **Sinkronkan tema ke akun** di kartu Tema Pengaturan (bawaan mati). Mati = perilaku lama persis, tema/preset/slider kaca/layout widget tersimpan per perangkat di localStorage. Nyala = tampilan disimpan di server per akun (`config/appearance.json`, mode 0600, tulis atomik; rute `GET/POST /api/appearance` untuk semua yang sudah masuk, catatan selalu milik username sesi — body tidak bisa menunjuk akun lain, nilai divalidasi daftar tema/preset/widget + jepit rentang slider). Perangkat lain mengambilnya saat masuk; perubahan tema/slider/widget di perangkat mana pun tersimpan (debounce 600ms). Pemilik dan pengguna terbatas masing-masing punya catatan sendiri; gambar wallpaper tetap khusus pemilik, akun terbatas memakai preset. Panduan tema/widget + Bantuan diperbarui; demo mensimulasikan rute appearance di memori browser.

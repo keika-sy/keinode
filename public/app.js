@@ -866,6 +866,26 @@ function updateWidgetClock() {
   if (time && time.textContent !== p.time) time.textContent = p.time;
   if (date && date.textContent !== p.date) date.textContent = p.date;
 }
+// Sparkline mini widget CPU/RAM (v0.46.0): buffer klien dari status
+// 5 detik yang sudah mengalir — ±2 menit (24 sampel), tanpa polling
+// baru. Nilai null dilewati, bukan digambar nol.
+const sparkBuffers = { cpu: [], ram: [] };
+function pushSpark(key, value) {
+  if (value == null || !isFinite(value)) return;
+  const buf = sparkBuffers[key];
+  buf.push(Math.min(100, Math.max(0, Number(value))));
+  while (buf.length > 24) buf.shift();
+}
+function widgetSpark(key) {
+  const buf = sparkBuffers[key];
+  if (buf.length < 2) return '';
+  const W = 100, H = 26, PAD = 2;
+  const pts = buf.map((v, i) => (PAD + (i / (buf.length - 1)) * (W - 2 * PAD)).toFixed(1)
+    + ',' + (H - PAD - (v / 100) * (H - 2 * PAD)).toFixed(1)).join(' ');
+  const max = Math.round(Math.max(...buf));
+  return `<svg class="widget-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>`
+    + `<div class="widget-sub widget-max">Max ${max}% · 2 mnt</div>`;
+}
 const WIDGETS = [
   { id: 'clock', label: 'Jam & Sapaan', icon: 'clock', size: 'wide', hideLabel: true, render: () => {
     const p = clockParts();
@@ -874,12 +894,14 @@ const WIDGETS = [
   { id: 'cpu', label: 'CPU', icon: 'microchip', size: 'small', render: () => {
     const s = widgetData.status;
     return widgetGauge(s ? s.cpu.usagePercent : null, 'CPU')
-      + `<div class="widget-sub widget-center">${s ? esc(s.cpu.count + ' inti · beban ' + Number(s.cpu.loadavg[0] || 0).toFixed(2)) : 'Memuat…'}</div>`;
+      + `<div class="widget-sub widget-center">${s ? esc(s.cpu.count + ' inti · beban ' + Number(s.cpu.loadavg[0] || 0).toFixed(2)) : 'Memuat…'}</div>`
+      + widgetSpark('cpu');
   } },
   { id: 'ram', label: 'RAM', icon: 'memory', size: 'small', render: () => {
     const s = widgetData.status;
     return widgetGauge(s ? s.memory.usedPercent : null, 'RAM')
-      + `<div class="widget-sub widget-center">${s ? esc(fmtBytes(s.memory.used) + ' / ' + fmtBytes(s.memory.total)) : 'Memuat…'}</div>`;
+      + `<div class="widget-sub widget-center">${s ? esc(fmtBytes(s.memory.used) + ' / ' + fmtBytes(s.memory.total)) : 'Memuat…'}</div>`
+      + widgetSpark('ram');
   } },
   { id: 'disk', label: 'Penyimpanan', icon: 'hard-drive', size: 'small', render: () => {
     const s = widgetData.status;
@@ -1500,6 +1522,7 @@ const GUIDE_TOPICS = {
       'Proses Berjalan dan Server Online butuh izin lihat Panel Server.',
       'Pintasan Aksi hanya menampilkan view yang boleh dibuka akunmu.',
     ]],
+    ['Sparkline CPU/RAM dan Jeda Live', 'p', 'Widget CPU dan RAM memuat garis tren kecil ±2 menit terakhir beserta label Max-nya, dari status 5 detik yang sama (tanpa polling tambahan). Di atas grid ada badge ONLINE/OFFLINE/JEDA, waktu terakhir sinkron, dan tombol Jeda Live: menjeda menghentikan polling Dashboard supaya angka tidak bergerak (badge JEDA menandainya basi), Lanjutkan Live langsung menyegarkan.'],
     ['Angkanya tanda pisah (—)?', 'p', 'Berarti datanya memang tidak tersedia di HP ini, misalnya baterai dan suhu tanpa Termux:API lengkap (aplikasi Termux:API dari sumber yang sama dengan Termux, plus pkg install termux-api). Widget tidak mengarang angka pengganti.'],
   ] },
   'riwayat': { title: 'Riwayat', help: 'Dashboard', sections: [
@@ -1562,6 +1585,7 @@ const GUIDE_TOPICS = {
       'Mode Isi mencari teks di dalam berkas. Ketuk hasilnya dan editor terbuka tepat di baris itu.',
       'Ketuk folder untuk masuk, Naik untuk kembali.',
     ]],
+    ['Tarik & letakkan untuk mengunggah', 'p', 'Di laptop/desktop, berkas bisa ditarik dari file manager dan diletakkan ke daftar berkas untuk diunggah ke folder yang sedang dibuka — antrean, progress, dan konfirmasi timpa berkas senama sama persis dengan tombol Unggah. Di HP tombol Unggah tetap jalurnya.'],
     ['Arsip ZIP dan TAR.GZ', 'ul', [
       'Berkas .zip dan .tar.gz punya tombol Ekstrak; berkas dan folder punya tombol Kompres.',
       'Arsip yang berisi lokasi berbahaya ditolak seluruhnya, bukan diekstrak sebagian.',
@@ -1817,6 +1841,12 @@ const GUIDE_TOPICS = {
   ] },
   'hosting': { title: 'Hosting', help: 'Hosting', sections: [
     ['Situs statis dengan port sendiri', 'p', 'Hosting menyajikan folder berisi HTML, CSS, dan JavaScript apa adanya — portofolio, halaman dokumentasi, atau hasil build frontend. Tiap situs mendapat port sendiri dan diperlakukan seperti server terkelola.'],
+    ['Deploy ZIP satu langkah', 'ol', [
+      'Siapkan ZIP situs statis yang memuat index.html di akar ZIP, atau di dalam satu folder teratas (folder itu dikupas otomatis). Maksimal 50 MB, isi sesudah diekstrak maksimal 100 MB / 2.000 berkas.',
+      'Di kartu Situs Baru, tarik & letakkan ZIP ke zona Deploy (atau ketuk zona itu untuk memilih berkas). Nama situs dari kolom Nama situs, atau dari nama berkas ZIP bila kosong.',
+      'Situs langsung dibuat di folder sites/<nama> dan dinyalakan (Start). ZIP tanpa index.html ditolak dan tidak ada yang berubah.',
+      'Deploy ulang nama yang sama = redeploy: panel minta konfirmasi timpa dulu, ZIP baru diekstrak dan divalidasi di folder sementara, dan isi lama hanya diganti sesudah ZIP baru terbukti sah — redeploy gagal membuat situs lama tetap utuh dan tetap berjalan.',
+    ]],
     ['Membuat situs pertamamu', 'ol', [
       'Siapkan folder berisi index.html.',
       'Isi nama dan foldernya; kosongkan Port untuk otomatis di rentang 8100–8199.',
@@ -2088,6 +2118,37 @@ function statCard(title, big, sub, wide, icon, opts = {}) {
 let statusLoadedOnce = false;
 let lastStatusAt = 0;
 let lastStatusCardsHtml = null;
+// Jeda Live + indikator koneksi (v0.46.0): jeda menghentikan polling
+// status/riwayat Dashboard (angka yang tampil jadi basi dan badge
+// mengatakannya), badge ONLINE/OFFLINE mengikuti hasil poll terakhir
+// + event online/offline browser, terakhir sinkron = poll sukses
+// terakhir. Lanjutkan langsung menyegarkan.
+let livePaused = false;
+let liveOnline = true;
+let lastSyncAt = 0;
+function renderLive() {
+  const badge = $('liveBadge');
+  const sync = $('liveSync');
+  const btn = $('livePauseBtn');
+  if (!badge || !sync || !btn) return;
+  const state = livePaused ? 'JEDA' : (liveOnline ? 'ONLINE' : 'OFFLINE');
+  badge.textContent = state;
+  badge.className = 'badge ' + (livePaused ? 'live-paused' : liveOnline ? 'online' : 'error');
+  sync.textContent = 'Terakhir sinkron: ' + (lastSyncAt
+    ? new Date(lastSyncAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    : '—');
+  btn.innerHTML = livePaused
+    ? faIcon('play', 'ic ic-inline') + ' Lanjutkan Live'
+    : faIcon('pause', 'ic ic-inline') + ' Jeda Live';
+  btn.setAttribute('aria-pressed', livePaused ? 'true' : 'false');
+}
+if ($('livePauseBtn')) $('livePauseBtn').onclick = () => {
+  livePaused = !livePaused;
+  renderLive();
+  if (!livePaused) { loadStatus(true); loadHistory(true); }
+};
+window.addEventListener('online', () => { liveOnline = true; renderLive(); if (!livePaused) loadStatus(true); });
+window.addEventListener('offline', () => { liveOnline = false; renderLive(); });
 function renderStatusSkeleton() {
   lastStatusCardsHtml = null;
   const one = (wide) => `<div class="card stat${wide ? ' wide' : ''}" aria-hidden="true"><div class="skel-line" style="width:38%"></div><div class="skel-line skel-big"></div><div class="skel-line" style="width:82%"></div></div>`;
@@ -2125,6 +2186,7 @@ function networkInterfaceLabel(name) {
 // lagi bila data sudah basi (refreshDashboardIfStale).
 let statusInFlight = false;
 async function loadStatus(force) {
+  if (livePaused && !force) return;
   if (statusInFlight || (!force && document.hidden)) return;
   if (!force && currentView !== 'dashboard') return;
   statusInFlight = true;
@@ -2155,6 +2217,8 @@ async function loadStatus(force) {
       statCard('Waktu aktif', fmtUptime(s.uptimeSeconds), `KeiNode berjalan ${fmtUptime(s.processUptimeSeconds)}`, true, 'clock'),
     ];
     lastStatusAt = Date.now();
+    lastSyncAt = lastStatusAt; liveOnline = true; renderLive();
+    pushSpark('cpu', s.cpu.usagePercent); pushSpark('ram', s.memory.usedPercent);
     const cardsEl = $('statusCards');
     const cardsHtml = cards.join('');
     // Poll 5 detik tidak membangun ulang 7 kartu bila HTML-nya sama
@@ -2182,6 +2246,7 @@ async function loadStatus(force) {
     // Cache HTML dibuang supaya sukses berikutnya (walau nilainya
     // sama) membangun ulang kartu dan titik merahnya hilang.
     lastStatusCardsHtml = null;
+    liveOnline = false; renderLive();
     const dot = document.querySelector('.live-dot');
     if (dot) dot.classList.add('off');
   } finally { statusInFlight = false; }
@@ -2244,6 +2309,7 @@ function drawSpark(svgId, metaId, points, key) {
 let historyInFlight = false;
 let lastHistoryAt = 0;
 async function loadHistory(force) {
+  if (livePaused && !force) return;
   if (historyInFlight || (!force && document.hidden)) return;
   if (!force && currentView !== 'dashboard') return;
   historyInFlight = true;
@@ -2262,7 +2328,7 @@ async function loadHistory(force) {
 // (view lain/tab tersembunyi): segarkan hanya yang sudah melewati
 // irama poll-nya, supaya bolak-balik view tidak menambah request.
 function refreshDashboardIfStale() {
-  if (document.hidden || currentView !== 'dashboard' || !hasPerm('dashboard')) return;
+  if (livePaused || document.hidden || currentView !== 'dashboard' || !hasPerm('dashboard')) return;
   const now = Date.now();
   if (now - lastStatusAt >= 5000) loadStatus();
   if (now - lastHistoryAt >= 30000) loadHistory();
@@ -3950,9 +4016,9 @@ function uploadOne(file, row, uploadPath, uploadRoot) {
   });
 });
 let uploadInFlight = false;
-$('uploadInput').onchange = async (ev) => {
-  const files = [...(ev.target.files || [])];
-  ev.target.value = '';
+// Satu antrean unggah untuk pemilih berkas DAN drag-and-drop (v0.46.0):
+// jalur server, konfirmasi timpa, dan progress-nya persis sama.
+async function queueUpload(files) {
   if (!files.length) return;
   if (uploadInFlight) { toast('Unggahan sebelumnya masih berjalan — tunggu antreannya selesai', 'error'); return; }
   // Folder tujuan ditangkap sekali: berpindah folder di tengah antrean
@@ -3977,7 +4043,31 @@ $('uploadInput').onchange = async (ev) => {
   }
   } finally { uploadInFlight = false; }
   if (uploadRoot === filesRoot && currentPath === uploadPath) loadFiles(uploadPath);
+}
+$('uploadInput').onchange = (ev) => {
+  const files = [...(ev.target.files || [])];
+  ev.target.value = '';
+  queueUpload(files);
 };
+// Drag-and-drop unggah di Berkas (v0.46.0): jatuhkan berkas ke daftar
+// berkas = unggah ke folder yang sedang dibuka. Drop di tempat lain
+// dicegah supaya browser tidak menavigasi membuka berkas itu.
+['dragover', 'drop'].forEach((type) => document.addEventListener(type, (e) => e.preventDefault()));
+{
+  const fileListEl = $('fileList');
+  if (fileListEl) {
+    fileListEl.addEventListener('dragenter', (e) => { e.preventDefault(); fileListEl.classList.add('drag-over'); });
+    fileListEl.addEventListener('dragover', (e) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; });
+    fileListEl.addEventListener('dragleave', (e) => { if (!fileListEl.contains(e.relatedTarget)) fileListEl.classList.remove('drag-over'); });
+    fileListEl.addEventListener('drop', (e) => {
+      e.preventDefault();
+      fileListEl.classList.remove('drag-over');
+      if (!hasPerm('filesWrite')) { toast('Akunmu tidak punya izin menulis berkas', 'error'); return; }
+      const dropped = [...((e.dataTransfer && e.dataTransfer.files) || [])];
+      if (dropped.length) queueUpload(dropped);
+    });
+  }
+}
 
 // ---------- Galeri foto + video + audio (di dalam tab Berkas) ----------
 let galleryFolderSel = null; // null = folder pertama hasil pindai server
@@ -6759,6 +6849,86 @@ $('siteAdd').onclick = async () => {
   } catch (e) { toast(e.message, 'error'); }
   finally { $('siteAdd').disabled = false; }
 };
+
+// Deploy ZIP Hosting (v0.46.0): tarik & letakkan / pilih ZIP berisi
+// index.html -> situs dibuat + Start. Nama dari kolom Nama situs atau
+// nama berkas ZIP. Nama situs yang sudah ada = redeploy: server
+// menjawab 409 needsOverwrite, konfirmasi timpa dulu baru kirim ulang
+// dengan overwrite=1 (isi lama diganti sesudah ZIP baru terbukti sah).
+let siteDeployBusy = false;
+function deploySiteZip(file, overwrite) {
+  return new Promise((resolve) => {
+    const name = $('siteName').value.trim() || file.name.replace(/\.zip$/i, '');
+    const portRaw = $('sitePort').value.trim();
+    const qs = '?name=' + encodeURIComponent(name)
+      + (portRaw ? '&port=' + encodeURIComponent(portRaw) : '')
+      + (overwrite ? '&overwrite=1' : '');
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/sites/deploy' + qs);
+    xhr.setRequestHeader('Content-Type', 'application/zip');
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) $('siteDeployMsg').textContent = 'Mengunggah ' + file.name + '… ' + Math.round((e.loaded / e.total) * 100) + '%';
+    };
+    xhr.onload = () => {
+      let data = {};
+      try { data = JSON.parse(xhr.responseText); } catch { /* abaikan */ }
+      resolve({ status: xhr.status, data });
+    };
+    xhr.onerror = () => resolve({ status: 0, data: { error: 'Koneksi gagal saat deploy' } });
+    xhr.send(file);
+  });
+}
+async function handleSiteZip(file) {
+  if (!file || siteDeployBusy) return;
+  if (!/\.zip$/i.test(file.name)) { toast('Deploy Hosting hanya menerima berkas .zip', 'error'); return; }
+  if (file.size > 50 * 1024 * 1024) { toast('ZIP terlalu besar (maksimal 50 MB)', 'error'); return; }
+  siteDeployBusy = true;
+  $('siteDeployMsg').textContent = 'Mendeploy ' + file.name + '…';
+  try {
+    let r = await deploySiteZip(file, false);
+    if (r.status === 409 && r.data.needsOverwrite) {
+      if (!confirm((r.data.error || 'Situs sudah ada') + '\n\nIsi situs lama diganti isi ZIP ini. Lanjutkan?')) {
+        $('siteDeployMsg').textContent = 'Deploy dibatalkan — situs lama tidak disentuh.';
+        return;
+      }
+      r = await deploySiteZip(file, true);
+    }
+    if (r.status >= 200 && r.status < 300) {
+      const d = r.data;
+      $('siteDeployMsg').textContent = '';
+      toast(`Situs "${d.name}" ${d.redeploy ? 'di-redeploy' : 'dibuat'} di port ${d.port} (${d.deployed ? d.deployed.files : '?'} berkas)${d.status === 'running' ? ' dan berjalan' : ''}.`, 'success');
+      if (d.startError) toast('Situs dibuat tetapi gagal Start: ' + d.startError, 'error');
+      loadSites();
+    } else {
+      $('siteDeployMsg').textContent = '';
+      toast(r.data.error || ('Deploy gagal (kode ' + r.status + ')'), 'error');
+    }
+  } finally { siteDeployBusy = false; }
+}
+{
+  const drop = $('siteDrop');
+  const input = $('siteZipInput');
+  if (drop && input) {
+    drop.addEventListener('click', () => input.click());
+    drop.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
+    });
+    input.addEventListener('change', () => {
+      const f = input.files && input.files[0];
+      input.value = '';
+      handleSiteZip(f);
+    });
+    drop.addEventListener('dragenter', (e) => { e.preventDefault(); drop.classList.add('drag-over'); });
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; });
+    drop.addEventListener('dragleave', (e) => { if (!drop.contains(e.relatedTarget)) drop.classList.remove('drag-over'); });
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      drop.classList.remove('drag-over');
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      handleSiteZip(f);
+    });
+  }
+}
 
 // ---------- Log (view dari sheet/drawer) ----------
 let logSource = 'server';

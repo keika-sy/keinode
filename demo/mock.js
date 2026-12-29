@@ -4,7 +4,7 @@
 // Tidak ada server, tidak ada data asli, perubahan hanya di memori.
 (function () {
   'use strict';
-  var VERSION = '0.45.0';
+  var VERSION = '0.46.0';
   var now = Date.now();
   var iso = function (t) { return new Date(t).toISOString(); };
 
@@ -136,6 +136,7 @@
   };
   var cfSelection = { accountId: null, tunnelId: null };
   var changelog = [
+    { version: '0.46.0', title: 'Deploy ZIP, Jeda Live, sparkline, drag-drop', notes: ['Hosting: tarik & letakkan ZIP berisi index.html untuk deploy satu langkah + redeploy aman staging. Dashboard: badge ONLINE/OFFLINE/JEDA, terakhir sinkron, tombol Jeda Live, sparkline tren CPU/RAM ±2 menit + Max. Berkas: drag-and-drop unggah. Console install/start/CLI berbanner smslant hijau + langkah berlabel, tanpa warna di pipe/NO_COLOR.'] },
     { version: '0.45.0', title: 'Sinkron tema ke akun', notes: ['Toggle Sinkronkan tema ke akun di kartu Tema Pengaturan (bawaan mati): tema, preset/slider kaca, dan susunan widget disimpan di server per akun, jadi perangkat lain yang masuk dengan akun yang sama langsung memakai tampilan yang sama. Mati = kembali per perangkat.'] },
     { version: '0.44.5', title: 'Hapus galeri permanen', notes: ['Tombol Hapus di galeri kini menghapus berkas permanen sesudah konfirmasi tidak bisa dipulihkan; tidak lagi masuk Tong Sampah. Tong Sampah Berkas biasa tidak berubah.'] },
     { version: '0.44.4', title: 'Widget jam bersih rata tengah', notes: ['Label JAM & SAPAAN dihapus; sapaan, jam, dan tanggal rata tengah. Aksi galeri: Hapus ke Tong Sampah, Unduh, Bagikan, Info dari tile/viewer/pemutar.'] },
@@ -814,6 +815,7 @@
     this._url = '';
   }
   DemoXHR.prototype.open = function (method, url) { this._method = method; this._url = url; };
+  DemoXHR.prototype.setRequestHeader = function () {};
   DemoXHR.prototype.send = function (file) {
     var self = this;
     var total = file && file.size ? file.size : 1;
@@ -827,6 +829,35 @@
       if (i < steps.length) { setTimeout(tick, 120); return; }
       try {
         var u = new URL(self._url, location.href);
+        // Deploy ZIP Hosting (v0.46.0): simulasikan situs baru/redeploy
+        // di memori — nama sama tanpa overwrite menjawab 409 seperti asli.
+        if (u.pathname === '/api/sites/deploy') {
+          var dname = u.searchParams.get('name') || 'situs-demo';
+          var existingSite = sites.filter(function (x) { return x.name.toLowerCase() === dname.toLowerCase(); })[0];
+          if (existingSite && u.searchParams.get('overwrite') !== '1') {
+            self.status = 409;
+            self.responseText = JSON.stringify({ error: 'Situs "' + existingSite.name + '" sudah ada — konfirmasi untuk menimpa isinya (redeploy)', needsOverwrite: true });
+            demoToast();
+            if (self.onload) self.onload();
+            return;
+          }
+          var site = existingSite || {
+            id: 'demo-site-' + Math.random().toString(36).slice(2, 8), name: dname,
+            root: 'sites/' + dname.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+            port: 8100 + sites.length, autostart: false, createdAt: iso(Date.now()),
+            processName: 'hosting-demo', status: 'running', pid: 12347,
+            urls: { local: 'http://127.0.0.1:' + (8100 + sites.length), lan: null }, health: null,
+          };
+          site.status = 'running'; site.pid = 12347;
+          if (!existingSite) sites.push(site);
+          self.status = existingSite ? 200 : 201;
+          self.responseText = JSON.stringify(Object.assign({}, site, {
+            deployed: { files: 3, bytes: total, skipped: 0 }, redeploy: !!existingSite,
+          }));
+          demoToast();
+          if (self.onload) self.onload();
+          return;
+        }
         var dir = u.searchParams.get('path') || '';
         var fname = u.searchParams.get('name') || (file && file.name) || 'unggahan.txt';
         if (!files[dir]) files[dir] = [];

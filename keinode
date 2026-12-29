@@ -19,6 +19,31 @@ while [ -L "$_keinode_self" ]; do
   esac
 done
 cd "$(dirname "$_keinode_self")"
+
+# --- Console pemasangan (v0.46.0): banner smslant hijau yang sama
+# dengan terminal web, langkah [n/total], cek ok/warn/fail berwarna.
+# Warna HANYA bila stdout terminal sungguhan dan NO_COLOR tidak
+# disetel (pipe/redirect/log = teks polos tanpa kode ANSI).
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != "dumb" ]; then
+  C_GREEN=$(printf '\033[32m'); C_YELLOW=$(printf '\033[33m'); C_RED=$(printf '\033[31m')
+  C_DIM=$(printf '\033[90m'); C_BOLD=$(printf '\033[1m'); C_RESET=$(printf '\033[0m')
+else
+  C_GREEN=''; C_YELLOW=''; C_RED=''; C_DIM=''; C_BOLD=''; C_RESET=''
+fi
+keinode_version() {
+  sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' package.json 2>/dev/null | head -n 1
+}
+print_banner() {
+  printf '%s\n' "${C_GREEN}   __ ___________  ______  ___  ____${C_RESET}"
+  printf '%s\n' "${C_GREEN}  / //_/ __/  _/ |/ / __ \\/ _ \\/ __/${C_RESET}"
+  printf '%s\n' "${C_GREEN} / ,< / _/_/ //    / /_/ / // / _/${C_RESET}"
+  printf '%s\n' "${C_GREEN}/_/|_/___/___/_/|_/\\____/____/___/${C_RESET}"
+  printf '%s\n' "${C_DIM}v$(keinode_version) ${C_GREEN}|${C_DIM} KEINODE${C_RESET}"
+}
+step() { printf '%s\n' "${C_BOLD}[$1/$2]${C_RESET} $3"; }
+ok() { printf '%s\n' "${C_GREEN}[ok]${C_RESET} $*"; }
+warn() { printf '%s\n' "${C_YELLOW}[!]${C_RESET} $*" >&2; }
+info() { printf '%s\n' "${C_DIM}[info]${C_RESET} $*"; }
 mkdir -p data
 PIDFILE="data/keinode.pid"
 LOGFILE="data/keinode.log"
@@ -29,7 +54,7 @@ LOGFILE="data/keinode.log"
 # sebelum Node menjalankan kode apa pun.
 check_node_version() {
   if ! command -v node >/dev/null 2>&1; then
-    echo "[!] Node.js tidak ditemukan. KeiNode butuh Node.js >= 13." >&2
+    warn "Node.js tidak ditemukan. KeiNode butuh Node.js >= 13." >&2
     echo "    Di Termux, pasang dengan:" >&2
     echo "      pkg install -y nodejs" >&2
     return 1
@@ -37,7 +62,7 @@ check_node_version() {
   NODE_VERSION="$(node -v 2>/dev/null)"
   NODE_MAJOR="$(printf '%s' "$NODE_VERSION" | sed -n 's/^v\([0-9][0-9]*\).*/\1/p')"
   if [ -z "$NODE_MAJOR" ] || [ "$NODE_MAJOR" -lt 13 ]; then
-    echo "[!] Node.js terlalu lama: ${NODE_VERSION:-tidak diketahui}." >&2
+    warn "Node.js terlalu lama: ${NODE_VERSION:-tidak diketahui}." >&2
     echo "    KeiNode butuh Node.js >= 13." >&2
     echo "    Di Termux, perbarui dengan:" >&2
     echo "      pkg update && pkg upgrade nodejs" >&2
@@ -75,7 +100,7 @@ running_pid() {
 
 do_start() {
   if _pid="$(running_pid)"; then
-    echo "KeiNode sudah jalan (pid $_pid)"; return 0
+    ok "KeiNode sudah jalan (pid $_pid) — http://127.0.0.1:${PORT:-8080}"; return 0
   fi
   rm -f "$PIDFILE"
   if ! check_node_version; then
@@ -88,11 +113,13 @@ do_start() {
   sleep 1
   if ! kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
     rm -f "$PIDFILE"
-    echo "KeiNode gagal jalan. Log terakhir ($LOGFILE):" >&2
+    warn "KeiNode gagal jalan. Log terakhir ($LOGFILE):"
     tail -n 20 "$LOGFILE" >&2 || true
     return 1
   fi
-  echo "KeiNode jalan di background (pid $(cat "$PIDFILE")) — http://127.0.0.1:${PORT:-8080}"
+  print_banner
+  ok "KeiNode jalan di background (pid $(cat "$PIDFILE")) — http://127.0.0.1:${PORT:-8080}"
+  info "Perintah berikutnya: keinode status | keinode logs | keinode stop"
 }
 
 do_stop() {
@@ -100,12 +127,12 @@ do_stop() {
     _pid="$(cat "$PIDFILE")"
     if pid_is_keinode "$_pid"; then
       kill "$_pid" 2>/dev/null || true
-      echo "KeiNode berhenti."
+      ok "KeiNode berhenti."
     else
-      echo "Pidfile basi (pid $_pid bukan proses KeiNode) — tidak ada yang dibunuh."
+      warn "Pidfile basi (pid $_pid bukan proses KeiNode) — tidak ada yang dibunuh."
     fi
     rm -f "$PIDFILE"
-  else echo "Tidak ada pidfile."; fi
+  else info "Tidak ada pidfile — KeiNode memang tidak jalan."; fi
 }
 
 # Restart (v0.34.2): hentikan yang jalan lalu tunggu sampai benar-benar
@@ -122,7 +149,7 @@ do_restart() {
     _waited=0
     while pid_is_keinode "$_old_pid"; do
       if [ "$_waited" -ge 20 ]; then
-        echo "[!] KeiNode (pid $_old_pid) belum berhenti sesudah 20 detik — restart dibatalkan." >&2
+        warn "KeiNode (pid $_old_pid) belum berhenti sesudah 20 detik — restart dibatalkan." >&2
         echo "    Periksa keinode logs, lalu coba keinode stop / keinode restart lagi." >&2
         return 1
       fi
@@ -146,5 +173,5 @@ case "${1:-}" in
     if _pid="$(running_pid)"; then echo "running (pid $_pid)"; else echo "stopped"; fi
     ;;
   logs) tail -n "${2:-100}" -f "$LOGFILE" ;;
-  *) echo "Pakai: keinode {start|stop|restart|status|logs}" ;;
+  *) print_banner; echo "Pakai: keinode {start|stop|restart|status|logs}" ;;
 esac

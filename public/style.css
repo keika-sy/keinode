@@ -2053,3 +2053,19 @@ body{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
 /* Meter: isi hanya berubah di dalam kotaknya; containment mengurung
    repaint transisi width meter-fill ke kotak meter saja. */
 .meter{contain:layout paint}
+
+/* --- v0.46.0: Jeda Live, sparkline widget, zona drop --- */
+.live-bar{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:nowrap;margin:0 0 var(--sp-3)}
+.live-bar .badge{flex:0 0 auto}
+.live-bar .muted{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-xs)}
+.live-bar .btn{flex:0 0 auto;margin-left:auto;min-height:44px;white-space:nowrap;padding-left:10px;padding-right:10px}
+.badge.live-paused{background:var(--amber);color:#16130e}
+.widget-spark{display:block;width:100%;height:26px;margin-top:2px}
+.widget-spark polyline{fill:none;stroke:var(--focus);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.widget-max{text-align:center}
+.drop-zone{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;border:2px dashed var(--dashed);border-radius:var(--radius,14px);padding:18px 14px;margin:var(--sp-2) 0;cursor:pointer;min-height:44px}
+.drop-zone .ic{font-size:26px}
+.drop-zone.drag-over{border-color:var(--focus);background:rgba(124,196,255,.14)}
+.drop-zone:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.drop-hint{font-size:var(--fs-xs)}
+#fileList.drag-over{outline:2px dashed var(--focus);outline-offset:4px;border-radius:var(--radius,14px)}

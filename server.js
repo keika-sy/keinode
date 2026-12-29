@@ -1669,6 +1669,21 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, sites.list().map((s) => ({ ...s, health: health.get(`site:${s.id}`) })));
       }
       if (p === '/api/sites' && req.method === 'POST') { const b = await readJson(req); return sendJson(res, 201, sites.create(b)); }
+      // Deploy ZIP Hosting (v0.46.0): body mentah ZIP (maks 50 MB),
+      // nama/port/overwrite lewat query. Khusus pemilik (default-deny).
+      if (p === '/api/sites/deploy' && req.method === 'POST') {
+        const buf = await readBody(req, 50 * 1024 * 1024);
+        try {
+          const deployed = await sites.deployZip({
+            name: url.searchParams.get('name') || '',
+            port: url.searchParams.get('port') || undefined,
+            overwrite: url.searchParams.get('overwrite') === '1',
+          }, buf);
+          return sendJson(res, deployed.redeploy ? 200 : 201, deployed);
+        } catch (e) {
+          return sendJson(res, e.statusCode || 400, { error: e.message, needsOverwrite: !!e.needsOverwrite });
+        }
+      }
       const siteCmd = p.match(/^\/api\/sites\/([0-9a-f]+)\/(start|stop)$/);
       if (siteCmd && req.method === 'POST') return sendJson(res, 200, await sites[siteCmd[2]](siteCmd[1]));
       const siteOne = p.match(/^\/api\/sites\/([0-9a-f]+)$/);

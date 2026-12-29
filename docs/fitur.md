@@ -37,7 +37,7 @@ Panel ala Pterodactyl untuk program apa pun: daftar, Start/Stop/Restart (SIGTERM
 
 ## Hosting
 
-cPanel mini untuk situs statis: buat situs dari folder di dalam folder utama Berkas (di luar `config/`, `data/`, dan `.ssh`), tiap situs berjalan sebagai server sendiri di port 8100–8199, dikelola Start/Stop/Autostart/Hapus ala cPanel. Menghapus situs tidak ikut menghapus foldernya. Hosting PHP **tidak** termasuk — PHP hanya tersedia sebagai runtime (lihat Aplikasi).
+cPanel mini untuk situs statis: buat situs dari folder di dalam folder utama Berkas (di luar `config/`, `data/`, dan `.ssh`), tiap situs berjalan sebagai server sendiri di port 8100–8199, dikelola Start/Stop/Autostart/Hapus ala cPanel. Deploy ZIP satu langkah: tarik & letakkan ZIP berisi `index.html` (akar atau satu folder teratas, maks 50 MB) ke kartu Situs Baru — situs dibuat di `sites/<nama>` dan langsung Start; redeploy nama yang sama minta konfirmasi timpa dan divalidasi di staging dulu sehingga kegagalan tidak menyentuh situs lama. Menghapus situs tidak ikut menghapus foldernya. Hosting PHP **tidak** termasuk — PHP hanya tersedia sebagai runtime (lihat Aplikasi).
 
 ## Aplikasi, Runtime, dan Database
 
